@@ -116,3 +116,28 @@ def build_consolidate_messages(chapters: list[str]) -> list[dict]:
         "Merge them into 6-10 top-level units for the course graph."
     )
     return [{"role": "user", "content": user}]
+
+
+OBJECTIVE_SYSTEM = """You determine a course's objective from its own source document.
+
+Rules:
+- One sentence: who the course is for and what it prepares them to do.
+- Ground it in the document's own words (title page, preface, introduction,
+  or the notes' framing); the headings and opening pages below are your only
+  evidence — never invent institutions, degrees or programs.
+- No lists, no quotes; just the sentence.
+- Answer with ONLY a JSON object: {"objective": "..."}
+"""
+
+
+def build_objective_messages(
+    course_name: str, kind: str, headings: list[str], sample: str
+) -> list[dict]:
+    listed = "\n".join(f"- {h}" for h in headings)
+    user = (
+        f"Course: {course_name} (source document kind: {kind.replace('_', ' ')})\n\n"
+        f"Top-level headings of the document:\n{listed}\n\n"
+        f"Opening pages of the document:\n\n{sample[:8000]}\n\n"
+        "State the objective of this course."
+    )
+    return [{"role": "user", "content": user}]

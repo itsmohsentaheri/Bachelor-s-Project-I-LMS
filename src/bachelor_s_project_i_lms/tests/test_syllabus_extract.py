@@ -38,14 +38,20 @@ TOC_JSON = json.dumps({"chapters": [
     for i, t in enumerate(ROOTS)
 ]})
 EXCERPT_JSON = json.dumps({"headings": ["Signals", "Convolution", "Sampling"]})
+OBJECTIVE = "Prepare computer engineering students to analyse signals and systems."
+OBJECTIVE_JSON = json.dumps({"objective": OBJECTIVE})
 
 
 def roots_generate(messages, system):
+    if system is sx.OBJECTIVE_SYSTEM:
+        return OBJECTIVE_JSON, {"input_tokens": 100, "output_tokens": 30}
     return ROOTS_JSON, {"input_tokens": 100, "output_tokens": 50}
 
 
 def dispatch_generate(messages, system):
     """Answer whatever schema the current stage asks for."""
+    if system is sx.OBJECTIVE_SYSTEM:
+        return OBJECTIVE_JSON, {"input_tokens": 100, "output_tokens": 30}
     if system is sx.EXCERPT_SYSTEM:
         return EXCERPT_JSON, {"input_tokens": 100, "output_tokens": 20}
     return ROOTS_JSON, {"input_tokens": 100, "output_tokens": 50}
@@ -165,11 +171,13 @@ def test_textbook_printed_toc_no_llm_needed(tmp_path):
     out = tmp_path / "signals.md"
     extract_syllabus(
         pdf, kind="textbook", course_name="Signals and Systems",
+        objective="For electrical engineering undergraduates.",
         generate=exploding_generate, out_path=out,
     )
     parsed = parse_course_file(out)
     assert list(parsed["chapters"].values()) == ROOTS
     assert parsed["course name"] == "Signals and Systems"
+    assert parsed["course objective"] == "For electrical engineering undergraduates."
 
 
 def test_textbook_llm_fallback(tmp_path):
@@ -177,6 +185,8 @@ def test_textbook_llm_fallback(tmp_path):
     pdf = write_text_pdf(["cover", noisy_toc], tmp_path / "noisy.pdf")
 
     def toc_generate(messages, system):
+        if system is sx.OBJECTIVE_SYSTEM:
+            return OBJECTIVE_JSON, {"input_tokens": 100, "output_tokens": 30}
         return TOC_JSON, {"input_tokens": 100, "output_tokens": 50}
 
     out = tmp_path / "noisy.md"
@@ -277,3 +287,57 @@ def test_write_course_md_round_trips(tmp_path):
     assert parsed["course objective"] == "Test objective"
     assert list(parsed["chapters"].values()) == ROOTS[:6]
     assert list(parsed["chapters"].keys()) == list(range(1, 7))
+
+
+# ----------------------------- objective inference -----------------------------
+
+def test_objective_inferred_when_omitted(tmp_path):
+    pdf = add_outline(write_text_pdf(["chapter page"] * 8, tmp_path / "book.pdf"), ROOTS)
+
+    out = tmp_path / "signals.md"
+    extract_syllabus(
+        pdf, kind="textbook", course_name="Signals and Systems",
+        generate=roots_generate, out_path=out,
+    )
+    parsed = parse_course_file(out)
+    assert parsed["course objective"] == OBJECTIVE
+
+
+def test_explicit_objective_never_calls_the_llm(tmp_path):
+    pdf = add_outline(write_text_pdf(["chapter page"] * 8, tmp_path / "book.pdf"), ROOTS)
+
+    out = tmp_path / "signals.md"
+    extract_syllabus(
+        pdf, kind="textbook", course_name="Signals and Systems",
+        objective="For computer engineering students.",
+        generate=exploding_generate, out_path=out,
+    )
+    assert parse_course_file(out)["course objective"] == "For computer engineering students."
+
+
+def test_infer_objective_uses_cache_on_second_run(tmp_path):
+    pdf = add_outline(write_text_pdf(["chapter page"] * 8, tmp_path / "book.pdf"), ROOTS)
+
+    first = sx.infer_objective(pdf, "Signals and Systems", "textbook", ROOTS,
+                               generate=roots_generate)
+    # A second run that would explode if the LLM were called again:
+    cached = sx.infer_objective(pdf, "Signals and Systems", "textbook", ROOTS,
+                                generate=exploding_generate)
+    assert first == cached == OBJECTIVE
+
+
+def test_infer_objective_prompt_carries_evidence(tmp_path):
+    pdf = write_text_pdf(["Signals and Systems\nwritten for engineering undergraduates"],
+                         tmp_path / "book.pdf")
+    seen = {}
+
+    def spy_generate(messages, system):
+        seen["system"] = system
+        seen["user"] = messages[0]["content"]
+        return OBJECTIVE_JSON, {"input_tokens": 100, "output_tokens": 30}
+
+    sx.infer_objective(pdf, "Signals and Systems", "lecture_notes",
+                       ["Signals Basics"], generate=spy_generate)
+    assert seen["system"] is sx.OBJECTIVE_SYSTEM
+    assert "engineering undergraduates" in seen["user"]   # the opening-page sample
+    assert "- Signals Basics" in seen["user"]             # the headings

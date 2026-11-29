@@ -190,3 +190,8 @@ class RootsOutput(BaseModel):
         if len({r.lower() for r in cleaned}) != len(cleaned):
             raise ValueError("duplicate roots")
         return self
+
+
+class CourseObjective(BaseModel):
+    """One sentence — who the course is for and what it prepares them to do."""
+    objective: str = Field(min_length=20, max_length=400)

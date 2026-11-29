@@ -15,9 +15,12 @@ The caller declares what the file is (they know what they uploaded):
 
 The result is written as ``courses/<slug>.md`` in the exact format that
 graph/syllabus.py parses and graph/decompose.py's load_roots() expects
-(6-10 numbered roots). Every LLM call and every URL download is cached under
-``courses/cache/`` keyed by the file's sha256, so interrupted runs never pay
-twice — the same discipline as every other phase of the pipeline.
+(6-10 numbered roots). Unless the caller passes an objective string, the
+LLM also infers the course objective from the document's own opening pages
+(preface, introduction) and it lands in the .md header. Every LLM call and
+every URL download is cached under ``courses/cache/`` keyed by the file's
+sha256, so interrupted runs never pay twice — the same discipline as every
+other phase of the pipeline.
 """
 from __future__ import annotations
 
@@ -33,17 +36,24 @@ from bachelor_s_project_i_lms.graph.syllabus import COURSES_DIR, parse_course_fi
 from bachelor_s_project_i_lms.graph.syllabus_extract_prompts import (
     CONSOLIDATE_SYSTEM,
     EXCERPT_SYSTEM,
+    OBJECTIVE_SYSTEM,
     ROOTS_FROM_LISTS_SYSTEM,
     ROOTS_FROM_TEXT_SYSTEM,
     TOC_LLM_SYSTEM,
     build_consolidate_messages,
     build_excerpt_messages,
+    build_objective_messages,
     build_roots_from_lists_messages,
     build_roots_from_text_messages,
     build_toc_llm_messages,
 )
 from bachelor_s_project_i_lms.llm.client import GenerateFn, call_llm
-from bachelor_s_project_i_lms.llm.schemas import ExcerptHeadings, RootsOutput, TocChapters
+from bachelor_s_project_i_lms.llm.schemas import (
+    CourseObjective,
+    ExcerptHeadings,
+    RootsOutput,
+    TocChapters,
+)
 
 DocKind = Literal["textbook", "lecture_notes"]
 
@@ -358,6 +368,30 @@ def _slugify(name: str) -> str:
     return s or "course"
 
 
+def infer_objective(
+    doc: Path, course_name: str, kind: DocKind, headings: list[str],
+    generate: Optional[GenerateFn] = None, sample_pages: int = 8,
+) -> str:
+    """Let the LLM state the course objective from the document itself.
+
+    A textbook says who it is for in its preface or introduction; lecture
+    notes reveal level and audience in their opening pages. The extracted
+    headings ride along as context. One call, cached per file (sha256), the
+    same discipline as every other LLM step of the pipeline.
+    """
+    reader = PdfReader(str(doc))
+    sample = "\n".join(
+        (reader.pages[i].extract_text() or "")
+        for i in range(min(sample_pages, len(reader.pages)))
+    )
+    out = _cached_llm(
+        _cache_path(doc, "objective"),
+        build_objective_messages(course_name, kind, headings, sample),
+        OBJECTIVE_SYSTEM, CourseObjective, generate,
+    )
+    return out.objective
+
+
 def write_course_md(
     course_name: str, objective: str, roots: list[str], out_path: Path
 ) -> Path:
@@ -377,7 +411,7 @@ def extract_syllabus(
     source: Union[str, Path],
     kind: DocKind,
     course_name: str,
-    objective: str = "Computer engineering students",
+    objective: Optional[str] = None,
     generate: Optional[GenerateFn] = None,
     out_path: Optional[Path] = None,
 ) -> Path:
@@ -386,6 +420,9 @@ def extract_syllabus(
     The kind is declared by the caller because they know what they uploaded:
     'textbook' pulls the book's own TOC headings; 'lecture_notes' reads every
     page and distills headings from the notes' content.
+
+    ``objective=None`` (the default) lets the LLM infer the course objective
+    from the document's own opening pages; a string is written verbatim.
     """
     if kind not in ("textbook", "lecture_notes"):
         raise ValueError(f"kind must be 'textbook' or 'lecture_notes', got {kind!r}")
@@ -400,6 +437,10 @@ def extract_syllabus(
         raise ValueError(f"only {len(headings)} usable headings found — need {MIN_ROOTS}")
     if len(headings) > MAX_ROOTS:
         headings = consolidate(headings, doc, generate=generate)
+
+    if objective is None:
+        objective = infer_objective(doc, course_name, kind, headings, generate=generate)
+        print(f"= objective inferred from the document: {objective}")
 
     path = out_path or COURSES_DIR / f"{_slugify(course_name)}.md"
     write_course_md(course_name, objective, headings, path)
@@ -418,7 +459,8 @@ if __name__ == "__main__":
     ap.add_argument("source", help="path or URL of the PDF")
     ap.add_argument("--kind", required=True, choices=["textbook", "lecture_notes"])
     ap.add_argument("--name", required=True, help="course name, e.g. 'Computer Networks'")
-    ap.add_argument("--objective", default="Computer engineering students")
+    ap.add_argument("--objective", default=None,
+                    help="course objective (default: the LLM infers it from the document)")
     ap.add_argument("--out", default=None, help="output .md path (default: courses/<slug>.md)")
     args = ap.parse_args()
     extract_syllabus(
