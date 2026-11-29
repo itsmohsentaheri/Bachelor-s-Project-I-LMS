@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>File workspace</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-mark">F</span><span>File workspace</span></div>
+        <button class="new-chat" id="new-chat" type="button"><span>＋</span> New chat</button>
+        <div class="sidebar-label">Recent chats</div>
+        <nav id="chat-list" class="chat-list" aria-label="Recent chats">
+          <button class="chat-item active" type="button">New file upload</button>
+        </nav>
+        <div class="sidebar-note">Files you add here stay in this browser session.</div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar"><span>Workspace</span><span class="status"><i></i> Ready</span></header>
+        <section class="workspace">
+          <div class="intro">
+            <div class="eyebrow">FILE WORKSPACE</div>
+            <h1>Upload a file</h1>
+            <p>Upload a PDF textbook or lecture notes to generate a course outline.</p>
+          </div>
+
+          <label class="upload-box" id="upload-box" for="file-input">
+            <span class="upload-icon">↑</span>
+            <strong>Choose a file to upload</strong>
+            <span>or drag and drop it here</span>
+            <span class="file-types">PDF files up to 20 MB</span>
+            <input id="file-input" type="file" accept="application/pdf,.pdf">
+          </label>
+
+          <div class="process-controls">
+            <label>Document type<select id="document-kind"><option value="textbook">Textbook</option><option value="lecture_notes">Lecture notes</option></select></label>
+            <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
+            <button id="process-button" type="button" disabled>Generate course outline</button>
+          </div>
+
+          <section class="files-section" aria-labelledby="files-title">
+            <div class="section-heading">
+              <div><h2 id="files-title">Files</h2><p>Uploaded files and their downloadable result</p></div>
+              <span id="file-count" class="count">0 files</span>
+            </div>
+            <div id="file-list" class="file-list">
+              <div class="empty-state">Files you upload will appear here.</div>
+            </div>
+          </section>
+          <p id="demo-note" class="demo-note">Select a PDF, then generate its course outline.</p>
+        </section>
+      </main>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

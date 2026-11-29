@@ -1,0 +1,145 @@
+const input = document.getElementById('file-input');
+const fileList = document.getElementById('file-list');
+const count = document.getElementById('file-count');
+const uploadBox = document.getElementById('upload-box');
+const chatList = document.getElementById('chat-list');
+const processButton = document.getElementById('process-button');
+const courseName = document.getElementById('course-name');
+const notice = document.getElementById('demo-note');
+let uploads = [];
+let selected = null;
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function addFiles(files) {
+  for (const file of files) {
+    if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024) {
+      notice.textContent = 'Choose a PDF file smaller than 20 MB.';
+      continue;
+    }
+    const item = { file, result: null, state: 'Ready to process' };
+    uploads.unshift(item);
+    selected = item;
+    const chat = document.createElement('button');
+    chat.className = 'chat-item';
+    chat.type = 'button';
+    chat.textContent = file.name;
+    chat.title = file.name;
+    chat.addEventListener('click', () => {
+      selected = item;
+      courseName.value ||= file.name.replace(/\.pdf$/i, '');
+      document.querySelectorAll('.chat-item').forEach(entry => entry.classList.toggle('active', entry === chat));
+      renderFiles();
+    });
+    chatList.prepend(chat);
+  }
+  if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
+  processButton.disabled = !selected;
+  notice.textContent = selected ? 'PDF selected. Generate its course outline when ready.' : notice.textContent;
+  renderFiles();
+}
+
+function renderFiles() {
+  count.textContent = `${uploads.length} ${uploads.length === 1 ? 'file' : 'files'}`;
+  fileList.replaceChildren();
+  if (!uploads.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'Files you upload will appear here.';
+    fileList.append(empty);
+    return;
+  }
+  for (const item of uploads) {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    const icon = document.createElement('span');
+    icon.className = 'file-icon';
+    icon.textContent = 'PDF';
+    const info = document.createElement('div');
+    info.className = 'file-info';
+    const name = document.createElement('div');
+    name.className = 'file-name';
+    name.textContent = item.result?.name || item.file.name;
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? 'Generated course outline' : 'Source PDF'}`;
+    info.append(name, meta);
+    const state = document.createElement('span');
+    state.className = 'file-state';
+    state.textContent = item.state;
+    row.append(icon, info, state);
+    if (item.result) {
+      const link = document.createElement('a');
+      link.className = 'download';
+      link.href = item.result.url;
+      link.download = item.result.name;
+      link.textContent = 'Download';
+      row.append(link);
+    }
+    fileList.append(row);
+  }
+}
+
+input.addEventListener('change', event => {
+  addFiles(Array.from(event.target.files || []));
+  input.value = '';
+});
+for (const eventName of ['dragenter', 'dragover']) uploadBox.addEventListener(eventName, event => {
+  event.preventDefault();
+  uploadBox.classList.add('dragging');
+});
+for (const eventName of ['dragleave', 'drop']) uploadBox.addEventListener(eventName, event => {
+  event.preventDefault();
+  uploadBox.classList.remove('dragging');
+});
+uploadBox.addEventListener('drop', event => addFiles(Array.from(event.dataTransfer.files || [])));
+processButton.addEventListener('click', async () => {
+  if (!selected || processButton.disabled) return;
+  const item = selected;
+  const name = courseName.value.trim();
+  if (!name) {
+    notice.textContent = 'Enter a course name before processing.';
+    courseName.focus();
+    return;
+  }
+  processButton.disabled = true;
+  processButton.textContent = 'Processing…';
+  item.state = 'Processing';
+  notice.textContent = 'The course outline is being generated. This may take a few minutes.';
+  renderFiles();
+  try {
+    const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name });
+    const response = await fetch(`/api/process?${params}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(item.file.name) },
+      body: item.file
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.error || `Processing failed (${response.status}).`);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}.md`, size: blob.size };
+    item.state = 'Ready to download';
+    notice.textContent = 'Course outline generated. Download it from the file list.';
+  } catch (error) {
+    item.state = 'Failed';
+    notice.textContent = error.message;
+  } finally {
+    processButton.textContent = 'Generate course outline';
+    processButton.disabled = !selected;
+    renderFiles();
+  }
+});
+document.getElementById('new-chat').addEventListener('click', () => {
+  selected = null;
+  courseName.value = '';
+  document.querySelectorAll('.chat-item').forEach(item => item.classList.remove('active'));
+  processButton.disabled = true;
+});
