@@ -24,7 +24,7 @@
           <div class="intro">
             <div class="eyebrow">FILE WORKSPACE</div>
             <h1>Upload a file</h1>
-            <p>Upload a PDF textbook or lecture notes to generate a course outline.</p>
+            <p>Upload a PDF textbook or lecture notes to build a learning graph.</p>
           </div>
 
           <label class="upload-box" id="upload-box" for="file-input">
@@ -38,19 +38,19 @@
           <div class="process-controls">
             <label>Document type<select id="document-kind"><option value="textbook">Textbook</option><option value="lecture_notes">Lecture notes</option></select></label>
             <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
-            <button id="process-button" type="button" disabled>Generate course outline</button>
+            <button id="process-button" type="button" disabled>Build learning graph</button>
           </div>
 
           <section class="files-section" aria-labelledby="files-title">
             <div class="section-heading">
-              <div><h2 id="files-title">Files</h2><p>Uploaded files and their downloadable result</p></div>
+              <div><h2 id="files-title">Files</h2><p>Uploaded PDFs and downloadable graph CSVs</p></div>
               <span id="file-count" class="count">0 files</span>
             </div>
             <div id="file-list" class="file-list">
               <div class="empty-state">Files you upload will appear here.</div>
             </div>
           </section>
-          <p id="demo-note" class="demo-note">Select a PDF, then generate its course outline.</p>
+          <p id="demo-note" class="demo-note">Select a PDF, then build its learning graph. The generated graph is delivered as a CSV file.</p>
         </section>
       </main>
     </div>

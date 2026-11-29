@@ -1,13 +1,17 @@
 const http = require('node:http');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const root = __dirname;
-const project = path.resolve(root, '..');
+const bundledProject = path.join(root, 'script', 'Bachelor-s-Project-I-LMS');
+const project = process.env.BACHELOR_PROJECT_DIR || (fsSync.existsSync(bundledProject) ? bundledProject : path.resolve(root, '..'));
+const processor = path.join(root, 'process_graph.py');
 const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const publicFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/app.js', 'app.js'], ['/styles.css', 'styles.css']]);
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -39,29 +43,31 @@ async function processUpload(req, res, url) {
 
   const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'course-outline-'));
   const input = path.join(workdir, 'upload.pdf');
-  const output = path.join(workdir, 'course.md');
+  const output = path.join(workdir, 'graph.csv');
   try {
     await fs.writeFile(input, Buffer.concat(chunks), { flag: 'wx' });
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const result = await new Promise((resolve, reject) => {
-      const child = spawn(process.env.PYTHON || 'python', ['-m', 'bachelor_s_project_i_lms.graph.syllabus_extract', input, '--kind', kind, '--name', name, '--objective', 'Students studying this course', '--out', output], { cwd: project, env, windowsHide: true });
+      const child = spawn(process.env.PYTHON || 'python', [processor, input, output, '--kind', kind, '--name', name], { cwd: project, env, windowsHide: true });
       let stderr = '';
+      child.stdout.resume();
       child.stderr.setEncoding('utf8');
       child.stderr.on('data', data => { stderr = (stderr + data).slice(-6000); });
-      const timer = setTimeout(() => child.kill(), 15 * 60 * 1000);
+      const timer = setTimeout(() => child.kill(), 45 * 60 * 1000);
       child.on('error', error => { clearTimeout(timer); reject(error); });
       child.on('close', code => { clearTimeout(timer); resolve({ code, stderr }); });
     });
     if (result.code !== 0) {
       const message = result.stderr.trim();
       console.error('Course processing failed:', message);
-      return json(res, 500, { error: result.code === null ? 'Processing timed out. Try a smaller PDF.' : message.includes('OPENROUTER_API_KEY') ? 'Server processing is not configured with an OpenRouter API key.' : 'Could not process this PDF. Check the file and server configuration.' });
+      return json(res, 500, { error: result.code === null ? 'Graph generation timed out. Try a smaller PDF.' : message.includes('OPENROUTER_API_KEY') ? 'Server processing is not configured with an OpenRouter API key.' : 'Could not build the graph from this PDF. Check the file and server configuration.' });
     }
     const contents = await fs.readFile(output);
+    if (!contents.length) return json(res, 500, { error: 'The graph processor returned an empty CSV.' });
     const base = name.normalize('NFKD').replace(/[^\w -]/g, '').trim().replace(/[ -]+/g, '-') || 'course';
     res.writeHead(200, {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${base}.md"`,
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${base}-graph.csv"`,
       'Content-Length': contents.length,
       'Cache-Control': 'no-store'
     });
@@ -83,9 +89,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end('Method not allowed');
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end('Bad request'); }
-  const relative = pathname === '/' ? 'index.html' : pathname.slice(1);
+  const relative = publicFiles.get(pathname);
+  if (!relative) return res.writeHead(404).end('Not found');
   const file = path.resolve(root, relative);
-  if (!file.startsWith(root + path.sep) && file !== path.join(root, 'index.html')) return res.writeHead(403).end('Forbidden');
   try {
     const contents = await fs.readFile(file);
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });

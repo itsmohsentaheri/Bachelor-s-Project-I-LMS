@@ -39,7 +39,7 @@ function addFiles(files) {
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   processButton.disabled = !selected;
-  notice.textContent = selected ? 'PDF selected. Generate its course outline when ready.' : notice.textContent;
+  notice.textContent = selected ? 'PDF selected. Build its learning graph when ready.' : notice.textContent;
   renderFiles();
 }
 
@@ -58,7 +58,7 @@ function renderFiles() {
     row.className = 'file-row';
     const icon = document.createElement('span');
     icon.className = 'file-icon';
-    icon.textContent = 'PDF';
+    icon.textContent = item.result ? 'CSV' : 'PDF';
     const info = document.createElement('div');
     info.className = 'file-info';
     const name = document.createElement('div');
@@ -66,7 +66,7 @@ function renderFiles() {
     name.textContent = item.result?.name || item.file.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? 'Generated course outline' : 'Source PDF'}`;
+    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? 'Generated graph CSV' : 'Source PDF'}`;
     info.append(name, meta);
     const state = document.createElement('span');
     state.className = 'file-state';
@@ -107,9 +107,9 @@ processButton.addEventListener('click', async () => {
     return;
   }
   processButton.disabled = true;
-  processButton.textContent = 'Processing…';
+  processButton.textContent = 'Building graph…';
   item.state = 'Processing';
-  notice.textContent = 'The course outline is being generated. This may take a few minutes.';
+  notice.textContent = 'The graph is being built from this PDF. This may take several minutes.';
   renderFiles();
   try {
     const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name });
@@ -125,14 +125,14 @@ processButton.addEventListener('click', async () => {
     const blob = await response.blob();
     const disposition = response.headers.get('Content-Disposition') || '';
     const match = disposition.match(/filename="?([^";]+)"?/i);
-    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}.md`, size: blob.size };
+    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}-graph.csv`, size: blob.size };
     item.state = 'Ready to download';
-    notice.textContent = 'Course outline generated. Download it from the file list.';
+    notice.textContent = 'Graph CSV generated. Download it from the file list.';
   } catch (error) {
     item.state = 'Failed';
     notice.textContent = error.message;
   } finally {
-    processButton.textContent = 'Generate course outline';
+    processButton.textContent = 'Build learning graph';
     processButton.disabled = !selected;
     renderFiles();
   }
