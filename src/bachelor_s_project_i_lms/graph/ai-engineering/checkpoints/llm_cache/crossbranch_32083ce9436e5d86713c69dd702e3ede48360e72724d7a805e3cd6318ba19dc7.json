@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Context construction focuses on gathering and organizing information for model queries, which does not require understanding the pre-training phase of foundation models."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Pre-training describes how models learn general language patterns from unlabeled data, a process that is independent of how context is constructed for inference-time queries."
+  }
+}

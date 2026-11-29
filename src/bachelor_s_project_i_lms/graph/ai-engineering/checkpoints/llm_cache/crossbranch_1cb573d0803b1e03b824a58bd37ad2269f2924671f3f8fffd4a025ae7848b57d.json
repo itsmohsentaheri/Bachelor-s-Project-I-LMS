@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Deciding whether to finetune a model does not require first comparing adaptation to building task-specific models from scratch; the two decisions address different scopes."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding the trade-offs between adapting a foundation model and building a task-specific model from scratch provides the conceptual foundation needed to meaningfully decide whether to finetune or use prompt-based methods."
+  }
+}

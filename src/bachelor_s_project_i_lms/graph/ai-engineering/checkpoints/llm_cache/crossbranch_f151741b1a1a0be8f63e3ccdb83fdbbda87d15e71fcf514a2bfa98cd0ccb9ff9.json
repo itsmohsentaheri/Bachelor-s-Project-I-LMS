@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Identifying high-level evaluation challenges is not required to perform the concrete task of curating and scoring annotated examples for system components."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Annotating evaluation data is a practical skill that does not require prior mastery of abstract foundation-model evaluation challenges."
+  }
+}

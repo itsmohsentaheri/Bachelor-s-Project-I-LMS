@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding structural patterns for integrating foundation models is necessary to identify and meaningfully evaluate all system components such as generation capability, cost, and latency."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Evaluating system components does not require prior mastery of architectural patterns, as evaluation methodology can be applied independently of specific system design knowledge."
+  }
+}

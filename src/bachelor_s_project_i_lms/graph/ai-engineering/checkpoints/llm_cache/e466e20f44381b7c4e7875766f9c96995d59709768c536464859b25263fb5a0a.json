@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "Foundation Model Core Components",
+      "summary": "The fundamental building blocks of foundation models, including model weights, tokenizers, and configuration parameters that define model behavior.",
+      "is_atomic": false
+    },
+    {
+      "title": "Model Inference Pipeline",
+      "summary": "The sequence of operations from input tokenization through forward pass to output generation, including sampling strategies and decoding methods.",
+      "is_atomic": false
+    },
+    {
+      "title": "Model Context Window Management",
+      "summary": "How foundation models handle input length limits, context truncation strategies, and the impact of context size on model performance and cost.",
+      "is_atomic": false
+    },
+    {
+      "title": "Model Serving Infrastructure",
+      "summary": "The deployment architecture for serving foundation models, including model loading, batching, GPU memory management, and API endpoints.",
+      "is_atomic": false
+    }
+  ]
+}

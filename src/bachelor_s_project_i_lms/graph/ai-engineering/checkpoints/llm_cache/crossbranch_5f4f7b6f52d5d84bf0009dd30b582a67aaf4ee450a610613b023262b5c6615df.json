@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Defining evaluation data slices does not require first mastering the broader concept of data coverage across training phases."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding data coverage for training phases does not depend on knowing how to define evaluation data slices."
+  }
+}

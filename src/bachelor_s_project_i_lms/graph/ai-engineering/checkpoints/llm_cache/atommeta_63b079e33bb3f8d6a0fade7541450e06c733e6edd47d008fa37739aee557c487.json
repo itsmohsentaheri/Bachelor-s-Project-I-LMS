@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can define an AI accelerator, identify GPUs as the dominant type, and explain how they differ from CPUs in terms of parallel processing for AI workloads.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "accelerator_is_gpu_only",
+      "description": "Believing that GPUs are the only type of AI accelerator available."
+    },
+    {
+      "id": "cpu_gpu_same_purpose",
+      "description": "Assuming CPUs and GPUs are designed for the same general-purpose computational tasks."
+    },
+    {
+      "id": "matmul_irrelevant",
+      "description": "Underestimating the importance of matrix multiplication in neural network operations."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p444_684",
+    "chunk_p429_661"
+  ]
+}

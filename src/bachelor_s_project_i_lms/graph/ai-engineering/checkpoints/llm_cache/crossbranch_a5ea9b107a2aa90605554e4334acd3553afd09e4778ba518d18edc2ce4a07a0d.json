@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding memory systems for context overflow is not required to learn how exact or semantic caching reduces response latency."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowledge of caching techniques is not necessary to understand how memory systems manage persistence beyond a model's context length."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding model weights is not required to compare adaptation versus building task-specific models, as the comparison focuses on data, cost, time, and size rather than internal parameter mechanics."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Comparing adaptation approaches does not require first understanding model weights, since identifying weights as learned parameters is a separate conceptual objective."
+  }
+}

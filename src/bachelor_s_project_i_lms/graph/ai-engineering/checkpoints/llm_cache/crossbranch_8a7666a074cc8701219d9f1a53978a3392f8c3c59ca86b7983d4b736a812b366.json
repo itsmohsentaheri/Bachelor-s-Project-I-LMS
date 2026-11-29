@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding how data-centric benchmarks evaluate dataset quality is not required to understand how training models on previous model outputs amplifies dataset biases."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowledge of model-driven bias amplification is not necessary to understand how data-centric benchmarks measure dataset quality using standardized models."
+  }
+}

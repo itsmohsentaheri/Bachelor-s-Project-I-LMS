@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can describe how traditional ML models and foundation models are integrated into a single AI engineering architecture pipeline.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "hybrid_means_only_fm",
+      "description": "Believing a hybrid system uses only foundation models without any traditional ML components."
+    },
+    {
+      "id": "hybrid_means_only_ml",
+      "description": "Believing a hybrid system uses only traditional ML models without any foundation model components."
+    },
+    {
+      "id": "hybrid_no_router",
+      "description": "Assuming requests can be handled without a model router or gateway to direct tasks to the appropriate model type."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p478_730",
+    "chunk_p11_11"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "Selecting appropriate evaluation methods and criteria is necessary before one can curate annotated examples and define scoring rubrics for those specific criteria."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Annotating data is a specific execution task that does not require prior mastery of selecting evaluation methods, as the selection of methods logically precedes the annotation process."
+  }
+}

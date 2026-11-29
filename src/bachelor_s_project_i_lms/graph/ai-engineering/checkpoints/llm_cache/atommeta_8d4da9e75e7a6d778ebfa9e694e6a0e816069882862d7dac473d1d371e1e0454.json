@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can evaluate strategic and risk factors, such as existential business threats and vendor viability, to decide whether to keep AI development in-house or outsource it.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "security_foolproof",
+      "description": "Believing that security measurements will be foolproof and eliminate all risks for AI adoption."
+    },
+    {
+      "id": "outsourcing_safe",
+      "description": "Assuming that outsourcing AI is always safer than keeping it in-house, even when AI poses an existential threat to the business."
+    },
+    {
+      "id": "high_stakes_adoption",
+      "description": "Thinking that high-stakes use cases will adopt AI as quickly as they adopted the internet."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p53_74",
+    "chunk_p43_57",
+    "chunk_p276_422"
+  ]
+}

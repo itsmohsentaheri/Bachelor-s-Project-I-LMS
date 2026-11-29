@@ -1,5 +1,5 @@
 {
-  "learning_objective": "The learner can evaluate all components of an AI system, including domain-specific capability, generation capability, instruction-following capability, cost, and latency.",
+  "learning_objective": "The learner can evaluate all components in an AI system, including domain-specific capability, generation capability, instruction-following capability, cost, and latency.",
   "estimated_time_min": 10,
   "difficulty_weight": 3,
   "type": "concept",
@@ -10,11 +10,11 @@
     },
     {
       "id": "ignoring_cost_latency",
-      "description": "Assuming that capability metrics alone determine system quality while ignoring cost and latency constraints."
+      "description": "Assuming that capability metrics alone determine system quality, ignoring cost and latency constraints."
     },
     {
-      "id": "single_metric_sufficiency",
-      "description": "Thinking that a single benchmark score can represent all aspects of system performance across different capabilities."
+      "id": "public_benchmarks_sufficiency",
+      "description": "Thinking that public benchmarks alone can fully evaluate domain-specific capabilities for a particular application."
     }
   ],
   "source_chunk_ids": [

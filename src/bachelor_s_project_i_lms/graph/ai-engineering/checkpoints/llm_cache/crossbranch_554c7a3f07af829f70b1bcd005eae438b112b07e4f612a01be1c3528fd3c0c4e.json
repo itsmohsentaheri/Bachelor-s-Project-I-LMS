@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Context construction focuses on gathering and structuring information for model queries using tools like RAG and web search, which does not require prior mastery of data filtering or deduplication heuristics for building training corpora."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Data filtering and deduplication are corpus engineering tasks that can be performed independently of understanding how to construct context for model queries at inference time."
+  }
+}

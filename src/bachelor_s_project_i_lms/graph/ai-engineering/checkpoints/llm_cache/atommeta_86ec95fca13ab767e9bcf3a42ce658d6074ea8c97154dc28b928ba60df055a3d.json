@@ -1,24 +1,25 @@
 {
-  "learning_objective": "The learner can explain that preference finetuning is a post-training step used to align model outputs with human preferences, which cannot be captured by a single mathematical formula.",
+  "learning_objective": "The learner can explain that preference finetuning is a post-training step that optimizes model outputs based on human preferences using techniques like RLHF or DPO.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "single_formula",
-      "description": "Believing that human preferences can be captured by a single mathematical formula."
+      "id": "universal_preference_exists",
+      "description": "Believing that a single universal human preference exists and can be perfectly embedded into an AI model."
     },
     {
-      "id": "only_step",
-      "description": "Thinking preference finetuning is the only step in post-training, ignoring supervised finetuning."
+      "id": "instruction_finetuning_ambiguity",
+      "description": "Confusing instruction finetuning with either supervised finetuning alone or both supervised and preference finetuning."
     },
     {
-      "id": "universal_preference",
-      "description": "Assuming that a universal human preference exists and can be perfectly embedded into AI."
+      "id": "preference_finetuning_foolproof",
+      "description": "Assuming that existing preference finetuning solutions are foolproof despite the diversity of human preferences."
     }
   ],
   "source_chunk_ids": [
     "chunk_p135_201",
-    "chunk_p108_161"
+    "chunk_p108_161",
+    "chunk_p102_153"
   ]
 }

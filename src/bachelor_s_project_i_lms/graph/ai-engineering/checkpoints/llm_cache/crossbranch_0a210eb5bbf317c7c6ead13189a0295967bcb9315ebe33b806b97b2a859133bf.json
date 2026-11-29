@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Defining evaluation criteria is a foundational step required to outline a custom evaluation pipeline, as the pipeline design explicitly includes defining scoring rubrics and guidelines."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Designing an evaluation pipeline is a broader process that relies on pre-defined criteria rather than being a prerequisite for defining those criteria."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding supervised finetuning does not require first mastering data preparation; one can learn the SFT mechanism before considering data quality, diversity, or budget."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Data preparation can be understood conceptually without first knowing how supervised finetuning trains a model on instruction-response pairs."
+  }
+}

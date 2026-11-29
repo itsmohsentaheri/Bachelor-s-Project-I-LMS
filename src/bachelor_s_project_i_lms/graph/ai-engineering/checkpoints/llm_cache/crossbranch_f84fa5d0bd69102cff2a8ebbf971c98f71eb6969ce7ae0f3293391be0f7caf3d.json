@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Identifying randomness bias in user feedback is not required to distinguish between gibberish and coherent model outputs using domain knowledge."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Evaluating model output coherence does not require prior mastery of identifying randomness bias in user feedback."
+  }
+}

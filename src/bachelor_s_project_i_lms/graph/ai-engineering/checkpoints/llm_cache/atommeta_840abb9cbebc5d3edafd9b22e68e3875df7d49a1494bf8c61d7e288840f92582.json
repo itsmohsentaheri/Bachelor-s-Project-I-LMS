@@ -14,10 +14,11 @@
     },
     {
       "id": "verification_replaces_curation",
-      "description": "Thinking verification alone is sufficient without additional data curation steps like filtering and cleaning."
+      "description": "Thinking verification methods replace the need for data cleaning and filtering heuristics."
     }
   ],
   "source_chunk_ids": [
-    "chunk_p416_640"
+    "chunk_p416_640",
+    "chunk_p416_641"
   ]
 }

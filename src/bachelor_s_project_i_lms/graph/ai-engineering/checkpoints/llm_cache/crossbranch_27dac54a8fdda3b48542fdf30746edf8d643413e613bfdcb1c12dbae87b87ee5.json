@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Selecting an appropriate model size depends on application requirements, resource constraints, and performance trade-offs, none of which require prior knowledge of dynamic or continuous batching strategies."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding how dynamic and continuous batching control latency and throughput does not require first mastering how to select a model size based on requirements and constraints."
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "Defining Evaluation Criteria",
+      "summary": "Identifying what to measure, such as domain-specific capabilities (math, science, reasoning, summarization), generation capabilities (fluency, coherence, faithfulness), instruction-following, cost, and latency.",
+      "is_atomic": false
+    },
+    {
+      "title": "Creating Evaluation Guidelines",
+      "summary": "Developing unambiguous guidelines that define both what the application should and should not do, including out-of-scope inputs and expected responses.",
+      "is_atomic": false
+    },
+    {
+      "title": "Creating Scoring Rubrics with Examples",
+      "summary": "Developing clear scoring rubrics with examples to ensure consistent scoring by specialized scorers and AI judges.",
+      "is_atomic": false
+    },
+    {
+      "title": "Defining Evaluation Methods and Data",
+      "summary": "Selecting appropriate evaluation methods for different criteria, such as toxicity classifiers, semantic similarity, and AI judges, and defining evaluation data.",
+      "is_atomic": false
+    }
+  ]
+}

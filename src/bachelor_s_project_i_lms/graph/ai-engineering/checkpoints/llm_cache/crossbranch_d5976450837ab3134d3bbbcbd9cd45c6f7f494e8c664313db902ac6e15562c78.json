@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Selecting evaluation methods and data does not require the ability to clean and filter datasets; one can choose evaluation criteria and data sources without performing data cleaning operations."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Data cleaning and filtering can be performed as a general data engineering task without needing to first master how to select evaluation methods and data for specific AI evaluation criteria."
+  }
+}

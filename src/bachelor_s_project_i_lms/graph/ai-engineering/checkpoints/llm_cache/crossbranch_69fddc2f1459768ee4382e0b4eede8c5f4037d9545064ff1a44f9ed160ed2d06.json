@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting a multilingual model does not require prior mastery of general evaluation methods; model selection can be based on documented capabilities without knowing how to assess outputs."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Choosing evaluation methods for model outputs does not depend on first selecting a multilingual model, as evaluation criteria can be applied independently of language support requirements."
+  }
+}

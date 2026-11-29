@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding how foundation models generate synthetic instruction data and the associated quality control issues is necessary to meaningfully grasp how training on such model outputs can amplify existing dataset biases."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing how model-driven bias amplification works is not required to explain the use of foundation models for synthetic data generation or to identify limitations like model collapse."
+  }
+}

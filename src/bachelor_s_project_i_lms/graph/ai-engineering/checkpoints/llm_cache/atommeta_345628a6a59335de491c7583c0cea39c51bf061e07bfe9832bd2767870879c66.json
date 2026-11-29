@@ -1,5 +1,5 @@
 {
-  "learning_objective": "The learner can identify prompt engineering tools for structured outputs and prompt variation and explain the risks of hidden API calls and unnecessary costs.",
+  "learning_objective": "The learner can identify prompt engineering tools for structured outputs and prompt variation and explain risks such as hidden API calls and cost management.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",

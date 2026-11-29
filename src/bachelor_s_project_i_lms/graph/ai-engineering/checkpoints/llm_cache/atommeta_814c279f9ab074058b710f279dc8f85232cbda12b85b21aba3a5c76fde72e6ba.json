@@ -1,25 +1,23 @@
 {
-  "learning_objective": "The learner can select appropriate evaluation methods for different criteria such as toxicity classifiers, semantic similarity, and AI judges for factual consistency.",
+  "learning_objective": "The learner can select appropriate evaluation methods for different criteria such as toxicity classifiers, semantic similarity, and AI judges, and explain why unambiguous scoring rubrics are critical for specialized scorers and AI judges.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
       "id": "one_method_fits_all",
-      "description": "Believing a single evaluation method can be used for all criteria instead of matching methods to specific criteria."
+      "description": "Believing that a single evaluation method can be used for all criteria without considering the specific nature of each criterion."
     },
     {
-      "id": "ai_judge_infallible",
-      "description": "Assuming AI judges are always accurate without needing unambiguous scoring rubrics and examples."
+      "id": "rubric_not_needed",
+      "description": "Assuming that scoring rubrics are optional for AI judges and specialized scorers rather than critical for their success."
     },
     {
       "id": "mixing_not_allowed",
-      "description": "Thinking you cannot combine multiple evaluation methods for the same criterion."
+      "description": "Thinking that you cannot mix and match different evaluation methods for the same criterion."
     }
   ],
   "source_chunk_ids": [
-    "chunk_p228_357",
-    "chunk_p525_794",
-    "chunk_p9_9"
+    "chunk_p228_357"
   ]
 }

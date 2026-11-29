@@ -13,8 +13,8 @@
       "description": "Assuming small differences in annotations between annotators won't affect model learning."
     },
     {
-      "id": "same_score_same_quality",
-      "description": "Thinking that items receiving the same score are necessarily of the same quality."
+      "id": "consistency_means_identical",
+      "description": "Thinking consistency requires every annotation to be identical rather than just not too different."
     }
   ],
   "source_chunk_ids": [

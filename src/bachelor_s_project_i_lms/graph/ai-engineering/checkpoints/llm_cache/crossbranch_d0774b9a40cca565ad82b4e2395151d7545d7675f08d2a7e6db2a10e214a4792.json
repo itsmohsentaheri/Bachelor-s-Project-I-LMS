@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining full finetuning as training all model parameters does not require understanding data coverage or data characteristics for training phases."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining data coverage as having the right mix of data characteristics does not require understanding full finetuning or parameter counts."
+  }
+}

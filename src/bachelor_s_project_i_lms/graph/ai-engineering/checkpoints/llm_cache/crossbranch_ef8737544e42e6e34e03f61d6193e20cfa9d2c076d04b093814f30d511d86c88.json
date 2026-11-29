@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Distinguishing gibberish from coherent outputs is a specific application of evaluation criteria, not a foundational requirement for identifying those criteria."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Understanding key evaluation criteria like fluency and coherence is necessary to meaningfully distinguish between gibberish and coherent but inaccurate outputs."
+  }
+}

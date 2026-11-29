@@ -1,1353 +1,1171 @@
 [
   {
-    "from_temp_id": "t_065bcd1f30",
-    "to_temp_id": "t_3a445bdc44",
-    "confidence": 0.9,
-    "rationale": "Feedback integration requires knowing the application's structural components—where the model, UI, data pipeline, and tools sit—so feedback can be collected and routed to the right parts of the system for improvement.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_341cf5a94e",
-    "to_temp_id": "t_065bcd1f30",
-    "confidence": 0.95,
-    "rationale": "Understanding what foundation models are and how they are pre-trained and adapted is necessary before learning how to architect applications that integrate them with UIs, data pipelines, and tools.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_001a338b45",
-    "to_temp_id": "t_f435b171b1",
-    "confidence": 0.8,
-    "rationale": "Understanding evaluation difficulties and how to assess intelligent outputs is required to make informed decisions about which foundation model to select for specific applications. [expanded from sibling edge 'Foundation Model Evaluation Challenges' -> 'Selecting Foundation Models for Applications']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_05c1920d7f",
-    "to_temp_id": "t_08c862a096",
-    "confidence": 0.8,
-    "rationale": "Parameter compression during pre-training is a result of updating all model parameters over massive data.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_08c862a096",
-    "to_temp_id": "t_67b3bb12ac",
-    "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_08c862a096",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1e2e652cea",
-    "to_temp_id": "t_f435b171b1",
-    "confidence": 0.8,
-    "rationale": "Understanding evaluation difficulties and how to assess intelligent outputs is required to make informed decisions about which foundation model to select for specific applications. [expanded from sibling edge 'Foundation Model Evaluation Challenges' -> 'Selecting Foundation Models for Applications']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_26db6fe3a8",
-    "to_temp_id": "t_2c7a9ce6b8",
-    "confidence": 0.8,
-    "rationale": "Architectural choices and model scale determine the appropriate hyperparameter settings, such as learning rate schedules and batch sizes, needed for stable training. [expanded from sibling edge 'Model Architecture and Scaling' -> 'Hyperparameter Optimization']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2720672e7d",
-    "to_temp_id": "t_f435b171b1",
-    "confidence": 0.7,
-    "rationale": "Knowledge of adaptation methods is needed to decide what foundation model to use based on application requirements, since adaptation capabilities influence model selection. [expanded from sibling edge 'Adapting Foundation Models' -> 'Selecting Foundation Models for Applications']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_288b4ecd56",
-    "to_temp_id": "t_ef3f63078f",
-    "confidence": 0.8,
-    "rationale": "Practical frameworks like PEFT and tactics such as model merging and multi-task finetuning build upon parameter-efficient finetuning techniques.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_29bee4d996",
-    "to_temp_id": "t_2720672e7d",
-    "confidence": 0.4,
-    "rationale": "Fine-tuning can be used to adapt a foundation model to better incorporate retrieved context, though RAG can function without it.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2c3e508397",
-    "to_temp_id": "t_56d5c22979",
-    "confidence": 0.7,
-    "rationale": "Understanding the shift from generic text completion to instruction-following provides the context for why different SFT approaches like next-token prediction and infilling are used.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2c3e508397",
-    "to_temp_id": "t_bb379d82cb",
-    "confidence": 0.6,
-    "rationale": "Understanding the goal of SFT (instruction-following) is necessary before selecting appropriate frameworks and compute resources for implementation.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2c7a9ce6b8",
-    "to_temp_id": "t_c9f14aa024",
-    "confidence": 0.7,
-    "rationale": "Batch size is a key hyperparameter whose selection depends on available compute resources; understanding these trade-offs informs effective search space configuration.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2c7a9ce6b8",
-    "to_temp_id": "t_e6e1ef68bc",
-    "confidence": 0.6,
-    "rationale": "Batch size affects gradient stability and effective learning rate, which informs the choice of learning rate scheduling techniques.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2fc0fc3e3f",
-    "to_temp_id": "t_ab87193c4b",
+    "from_temp_id": "t_5dc5a15827",
+    "to_temp_id": "t_7135666b44",
     "confidence": 0.85,
-    "rationale": "Synthetic data generation is used to increase training data quantity, so understanding quantity requirements and cost trade-offs is needed to determine how much synthetic data to produce.",
+    "rationale": "Prompt design patterns influence how foundation models are integrated into application architecture.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_2fc0fc3e3f",
-    "to_temp_id": "t_e02536ce2b",
+    "from_temp_id": "t_6c9d20a722",
+    "to_temp_id": "t_5dc5a15827",
+    "confidence": 0.95,
+    "rationale": "Understanding foundation model capabilities and characteristics is required before designing effective prompts.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_6c9d20a722",
+    "to_temp_id": "t_7135666b44",
+    "confidence": 0.95,
+    "rationale": "Knowledge of foundation model capabilities is needed to select models and design system architecture.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_7135666b44",
+    "to_temp_id": "t_10cc9c9621",
+    "confidence": 0.9,
+    "rationale": "An application must be architected and built before user feedback can be collected and its performance evaluated.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_088007a934",
+    "to_temp_id": "t_f9fd5019bf",
+    "confidence": 0.85,
+    "rationale": "The design decisions and training process directly determine the model's characteristics, intelligence level, and general-purpose nature. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Capabilities and Limitations']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_221ff6659a",
+    "to_temp_id": "t_f9fd5019bf",
+    "confidence": 0.85,
+    "rationale": "The design decisions and training process directly determine the model's characteristics, intelligence level, and general-purpose nature. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Capabilities and Limitations']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_25db73a795",
+    "to_temp_id": "t_98a7dd44c4",
+    "confidence": 0.9,
+    "rationale": "Identifying the constraints and safety boundaries of foundation models requires applying specific evaluation methods to assess factual consistency and capability limits.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4271ef16a8",
+    "to_temp_id": "t_d8a734e809",
+    "confidence": 0.7,
+    "rationale": "Understanding why high-level reasoning is hard to assess provides the context for why coherent but potentially inaccurate outputs are difficult to verify.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_5716c54147",
+    "to_temp_id": "t_f9fd5019bf",
+    "confidence": 0.85,
+    "rationale": "The design decisions and training process directly determine the model's characteristics, intelligence level, and general-purpose nature. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Capabilities and Limitations']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_7f2ea27bd3",
+    "to_temp_id": "t_f9fd5019bf",
+    "confidence": 0.85,
+    "rationale": "The design decisions and training process directly determine the model's characteristics, intelligence level, and general-purpose nature. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Capabilities and Limitations']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_98a7dd44c4",
+    "to_temp_id": "t_4271ef16a8",
     "confidence": 0.75,
-    "rationale": "Phase-specific data mixes involve volume considerations across training phases, so understanding data quantity criteria is needed to balance data amounts against training costs and desired capabilities per phase.",
+    "rationale": "Evaluating capabilities and limitations requires first understanding what those capabilities and limitations are. [expanded from sibling edge 'Foundation Model Capabilities and Limitations' -> 'Challenges of Evaluating Foundation Models']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_366e056e20",
-    "to_temp_id": "t_ab87193c4b",
+    "from_temp_id": "t_98a7dd44c4",
+    "to_temp_id": "t_999a6564c7",
     "confidence": 0.9,
-    "rationale": "Synthetic data generation is explicitly used to increase training data quality when human-generated data is limited or lower quality, so understanding data quality criteria is needed to evaluate and target synthetic data improvements.",
+    "rationale": "Understanding what foundation models can and cannot do is necessary before learning how to apply them to real-world needs. [expanded from sibling edge 'Foundation Model Capabilities and Limitations' -> 'Applications with Foundation Models']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_3ae4c6e4b1",
-    "to_temp_id": "t_67b3bb12ac",
-    "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_3ae4c6e4b1",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_3fcfac59d6",
-    "to_temp_id": "t_f435b171b1",
-    "confidence": 0.8,
-    "rationale": "Understanding evaluation difficulties and how to assess intelligent outputs is required to make informed decisions about which foundation model to select for specific applications. [expanded from sibling edge 'Foundation Model Evaluation Challenges' -> 'Selecting Foundation Models for Applications']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_45aa258ab0",
-    "to_temp_id": "t_288b4ecd56",
-    "confidence": 0.8,
-    "rationale": "The post-training workflow includes parameter-efficient finetuning as a technique used during the SFT stage.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_45aa258ab0",
-    "to_temp_id": "t_530aa6c72d",
+    "from_temp_id": "t_999a6564c7",
+    "to_temp_id": "t_17234c3ec9",
     "confidence": 0.9,
-    "rationale": "The post-training workflow defines the overall sequence where preference finetuning is a key stage following SFT.",
+    "rationale": "Understanding the characteristics, strengths, and weaknesses of both model types is necessary before designing systems that integrate them.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_45aa258ab0",
-    "to_temp_id": "t_dc1c01f07b",
-    "confidence": 0.9,
-    "rationale": "The post-training workflow defines the overall sequence where SFT is a key stage following pre-training.",
+    "from_temp_id": "t_999a6564c7",
+    "to_temp_id": "t_b2ee7beda9",
+    "confidence": 0.8,
+    "rationale": "Knowing how foundation models differ from traditional ML models provides context for why adaptation techniques like fine-tuning are needed.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_45aa258ab0",
-    "to_temp_id": "t_ef3f63078f",
+    "from_temp_id": "t_af610c6f18",
+    "to_temp_id": "t_4271ef16a8",
     "confidence": 0.75,
-    "rationale": "The post-training workflow encompasses the practical tools and tactics used for implementing finetuning strategies.",
+    "rationale": "Evaluating capabilities and limitations requires first understanding what those capabilities and limitations are. [expanded from sibling edge 'Foundation Model Capabilities and Limitations' -> 'Challenges of Evaluating Foundation Models']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_46105a7d8b",
-    "to_temp_id": "t_78f01c19c6",
-    "confidence": 0.7,
-    "rationale": "Techniques like quantization and caching are applied to the specific operations (attention, feed-forward) within the transformer block.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_46105a7d8b",
-    "to_temp_id": "t_8af6d8cd02",
+    "from_temp_id": "t_af610c6f18",
+    "to_temp_id": "t_999a6564c7",
     "confidence": 0.9,
-    "rationale": "Understanding the internal components of a transformer block (layers, hidden dimensions) is necessary to understand how parameter count and model capacity are determined.",
+    "rationale": "Understanding what foundation models can and cannot do is necessary before learning how to apply them to real-world needs. [expanded from sibling edge 'Foundation Model Capabilities and Limitations' -> 'Applications with Foundation Models']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_4968c221ed",
-    "to_temp_id": "t_a3bff8769a",
-    "confidence": 0.7,
-    "rationale": "The self-supervised objective trains on massive unlabeled text corpora, which are the data sources that introduce output risks.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_5026ef8c97",
-    "to_temp_id": "t_9601a7b386",
-    "confidence": 0.7,
-    "rationale": "Data acquisition and processing costs are a key component of the total compute budget constraint when determining optimal model and dataset size.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_530aa6c72d",
-    "to_temp_id": "t_ef3f63078f",
-    "confidence": 0.7,
-    "rationale": "Finetuning frameworks and tactics include practical tools and methods for implementing preference finetuning such as RLHF.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_55cb37fbc9",
-    "to_temp_id": "t_67b3bb12ac",
-    "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_55cb37fbc9",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_56d5c22979",
-    "to_temp_id": "t_67b3bb12ac",
-    "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_56d5c22979",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_67b3bb12ac",
-    "to_temp_id": "t_001a338b45",
+    "from_temp_id": "t_b2ee7beda9",
+    "to_temp_id": "t_17234c3ec9",
     "confidence": 0.85,
-    "rationale": "The difficulty of judging complex outputs without deep domain knowledge motivates the shift from absolute performance metrics to comparative evaluation.",
+    "rationale": "Techniques for customizing foundation models are required to effectively integrate them into hybrid pipelines alongside traditional models.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_67b3bb12ac",
-    "to_temp_id": "t_1e2e652cea",
+    "from_temp_id": "t_d8a734e809",
+    "to_temp_id": "t_450e2ee108",
     "confidence": 0.8,
-    "rationale": "The need for human evaluators with deep domain knowledge to judge complex outputs creates high cost and time constraints, leading to scalability bottlenecks.",
+    "rationale": "The challenge of distinguishing plausible but inaccurate outputs necessitates the significant human effort required for verification.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_67b3bb12ac",
-    "to_temp_id": "t_3fcfac59d6",
+    "from_temp_id": "t_f9fd5019bf",
+    "to_temp_id": "t_25db73a795",
+    "confidence": 0.85,
+    "rationale": "To evaluate foundation models effectively, one must first understand the broad range of capabilities they possess across various tasks.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_f9fd5019bf",
+    "to_temp_id": "t_af610c6f18",
+    "confidence": 0.9,
+    "rationale": "Understanding the broad capabilities of foundation models is necessary to evaluate the trade-offs between adapting an existing model versus building a task-specific one from scratch.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_0648a55e5b",
+    "to_temp_id": "t_61627ce3b1",
+    "confidence": 0.8,
+    "rationale": "Unambiguous guidelines defining expected responses and out-of-scope inputs are needed before developing scoring rubrics with examples to ensure consistent scoring. [expanded from sibling edge 'Creating Evaluation Guidelines' -> 'Creating Scoring Rubrics with Examples']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_1470ead015",
+    "to_temp_id": "t_f5aa09e083",
+    "confidence": 0.7,
+    "rationale": "Understanding benchmark correlations and aggregation methods provides the basis for recognizing why public benchmarks cannot identify the best model for a specific application.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_1bfbd2c47e",
+    "to_temp_id": "t_4d85e04e09",
+    "confidence": 0.9,
+    "rationale": "Evaluation criteria and scoring rubrics must be defined before selecting methods and annotating data, as they determine what to measure and how to label examples.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_1d01bd5c1a",
+    "to_temp_id": "t_41dc4b4906",
+    "confidence": 0.85,
+    "rationale": "Understanding selection criteria such as model size, architecture, domain specificity, and multilingual support is needed to interpret public model benchmarks and leaderboards for choosing the appropriate foundation model. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Navigating Public Benchmarks and Leaderboards']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_1d01bd5c1a",
+    "to_temp_id": "t_5948d33f2c",
+    "confidence": 0.9,
+    "rationale": "Defining selection criteria such as model size, architecture, domain specificity, and multilingual support is necessary to evaluate whether to build or buy a model based on cost, control, and capability requirements. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Build vs. Buy Decision Framework']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_1d01bd5c1a",
+    "to_temp_id": "t_5ccdf098b4",
+    "confidence": 0.85,
+    "rationale": "Understanding selection criteria such as model size, architecture, domain specificity, and multilingual support is needed to interpret public model benchmarks and leaderboards for choosing the appropriate foundation model. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Navigating Public Benchmarks and Leaderboards']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_32a16d187b",
+    "to_temp_id": "t_95fbc9dfab",
+    "confidence": 0.9,
+    "rationale": "Criteria must be defined before selecting appropriate evaluation methods and data. [expanded from sibling edge 'Defining Evaluation Criteria' -> 'Evaluation Methods and Data']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_32a16d187b",
+    "to_temp_id": "t_a6be77770a",
+    "confidence": 0.9,
+    "rationale": "Clear criteria and scoring rubrics must be defined before measuring specific domain capabilities. [expanded from sibling edge 'Defining Evaluation Criteria' -> 'Domain-Specific Capability Evaluation']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_32a16d187b",
+    "to_temp_id": "t_e7cd0dca21",
+    "confidence": 0.9,
+    "rationale": "Clear criteria and scoring rubrics must be defined before assessing generation quality. [expanded from sibling edge 'Defining Evaluation Criteria' -> 'Generation Capability Evaluation']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_38675eb2a4",
+    "to_temp_id": "t_cfe4087690",
+    "confidence": 0.95,
+    "rationale": "The labeling process and required annotations depend on the selected evaluation methods and criteria.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_41dc4b4906",
+    "to_temp_id": "t_1470ead015",
+    "confidence": 0.8,
+    "rationale": "Understanding how leaderboards aggregate performance on a subset of benchmarks is necessary before analyzing how different benchmarks correlate and how aggregation methods treat scores equally.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_447fdccf1a",
+    "to_temp_id": "t_4d85e04e09",
+    "confidence": 0.85,
+    "rationale": "Evaluation datasets must include out-of-scope examples, and methods must be selected to detect them, based on the defined out-of-scope inputs and responses.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4d85e04e09",
+    "to_temp_id": "t_61627ce3b1",
+    "confidence": 0.8,
+    "rationale": "Unambiguous guidelines defining expected responses and out-of-scope inputs are needed before developing scoring rubrics with examples to ensure consistent scoring. [expanded from sibling edge 'Creating Evaluation Guidelines' -> 'Creating Scoring Rubrics with Examples']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4d85e04e09",
+    "to_temp_id": "t_96aa4a4b9e",
+    "confidence": 0.9,
+    "rationale": "Evaluation methods and annotated data are required to assess individual system components such as domain capability, instruction-following, cost, and latency.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_5948d33f2c",
+    "to_temp_id": "t_01de626ce0",
+    "confidence": 0.7,
+    "rationale": "The control and data privacy axes establish the baseline for evaluating strategic risks and vendor viability.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_5948d33f2c",
+    "to_temp_id": "t_614eb4966d",
+    "confidence": 0.7,
+    "rationale": "The cost axis within the decision framework provides the foundational criteria for evaluating the specific cost and time trade-offs.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_5ccdf098b4",
+    "to_temp_id": "t_c5702f81de",
+    "confidence": 0.7,
+    "rationale": "Understanding data contamination and transparency issues is important when selecting benchmarks for custom leaderboards to ensure valid evaluation.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61627ce3b1",
+    "to_temp_id": "t_0648a55e5b",
+    "confidence": 0.95,
+    "rationale": "Scoring rubrics must be built around the specific evaluation criteria that define what constitutes sufficient information and correct behavior.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61627ce3b1",
+    "to_temp_id": "t_32a16d187b",
+    "confidence": 0.9,
+    "rationale": "Evaluation criteria must be defined before rubrics can be tested for ambiguity and consistency.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61627ce3b1",
+    "to_temp_id": "t_447fdccf1a",
+    "confidence": 0.6,
+    "rationale": "Determining what is out-of-scope relies on first establishing the criteria for what constitutes a valid, in-scope response.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61627ce3b1",
+    "to_temp_id": "t_4d85e04e09",
+    "confidence": 0.9,
+    "rationale": "The choice of evaluation methods (e.g., toxicity classifiers, semantic similarity) depends on the criteria being measured.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61627ce3b1",
+    "to_temp_id": "t_dfbab1ab38",
+    "confidence": 0.8,
+    "rationale": "Specific evaluation dimensions and standards must be established before they can be aligned with business goals.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_64e2bc0442",
+    "to_temp_id": "t_41dc4b4906",
+    "confidence": 0.85,
+    "rationale": "Understanding selection criteria such as model size, architecture, domain specificity, and multilingual support is needed to interpret public model benchmarks and leaderboards for choosing the appropriate foundation model. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Navigating Public Benchmarks and Leaderboards']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_64e2bc0442",
+    "to_temp_id": "t_5948d33f2c",
+    "confidence": 0.9,
+    "rationale": "Defining selection criteria such as model size, architecture, domain specificity, and multilingual support is necessary to evaluate whether to build or buy a model based on cost, control, and capability requirements. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Build vs. Buy Decision Framework']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_64e2bc0442",
+    "to_temp_id": "t_5ccdf098b4",
+    "confidence": 0.85,
+    "rationale": "Understanding selection criteria such as model size, architecture, domain specificity, and multilingual support is needed to interpret public model benchmarks and leaderboards for choosing the appropriate foundation model. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Navigating Public Benchmarks and Leaderboards']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_73ecd2214e",
+    "to_temp_id": "t_41dc4b4906",
+    "confidence": 0.85,
+    "rationale": "Understanding selection criteria such as model size, architecture, domain specificity, and multilingual support is needed to interpret public model benchmarks and leaderboards for choosing the appropriate foundation model. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Navigating Public Benchmarks and Leaderboards']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_73ecd2214e",
+    "to_temp_id": "t_5948d33f2c",
+    "confidence": 0.9,
+    "rationale": "Defining selection criteria such as model size, architecture, domain specificity, and multilingual support is necessary to evaluate whether to build or buy a model based on cost, control, and capability requirements. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Build vs. Buy Decision Framework']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_73ecd2214e",
+    "to_temp_id": "t_5ccdf098b4",
+    "confidence": 0.85,
+    "rationale": "Understanding selection criteria such as model size, architecture, domain specificity, and multilingual support is needed to interpret public model benchmarks and leaderboards for choosing the appropriate foundation model. [expanded from sibling edge 'Model Selection Criteria and Trade-offs' -> 'Navigating Public Benchmarks and Leaderboards']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8cb5d51134",
+    "to_temp_id": "t_1d01bd5c1a",
+    "confidence": 0.6,
+    "rationale": "Architecture capabilities determine multilingual support and language handling.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8cb5d51134",
+    "to_temp_id": "t_64e2bc0442",
+    "confidence": 0.7,
+    "rationale": "Understanding model architectures is needed to interpret benchmark results and compare models appropriately.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8cb5d51134",
+    "to_temp_id": "t_73ecd2214e",
+    "confidence": 0.6,
+    "rationale": "Architecture requirements inform whether a domain-specific foundation model or general-purpose model is appropriate.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8cb5d51134",
+    "to_temp_id": "t_ba10e21af8",
+    "confidence": 0.85,
+    "rationale": "The choice of model architecture typically constrains and informs the available model sizes and scaling options.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_96aa4a4b9e",
+    "to_temp_id": "t_75b30c3612",
+    "confidence": 0.85,
+    "rationale": "Component evaluation results provide the evidence needed to assess the reliability of the evaluation pipeline and iterate on its design.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ba10e21af8",
+    "to_temp_id": "t_1d01bd5c1a",
+    "confidence": 0.6,
+    "rationale": "Model size and resource constraints affect the feasibility of deploying multilingual models.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ba10e21af8",
+    "to_temp_id": "t_64e2bc0442",
     "confidence": 0.75,
-    "rationale": "The inherent difficulty in evaluating intelligent outputs contributes to the absence of universal standards and quality control mechanisms.",
+    "rationale": "Selecting candidate model sizes is a prerequisite to meaningfully comparing and benchmarking those specific models.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_78f01c19c6",
-    "to_temp_id": "t_2c7a9ce6b8",
-    "confidence": 0.8,
-    "rationale": "Architectural choices and model scale determine the appropriate hyperparameter settings, such as learning rate schedules and batch sizes, needed for stable training. [expanded from sibling edge 'Model Architecture and Scaling' -> 'Hyperparameter Optimization']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8af6d8cd02",
-    "to_temp_id": "t_26db6fe3a8",
-    "confidence": 0.85,
-    "rationale": "Model size and parameter count directly determine the computational and memory requirements during training.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_91435595dd",
-    "to_temp_id": "t_2720672e7d",
-    "confidence": 0.7,
-    "rationale": "Prompt engineering is needed to format retrieved context and user queries into inputs that effectively guide the foundation model in RAG systems.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_91435595dd",
-    "to_temp_id": "t_29bee4d996",
+    "from_temp_id": "t_ba10e21af8",
+    "to_temp_id": "t_73ecd2214e",
     "confidence": 0.6,
-    "rationale": "Understanding how prompts guide model outputs provides a baseline for evaluating whether weight updates via fine-tuning are necessary or effective.",
+    "rationale": "Resource constraints and model size considerations often influence whether a domain-specific or general-purpose model is feasible.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_9601a7b386",
-    "to_temp_id": "t_3ae4c6e4b1",
-    "confidence": 0.8,
-    "rationale": "Determining the optimal model size and dataset size for a fixed budget is necessary to accurately estimate total training cost before comparing it to inference revenue.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a33b1a7b38",
-    "to_temp_id": "t_e02536ce2b",
-    "confidence": 0.8,
-    "rationale": "Phase-specific data mixes define domain composition across training phases, which requires understanding data coverage criteria to ensure the right mix of domains and topics without over- or under-representation.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a3bff8769a",
-    "to_temp_id": "t_67b3bb12ac",
+    "from_temp_id": "t_cfe4087690",
+    "to_temp_id": "t_61627ce3b1",
     "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
+    "rationale": "Selecting evaluation methods and data informs what the application should and should not do, which is necessary before developing unambiguous guidelines. [expanded from sibling edge 'Defining Evaluation Methods and Data' -> 'Creating Evaluation Guidelines']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_a3bff8769a",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
+    "from_temp_id": "t_dfbab1ab38",
+    "to_temp_id": "t_32a16d187b",
+    "confidence": 0.7,
+    "rationale": "Business alignment should be validated alongside technical consistency during rubric refinement.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_ab87193c4b",
-    "to_temp_id": "t_2c7a9ce6b8",
-    "confidence": 0.8,
-    "rationale": "The quality and quantity of training data directly influence the selection of learning rates, batch sizes, and other hyperparameters required for effective convergence. [expanded from sibling edge 'Training Data Selection and Quality' -> 'Hyperparameter Optimization']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_ab87193c4b",
-    "to_temp_id": "t_45aa258ab0",
+    "from_temp_id": "t_f5aa09e083",
+    "to_temp_id": "t_c5702f81de",
     "confidence": 0.9,
-    "rationale": "Supervised and preference finetuning require high-quality, curated datasets to effectively align model outputs with user intent. [expanded from sibling edge 'Training Data Selection and Quality' -> 'Post-Training Finetuning Strategies']",
+    "rationale": "Recognizing that public benchmarks cannot identify the best model for a specific application necessitates creating private leaderboards with application-specific benchmarks.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_bb379d82cb",
-    "to_temp_id": "t_67b3bb12ac",
-    "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_bb379d82cb",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_be80cf1472",
-    "to_temp_id": "t_e9f4a2e396",
-    "confidence": 0.9,
-    "rationale": "Optimization algorithms target the alignment goals and preference definitions established in preference finetuning objectives.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_c9f14aa024",
-    "to_temp_id": "t_5026ef8c97",
-    "confidence": 0.7,
-    "rationale": "Optimized hyperparameters are essential for implementing efficiency techniques like quantization and pruning without significant degradation in model performance. [expanded from sibling edge 'Hyperparameter Optimization' -> 'Training Efficiency and Cost Management']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_caeccbb9c3",
-    "to_temp_id": "t_f44fa190e3",
-    "confidence": 0.85,
-    "rationale": "Model capabilities comparison identifies candidate models and their characteristics, which informs which specific models should be evaluated for performance on target tasks.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_d532fb9769",
-    "to_temp_id": "t_e9f4a2e396",
+    "from_temp_id": "t_f5b3b23401",
+    "to_temp_id": "t_cfe4087690",
     "confidence": 0.95,
-    "rationale": "Preference optimization algorithms require ranked preferred versus rejected response datasets produced by preference data collection.",
+    "rationale": "Evaluation data must be defined and created before it can be annotated.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_dc1c01f07b",
-    "to_temp_id": "t_288b4ecd56",
-    "confidence": 0.85,
-    "rationale": "Parameter-efficient finetuning techniques such as LoRA and PEFT are applied to the SFT stage to reduce compute and memory requirements compared to full finetuning.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_dc1c01f07b",
-    "to_temp_id": "t_530aa6c72d",
-    "confidence": 0.95,
-    "rationale": "Preference finetuning methods such as RLHF typically require a model that has already undergone SFT to convert text-completion behavior into instruction-following dialogue before aligning outputs with human preferences.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_dc1c01f07b",
-    "to_temp_id": "t_ef3f63078f",
+    "from_temp_id": "t_06fa3c35c8",
+    "to_temp_id": "t_78fa461528",
     "confidence": 0.75,
-    "rationale": "Finetuning frameworks and tactics such as full finetuning and multi-task finetuning are practical implementations of the SFT stage.",
+    "rationale": "Effective prompt writing techniques inform defensive strategies against prompt attacks in production systems.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_e02536ce2b",
-    "to_temp_id": "t_2c7a9ce6b8",
-    "confidence": 0.8,
-    "rationale": "The quality and quantity of training data directly influence the selection of learning rates, batch sizes, and other hyperparameters required for effective convergence. [expanded from sibling edge 'Training Data Selection and Quality' -> 'Hyperparameter Optimization']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_e02536ce2b",
-    "to_temp_id": "t_45aa258ab0",
-    "confidence": 0.9,
-    "rationale": "Supervised and preference finetuning require high-quality, curated datasets to effectively align model outputs with user intent. [expanded from sibling edge 'Training Data Selection and Quality' -> 'Post-Training Finetuning Strategies']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_e6e1ef68bc",
-    "to_temp_id": "t_5026ef8c97",
+    "from_temp_id": "t_06fa3c35c8",
+    "to_temp_id": "t_a52d205d86",
     "confidence": 0.7,
-    "rationale": "Optimized hyperparameters are essential for implementing efficiency techniques like quantization and pruning without significant degradation in model performance. [expanded from sibling edge 'Hyperparameter Optimization' -> 'Training Efficiency and Cost Management']",
+    "rationale": "Best practices for writing effective prompts inform how tools for structured outputs and prompt variation should be used.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_e9f4a2e396",
-    "to_temp_id": "t_55cb37fbc9",
+    "from_temp_id": "t_b46e4e0897",
+    "to_temp_id": "t_06fa3c35c8",
+    "confidence": 0.95,
+    "rationale": "Understanding what a prompt is and its key components is necessary before learning techniques for writing effective prompts.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_b46e4e0897",
+    "to_temp_id": "t_78fa461528",
+    "confidence": 0.9,
+    "rationale": "Understanding prompts and their components is necessary to understand how prompt attacks work and how to defend against them.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_b46e4e0897",
+    "to_temp_id": "t_a52d205d86",
+    "confidence": 0.9,
+    "rationale": "Knowledge of prompt structure and components is required to understand how tools assist or automate prompt engineering.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4187100ed5",
+    "to_temp_id": "t_4e0fd6db6f",
+    "confidence": 0.8,
+    "rationale": "Memory systems support agent workflows by managing information exceeding context length, so memory is needed to understand how agents maintain state and context across autonomous tool use and actions.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4187100ed5",
+    "to_temp_id": "t_b0cf7bcda1",
+    "confidence": 0.8,
+    "rationale": "Memory systems manage and organize information that exceeds the model's maximum context length, supporting RAG workflows, so memory concepts are needed to understand how RAG retrieves and augments context beyond context window limits.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4e0fd6db6f",
+    "to_temp_id": "t_be6f986601",
+    "confidence": 0.9,
+    "rationale": "Tool use exposes agents to security risks requiring defensive mechanisms, especially as increased automation can lead to catastrophic failures, so understanding agents and their tool use is required before understanding the associated security risks.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_b0cf7bcda1",
+    "to_temp_id": "t_4e0fd6db6f",
+    "confidence": 0.95,
+    "rationale": "Agents extend RAG by enabling models to autonomously use tools and take actions to solve complex tasks beyond simple information retrieval, so understanding RAG is required before understanding how agents build upon it.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_051d1dc96e",
+    "to_temp_id": "t_499757dcfb",
     "confidence": 0.85,
-    "rationale": "Analyzing how domain distribution shifts during preference finetuning requires understanding the preference optimization algorithms being applied.",
+    "rationale": "Understanding adapter-based finetuning provides context for the parameter-efficient frameworks and compute resources used to implement it.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_ef3f63078f",
-    "to_temp_id": "t_67b3bb12ac",
+    "from_temp_id": "t_293cddb44c",
+    "to_temp_id": "t_051d1dc96e",
+    "confidence": 0.95,
+    "rationale": "Suitable training data must be prepared before executing adapter-based finetuning.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_293cddb44c",
+    "to_temp_id": "t_e8aeed7dd7",
+    "confidence": 0.95,
+    "rationale": "Suitable training data must be prepared before executing full parameter finetuning.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9055e34d8f",
+    "to_temp_id": "t_051d1dc96e",
+    "confidence": 0.9,
+    "rationale": "One must first determine whether finetuning is appropriate before selecting a specific finetuning approach.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9055e34d8f",
+    "to_temp_id": "t_e8aeed7dd7",
+    "confidence": 0.9,
+    "rationale": "One must first determine whether finetuning is appropriate before selecting a specific finetuning approach.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_e8aeed7dd7",
+    "to_temp_id": "t_499757dcfb",
+    "confidence": 0.85,
+    "rationale": "Understanding full finetuning provides context for the frameworks and compute resources used to implement it.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_011d6be16f",
+    "to_temp_id": "t_73ac034b1a",
+    "confidence": 0.8,
+    "rationale": "AI-generated data has specific quality control issues (e.g., model collapse) that necessitate specialized verification methods.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4a66997fdb",
+    "to_temp_id": "t_9d11a7b642",
+    "confidence": 0.9,
+    "rationale": "Removing duplicates and filtering raw data is a prerequisite step to ensuring the data is free from errors and noise.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4dd36e7322",
+    "to_temp_id": "t_011d6be16f",
     "confidence": 0.7,
-    "rationale": "Understanding how foundation models are trained, including design decisions, provides necessary context for understanding the specific difficulties in evaluating them compared to traditional ML models. [expanded from sibling edge 'Foundation Model Training Process' -> 'Foundation Model Evaluation Challenges']",
+    "rationale": "Traditional techniques provide a baseline for understanding the evolution and limitations of AI-powered synthesis.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_ef3f63078f",
-    "to_temp_id": "t_91435595dd",
-    "confidence": 0.8,
-    "rationale": "Knowledge of the training process and design decisions is needed to understand how models can be adapted without retraining from scratch. [expanded from sibling edge 'Foundation Model Training Process' -> 'Adapting Foundation Models']",
+    "from_temp_id": "t_5ea4cc818a",
+    "to_temp_id": "t_007958f352",
+    "confidence": 0.9,
+    "rationale": "Data-centric benchmarks are a specific application of evaluating dataset quality via downstream model performance on standardized tasks.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_f435b171b1",
-    "to_temp_id": "t_8a700d0cca",
+    "from_temp_id": "t_6894f36d5a",
+    "to_temp_id": "t_91b53ad5c3",
+    "confidence": 0.95,
+    "rationale": "Raw data must be gathered and filtered before it can be labeled and quality-checked. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Annotation and Quality Control']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_6894f36d5a",
+    "to_temp_id": "t_a14ac7a4ec",
     "confidence": 0.85,
-    "rationale": "Application requirements such as cost constraints and privacy needs directly inform the trade-off analysis between proprietary APIs and self-hosted models.",
+    "rationale": "Synthetic data generation often relies on real-world data patterns or templates derived from collected and curated data. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Synthesis and Verification']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_f435b171b1",
-    "to_temp_id": "t_caeccbb9c3",
-    "confidence": 0.95,
-    "rationale": "Application requirements establish the criteria (latency, accuracy, cost, privacy) needed to determine which model capabilities are relevant for comparison.",
+    "from_temp_id": "t_73ac034b1a",
+    "to_temp_id": "t_878f922f0a",
+    "confidence": 0.85,
+    "rationale": "Synthetic datasets must be verified before they can be included in quality benchmarks or performance evaluations. [expanded from sibling edge 'Data Synthesis and Verification' -> 'Dataset Evaluation and Benchmarking']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_f435b171b1",
-    "to_temp_id": "t_f44fa190e3",
-    "confidence": 0.95,
-    "rationale": "Application requirements define which tasks and metrics are relevant for evaluating model performance.",
+    "from_temp_id": "t_77923616ba",
+    "to_temp_id": "t_d2244cbd85",
+    "confidence": 0.85,
+    "rationale": "Manual inspection identifies unhelpful or incorrect annotations, which triggers guideline updates and re-annotation of affected data.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_f44fa190e3",
-    "to_temp_id": "t_8a700d0cca",
-    "confidence": 0.9,
-    "rationale": "Performance evaluation results are needed to assess whether a model meets application requirements before analyzing its cost and deployment implications.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_042bd1eccf",
-    "to_temp_id": "t_581ae6b70b",
-    "confidence": 0.6,
-    "rationale": "Building domain-specific evaluations requires the end-to-end pipeline process for creating guidelines, methods, and annotated sets.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_042bd1eccf",
-    "to_temp_id": "t_7a0306103e",
-    "confidence": 0.6,
-    "rationale": "Instruction-following evaluation with scoring rubrics depends on the pipeline design process for creating guidelines and evaluation sets.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_042bd1eccf",
-    "to_temp_id": "t_83bf39d7fc",
-    "confidence": 0.5,
-    "rationale": "System-level evaluation benefits from the end-to-end pipeline process for measuring efficiency and cost in deployment contexts.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_042bd1eccf",
-    "to_temp_id": "t_9adb7c2da7",
-    "confidence": 0.6,
-    "rationale": "Generation evaluation metrics require an evaluation pipeline to define methods, data, and annotation processes.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2110576f87",
-    "to_temp_id": "t_2e5860dbdc",
-    "confidence": 0.9,
-    "rationale": "Clear scoring rubrics and standards are needed before individual system components can be assessed consistently.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_2e5860dbdc",
-    "to_temp_id": "t_488c280376",
-    "confidence": 0.8,
-    "rationale": "Component-level technical results must be available before they can be connected to business outcomes.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_488c280376",
-    "to_temp_id": "t_0ea8815a09",
+    "from_temp_id": "t_77923616ba",
+    "to_temp_id": "t_e85af2c2d0",
     "confidence": 0.75,
-    "rationale": "Business alignment provides the goals against which the evaluation pipeline's reliability and effectiveness are assessed.",
+    "rationale": "Manual inspection identifies annotations that may be factually incorrect, which are then verified by fact-checking annotators.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_4c237b0dda",
-    "to_temp_id": "t_042bd1eccf",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4c237b0dda",
-    "to_temp_id": "t_902227c859",
-    "confidence": 0.9,
-    "rationale": "You must define what to measure (criteria) before selecting appropriate methods and data to measure it. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Evaluation Methods and Data Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4c237b0dda",
-    "to_temp_id": "t_a095b8da97",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4c237b0dda",
-    "to_temp_id": "t_d3aea406f0",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_581ae6b70b",
-    "to_temp_id": "t_f98a2125c1",
-    "confidence": 0.7,
-    "rationale": "Understanding absolute evaluation provides the baseline against which the limitations of comparative evaluation are defined. [expanded from sibling edge 'Absolute Performance Evaluation' -> 'Limitations of Comparative Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_65427a2dd8",
-    "to_temp_id": "t_2110576f87",
+    "from_temp_id": "t_878f922f0a",
+    "to_temp_id": "t_007958f352",
     "confidence": 0.85,
-    "rationale": "Evaluation methods and data define what is being measured and how, which informs the criteria and rubrics in evaluation guidelines.",
+    "rationale": "Designing a structured evaluation pipeline is required to implement data-centric benchmarks that train standardized models and measure downstream performance.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_6c796aba79",
-    "to_temp_id": "t_775c4ee484",
+    "from_temp_id": "t_878f922f0a",
+    "to_temp_id": "t_49675d601f",
+    "confidence": 0.7,
+    "rationale": "Understanding evaluation pipeline design provides context for recognizing standardization, quality control, and scalability challenges in foundation model evaluation.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_878f922f0a",
+    "to_temp_id": "t_5ea4cc818a",
     "confidence": 0.85,
-    "rationale": "Understanding how pairwise comparisons generate rankings is required to understand the quadratic growth of model pairs and resulting scalability bottlenecks.",
+    "rationale": "Assessing dataset quality through downstream model performance requires an evaluation pipeline defining scoring rubrics, methods, and data selection.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_6c796aba79",
-    "to_temp_id": "t_c44d3c19ae",
+    "from_temp_id": "t_91b53ad5c3",
+    "to_temp_id": "t_77923616ba",
     "confidence": 0.85,
-    "rationale": "Understanding how rankings are computed from pairwise comparisons is necessary to understand the challenges in gathering reliable signals and computing accurate rankings.",
+    "rationale": "Quality dimensions provide the framework for manually inspecting data to verify example quality and annotation trustworthiness.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_71b4e6ed11",
-    "to_temp_id": "t_042bd1eccf",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_71b4e6ed11",
-    "to_temp_id": "t_902227c859",
-    "confidence": 0.9,
-    "rationale": "You must define what to measure (criteria) before selecting appropriate methods and data to measure it. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Evaluation Methods and Data Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_71b4e6ed11",
-    "to_temp_id": "t_a095b8da97",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_71b4e6ed11",
-    "to_temp_id": "t_d3aea406f0",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_7309e0f073",
-    "to_temp_id": "t_902227c859",
-    "confidence": 0.7,
-    "rationale": "Scoring rubrics define how outputs are judged, which can influence whether human/AI judges or automated methods are selected for evaluation.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_775c4ee484",
-    "to_temp_id": "t_c44d3c19ae",
-    "confidence": 0.7,
-    "rationale": "Understanding scalability bottlenecks provides context for the data-intensity challenges in gathering sufficient comparison signals.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_7a0306103e",
-    "to_temp_id": "t_f98a2125c1",
-    "confidence": 0.7,
-    "rationale": "Understanding absolute evaluation provides the baseline against which the limitations of comparative evaluation are defined. [expanded from sibling edge 'Absolute Performance Evaluation' -> 'Limitations of Comparative Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_83bf39d7fc",
-    "to_temp_id": "t_f98a2125c1",
-    "confidence": 0.7,
-    "rationale": "Understanding absolute evaluation provides the baseline against which the limitations of comparative evaluation are defined. [expanded from sibling edge 'Absolute Performance Evaluation' -> 'Limitations of Comparative Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_902227c859",
-    "to_temp_id": "t_042bd1eccf",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_902227c859",
-    "to_temp_id": "t_902227c859",
-    "confidence": 0.9,
-    "rationale": "You must define what to measure (criteria) before selecting appropriate methods and data to measure it. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Evaluation Methods and Data Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_902227c859",
-    "to_temp_id": "t_a095b8da97",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_902227c859",
-    "to_temp_id": "t_a46cc3d8fd",
-    "confidence": 0.8,
-    "rationale": "The choice of evaluation methods determines what labels are needed and how data should be annotated.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_902227c859",
-    "to_temp_id": "t_d3aea406f0",
-    "confidence": 0.8,
-    "rationale": "Understanding what is being measured is necessary before distinguishing between comparative and absolute evaluation approaches. [expanded from sibling edge 'Evaluation Criteria Definition' -> 'Comparative vs Absolute Performance Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_902227c859",
-    "to_temp_id": "t_e6e52786da",
-    "confidence": 0.7,
-    "rationale": "The selected evaluation methods inform which data slices are most relevant to evaluate.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_95f03bc490",
-    "to_temp_id": "t_4c237b0dda",
+    "from_temp_id": "t_91b53ad5c3",
+    "to_temp_id": "t_9d4e983a8a",
     "confidence": 0.85,
-    "rationale": "Benchmarks are selected based on the evaluation criteria and capabilities to be assessed, requiring criteria to be defined first.",
+    "rationale": "Quality dimensions such as validity, accuracy, and fitness for purpose define what constitutes low-quality or extraneous data that should be removed during cleaning and filtering.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_95f03bc490",
-    "to_temp_id": "t_71b4e6ed11",
-    "confidence": 0.85,
-    "rationale": "Generation capability metrics are chosen to measure specific evaluation criteria, so criteria must be defined before selecting relevant metrics.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_95f03bc490",
-    "to_temp_id": "t_7309e0f073",
-    "confidence": 0.95,
-    "rationale": "Evaluation criteria must be defined before scoring rubrics can be developed, as rubrics operationalize the criteria into unambiguous scoring guidelines.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_95f03bc490",
-    "to_temp_id": "t_902227c859",
-    "confidence": 0.9,
-    "rationale": "The choice of evaluation methods depends on the specific criteria being evaluated; criteria definition precedes method selection.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9adb7c2da7",
-    "to_temp_id": "t_f98a2125c1",
-    "confidence": 0.7,
-    "rationale": "Understanding absolute evaluation provides the baseline against which the limitations of comparative evaluation are defined. [expanded from sibling edge 'Absolute Performance Evaluation' -> 'Limitations of Comparative Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a095b8da97",
-    "to_temp_id": "t_581ae6b70b",
-    "confidence": 0.8,
-    "rationale": "Understanding absolute evaluation as measuring against fixed criteria is foundational for domain-specific benchmarks that assess functional correctness against exact methods.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a095b8da97",
-    "to_temp_id": "t_7a0306103e",
-    "confidence": 0.8,
-    "rationale": "Instruction-following uses defined rubrics and criteria, which aligns with the absolute evaluation approach of measuring against fixed standards.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a095b8da97",
-    "to_temp_id": "t_83bf39d7fc",
-    "confidence": 0.7,
-    "rationale": "Determining practical deployment requires absolute thresholds for cost and latency rather than relative comparisons between models.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a095b8da97",
-    "to_temp_id": "t_9adb7c2da7",
-    "confidence": 0.8,
-    "rationale": "Absolute evaluation concepts are needed to interpret language modeling metrics like perplexity against fixed reference data rather than relative ranking.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a46cc3d8fd",
-    "to_temp_id": "t_e6e52786da",
-    "confidence": 0.6,
-    "rationale": "Annotated data is required to create meaningful evaluation data slices.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_c44d3c19ae",
-    "to_temp_id": "t_7166f3aaec",
-    "confidence": 0.8,
-    "rationale": "Understanding comparative evaluation provides context for the challenges of standardization and quality control in that setting. [expanded from sibling edge 'Comparative Performance Evaluation' -> 'Lack of Standardization and Quality Control']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_c44d3c19ae",
-    "to_temp_id": "t_775c4ee484",
-    "confidence": 0.95,
-    "rationale": "Understanding the mechanics of comparative evaluation is required to understand why it scales quadratically. [expanded from sibling edge 'Comparative Performance Evaluation' -> 'Scalability Bottlenecks in Comparative Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_c44d3c19ae",
-    "to_temp_id": "t_f98a2125c1",
-    "confidence": 0.95,
-    "rationale": "Understanding how comparative evaluation works is necessary to understand its specific limitations. [expanded from sibling edge 'Comparative Performance Evaluation' -> 'Limitations of Comparative Evaluation']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_d3aea406f0",
-    "to_temp_id": "t_6c796aba79",
-    "confidence": 0.9,
-    "rationale": "Understanding the distinction between comparative and absolute evaluation is necessary before learning how to rank models via pairwise comparisons.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_e6e52786da",
-    "to_temp_id": "t_65427a2dd8",
-    "confidence": 0.85,
-    "rationale": "Selecting methods and data is required before designing the end-to-end pipeline that uses them. [expanded from sibling edge 'Evaluation Methods and Data Selection' -> 'Evaluation Pipeline Design']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0724fc6efb",
-    "to_temp_id": "t_8d3005ebb4",
-    "confidence": 0.6,
-    "rationale": "The chosen model influences the specific components and methods included in a custom evaluation pipeline. [expanded from sibling edge 'Model Selection' -> 'Design Your Evaluation Pipeline']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0dbad374d4",
-    "to_temp_id": "t_b1d9f5ac83",
-    "confidence": 0.9,
-    "rationale": "Component-level evaluation results are needed to assess the pipeline itself for cost, latency, and metric correlation before iterating.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0e778f57c5",
-    "to_temp_id": "t_6273eda570",
-    "confidence": 0.8,
-    "rationale": "To select the right model, one must first know the standards and benchmarks against which models will be assessed. [expanded from sibling edge 'Evaluation Criteria' -> 'Model Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0e778f57c5",
-    "to_temp_id": "t_8d3005ebb4",
-    "confidence": 0.9,
-    "rationale": "Designing an evaluation pipeline requires predefined criteria to determine what to measure, how to measure it, and what constitutes success. [expanded from sibling edge 'Evaluation Criteria' -> 'Design Your Evaluation Pipeline']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0e778f57c5",
-    "to_temp_id": "t_f8dd8dbfcc",
-    "confidence": 0.8,
-    "rationale": "To select the right model, one must first know the standards and benchmarks against which models will be assessed. [expanded from sibling edge 'Evaluation Criteria' -> 'Model Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1fcded6064",
-    "to_temp_id": "t_6273eda570",
-    "confidence": 0.8,
-    "rationale": "To select the right model, one must first know the standards and benchmarks against which models will be assessed. [expanded from sibling edge 'Evaluation Criteria' -> 'Model Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1fcded6064",
-    "to_temp_id": "t_8d3005ebb4",
-    "confidence": 0.9,
-    "rationale": "Designing an evaluation pipeline requires predefined criteria to determine what to measure, how to measure it, and what constitutes success. [expanded from sibling edge 'Evaluation Criteria' -> 'Design Your Evaluation Pipeline']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1fcded6064",
-    "to_temp_id": "t_f8dd8dbfcc",
-    "confidence": 0.8,
-    "rationale": "To select the right model, one must first know the standards and benchmarks against which models will be assessed. [expanded from sibling edge 'Evaluation Criteria' -> 'Model Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_6273eda570",
-    "to_temp_id": "t_8d3005ebb4",
-    "confidence": 0.6,
-    "rationale": "The chosen model influences the specific components and methods included in a custom evaluation pipeline. [expanded from sibling edge 'Model Selection' -> 'Design Your Evaluation Pipeline']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_736f711553",
-    "to_temp_id": "t_0dbad374d4",
-    "confidence": 0.85,
-    "rationale": "Standardized scoring rubrics and criteria are needed to assess every part of the AI application consistently.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8d3005ebb4",
-    "to_temp_id": "t_736f711553",
-    "confidence": 0.9,
-    "rationale": "Evaluation methods and annotated data are required to define scoring rubrics and tie criteria to business metrics.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a60472f235",
-    "to_temp_id": "t_0e778f57c5",
-    "confidence": 0.9,
-    "rationale": "To evaluate quality criteria such as fluency, coherence, and factual consistency, one must first select appropriate scoring methods (classifiers, semantic similarity, AI judges) and define unambiguous rubrics with examples.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a60472f235",
-    "to_temp_id": "t_1fcded6064",
-    "confidence": 0.8,
-    "rationale": "Applying domain-specific benchmarks requires selecting evaluation methods and establishing scoring rubrics to interpret benchmark results consistently.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a60472f235",
-    "to_temp_id": "t_a643a56bb4",
-    "confidence": 0.7,
-    "rationale": "Assessing operational metrics such as cost and latency requires defined measurement methods and scoring guidelines to ensure consistent evaluation alongside quality criteria.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a643a56bb4",
-    "to_temp_id": "t_6273eda570",
-    "confidence": 0.8,
-    "rationale": "To select the right model, one must first know the standards and benchmarks against which models will be assessed. [expanded from sibling edge 'Evaluation Criteria' -> 'Model Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a643a56bb4",
-    "to_temp_id": "t_8d3005ebb4",
-    "confidence": 0.9,
-    "rationale": "Designing an evaluation pipeline requires predefined criteria to determine what to measure, how to measure it, and what constitutes success. [expanded from sibling edge 'Evaluation Criteria' -> 'Design Your Evaluation Pipeline']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a643a56bb4",
-    "to_temp_id": "t_f8dd8dbfcc",
-    "confidence": 0.8,
-    "rationale": "To select the right model, one must first know the standards and benchmarks against which models will be assessed. [expanded from sibling edge 'Evaluation Criteria' -> 'Model Selection']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a9fcb66514",
-    "to_temp_id": "t_0e778f57c5",
-    "confidence": 0.85,
-    "rationale": "Defining what an application should and should not do establishes the behavioral boundaries and expected outputs that generation quality criteria (fluency, coherence, factual consistency, faithfulness, safety) are designed to measure.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_a9fcb66514",
-    "to_temp_id": "t_1fcded6064",
-    "confidence": 0.75,
-    "rationale": "Defining the scope of an application determines which domain-specific capabilities (math, science, reasoning, code generation, tool use) are relevant and should be assessed via benchmarks.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f8dd8dbfcc",
-    "to_temp_id": "t_0724fc6efb",
-    "confidence": 0.95,
-    "rationale": "To resolve conflicting benchmark results, one must first understand how to navigate public benchmarks and their limitations.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1c70841eef",
-    "to_temp_id": "t_2eddc8df3d",
-    "confidence": 0.9,
-    "rationale": "Knowledge of prompt structure and components is needed to use tools for structured outputs and prompt variation effectively.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1c70841eef",
-    "to_temp_id": "t_943544dc29",
-    "confidence": 0.95,
-    "rationale": "Understanding what a prompt is and its components is required before learning techniques for writing effective prompts.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1c70841eef",
-    "to_temp_id": "t_c1133374fc",
-    "confidence": 0.9,
-    "rationale": "Understanding how prompts guide model behavior is necessary to understand how prompt attacks manipulate that behavior and how to defend against them.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_943544dc29",
-    "to_temp_id": "t_c1133374fc",
-    "confidence": 0.75,
-    "rationale": "Effective prompt writing techniques provide a foundation for designing defensive prompts and evaluation metrics against attacks.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_156e29b965",
-    "to_temp_id": "t_5d3c8468d7",
-    "confidence": 0.7,
-    "rationale": "Guidance on choosing between RAG and finetuning informs practical recommendations for beginning RAG implementations and when full context inclusion may eliminate the need for RAG.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4b54f47b40",
-    "to_temp_id": "t_8c235a1ba8",
-    "confidence": 0.6,
-    "rationale": "Memory systems manage information exceeding context length, which agents require to maintain state and context across autonomous tool-using tasks and decision-making processes. [expanded from sibling edge 'Memory Systems' -> 'Agentic Patterns']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4e8be94938",
-    "to_temp_id": "t_4b54f47b40",
-    "confidence": 0.7,
-    "rationale": "RAG Fundamentals introduces retrieval from external data sources to overcome context window limitations, which is a specific instance of memory systems managing information exceeding model context length; understanding RAG provides concrete context for memory systems. [expanded from sibling edge 'RAG Fundamentals' -> 'Memory Systems']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4e8be94938",
-    "to_temp_id": "t_8c235a1ba8",
-    "confidence": 0.6,
-    "rationale": "RAG Fundamentals establishes retrieval-augmented generation as a pattern for extending model capabilities with external information, which serves as a foundational concept for agentic patterns that extend beyond retrieval to autonomous tool use and decision-making. [expanded from sibling edge 'RAG Fundamentals' -> 'Agentic Patterns']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_5d3c8468d7",
-    "to_temp_id": "t_4b54f47b40",
-    "confidence": 0.7,
-    "rationale": "RAG Fundamentals introduces retrieval from external data sources to overcome context window limitations, which is a specific instance of memory systems managing information exceeding model context length; understanding RAG provides concrete context for memory systems. [expanded from sibling edge 'RAG Fundamentals' -> 'Memory Systems']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_5d3c8468d7",
-    "to_temp_id": "t_8c235a1ba8",
-    "confidence": 0.6,
-    "rationale": "RAG Fundamentals establishes retrieval-augmented generation as a pattern for extending model capabilities with external information, which serves as a foundational concept for agentic patterns that extend beyond retrieval to autonomous tool use and decision-making. [expanded from sibling edge 'RAG Fundamentals' -> 'Agentic Patterns']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8c235a1ba8",
-    "to_temp_id": "t_f342a589ab",
-    "confidence": 0.9,
-    "rationale": "The core definition of autonomous action and decision-making is the foundation for learning how agents decompose tasks and sequence actions.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8c235a1ba8",
-    "to_temp_id": "t_f4c08dc14a",
-    "confidence": 0.9,
-    "rationale": "Understanding what an agent is and how it perceives and acts is required before learning the specific external capabilities (tools) it uses to act.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9ef6e4867f",
-    "to_temp_id": "t_588faef323",
-    "confidence": 0.9,
-    "rationale": "Agent Security Risks specifically addresses tool use exposing agents to security risks, which directly depends on understanding agentic patterns and their autonomous tool use capabilities. [expanded from sibling edge 'Agentic Patterns' -> 'Agent Security Risks']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f339082d04",
-    "to_temp_id": "t_156e29b965",
-    "confidence": 0.9,
-    "rationale": "Understanding the two-component structure of RAG is necessary to compare it against finetuning and determine when each approach is appropriate.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f339082d04",
-    "to_temp_id": "t_4e8be94938",
-    "confidence": 0.9,
-    "rationale": "Knowledge of how retrievers fetch context and generators produce responses is required to evaluate factual consistency between generated responses and retrieved context.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f339082d04",
-    "to_temp_id": "t_5d3c8468d7",
-    "confidence": 0.9,
-    "rationale": "Understanding the retriever-generator structure is a prerequisite for making practical implementation decisions such as starting with BM25 or using vector databases.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f342a589ab",
-    "to_temp_id": "t_9ef6e4867f",
-    "confidence": 0.85,
-    "rationale": "Error propagation in multi-step reasoning and infinite loops arise from the planning and action-sequencing layer, so planning must be understood first.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f4c08dc14a",
-    "to_temp_id": "t_9ef6e4867f",
-    "confidence": 0.8,
-    "rationale": "Tool misuse is a specific agentic failure mode, so understanding tools is needed to understand how they can be misused.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_f4c08dc14a",
-    "to_temp_id": "t_f342a589ab",
-    "confidence": 0.85,
-    "rationale": "Planning how to solve complex problems requires knowing what tools are available to direct toward goal completion.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_60d25cece2",
-    "to_temp_id": "t_81a85a6565",
-    "confidence": 0.7,
-    "rationale": "Deciding whether to finetune is a prerequisite to choosing a specific finetuning approach such as full finetuning.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_60d25cece2",
-    "to_temp_id": "t_d024cced90",
-    "confidence": 0.7,
-    "rationale": "Deciding whether to finetune is a prerequisite to choosing a specific finetuning approach such as adapter-based finetuning.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_81a85a6565",
-    "to_temp_id": "t_3d6c76e0ce",
-    "confidence": 0.6,
-    "rationale": "Knowledge of full finetuning requirements informs the selection of appropriate frameworks and compute resources.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8638f433db",
-    "to_temp_id": "t_3d6c76e0ce",
-    "confidence": 0.8,
-    "rationale": "Memory footprint and data considerations inform the choice of finetuning frameworks and compute provisioning.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8638f433db",
-    "to_temp_id": "t_81a85a6565",
-    "confidence": 0.8,
-    "rationale": "Understanding data requirements and memory footprint is necessary before attempting full finetuning, which is memory-intensive.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8638f433db",
-    "to_temp_id": "t_d024cced90",
-    "confidence": 0.7,
-    "rationale": "Understanding data requirements and memory footprint is necessary before attempting adapter-based finetuning to manage memory constraints.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_d024cced90",
-    "to_temp_id": "t_3d6c76e0ce",
-    "confidence": 0.7,
-    "rationale": "Adapter-based finetuning techniques are often supported by specific frameworks like PEFT and LLaMA-Factory, making knowledge of the technique a prerequisite for framework selection.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0aeab9cbd3",
-    "to_temp_id": "t_1207167405",
-    "confidence": 0.7,
-    "rationale": "Annotation guidelines and quality standards from labeled data inform how synthetic data is created and verified. [expanded from sibling edge 'Data Annotation and Quality Control' -> 'Data Synthesis and Verification']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_0aeab9cbd3",
-    "to_temp_id": "t_9f803e8324",
-    "confidence": 0.85,
-    "rationale": "Accurate, quality-controlled annotations are needed to produce reliable dataset quality assessments and benchmark results. [expanded from sibling edge 'Data Annotation and Quality Control' -> 'Dataset Evaluation and Benchmarking']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1207167405",
-    "to_temp_id": "t_8fb0dd783b",
-    "confidence": 0.7,
-    "rationale": "Understanding the motivations for synthetic data provides context for why traditional techniques are used.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_1207167405",
-    "to_temp_id": "t_b96850e53f",
-    "confidence": 0.7,
-    "rationale": "Understanding the motivations for synthetic data provides context for why AI-powered techniques are used.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_33361f54c6",
-    "to_temp_id": "t_0aeab9cbd3",
+    "from_temp_id": "t_91b53ad5c3",
+    "to_temp_id": "t_a2ed4609a1",
     "confidence": 0.9,
     "rationale": "Defining quality dimensions such as consistency establishes the criteria needed to ensure annotations are consistent across examples and annotators.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_33361f54c6",
-    "to_temp_id": "t_3344494d0f",
-    "confidence": 0.85,
-    "rationale": "Quality dimensions such as validity and fitness for purpose define what constitutes extraneous, sensitive, or toxic content that should be removed during cleaning.",
+    "from_temp_id": "t_91b53ad5c3",
+    "to_temp_id": "t_d2244cbd85",
+    "confidence": 0.8,
+    "rationale": "Quality dimensions identify when annotations are unhelpful or incorrect, triggering guideline updates and re-annotation.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_3344494d0f",
-    "to_temp_id": "t_3f224281e0",
+    "from_temp_id": "t_91b53ad5c3",
+    "to_temp_id": "t_e85af2c2d0",
+    "confidence": 0.8,
+    "rationale": "The accuracy dimension defines factual correctness, which is the standard used when fact-checking annotations.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9d11a7b642",
+    "to_temp_id": "t_6894f36d5a",
+    "confidence": 0.6,
+    "rationale": "Data quality considerations influence the volume of data needed for effective training.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9d11a7b642",
+    "to_temp_id": "t_b65e18713f",
+    "confidence": 0.7,
+    "rationale": "High-quality data is needed before assessing whether the dataset captures diverse usage patterns and characteristics.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9d4e983a8a",
+    "to_temp_id": "t_77923616ba",
+    "confidence": 0.7,
+    "rationale": "Cleaned and filtered data provides a higher-quality subset for manual inspection to verify example quality and annotation trustworthiness.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_a14ac7a4ec",
+    "to_temp_id": "t_011d6be16f",
+    "confidence": 0.6,
+    "rationale": "Understanding the motivations for synthetic data provides context for why AI-powered techniques are used.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_a14ac7a4ec",
+    "to_temp_id": "t_4dd36e7322",
+    "confidence": 0.6,
+    "rationale": "Understanding the motivations for synthetic data provides context for why traditional techniques are used.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_a14ac7a4ec",
+    "to_temp_id": "t_73ac034b1a",
+    "confidence": 0.6,
+    "rationale": "Understanding the motivations for synthetic data provides context for why verification is necessary.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_a2ed4609a1",
+    "to_temp_id": "t_d2244cbd85",
     "confidence": 0.75,
-    "rationale": "Cleaned and filtered data provides a safer, more focused dataset for manual inspectors to verify annotation trustworthiness and uniqueness.",
+    "rationale": "Inconsistencies detected across annotators or examples indicate guidelines need updating and affected data requires re-annotation.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_3f224281e0",
-    "to_temp_id": "t_1207167405",
-    "confidence": 0.7,
-    "rationale": "Annotation guidelines and quality standards from labeled data inform how synthetic data is created and verified. [expanded from sibling edge 'Data Annotation and Quality Control' -> 'Data Synthesis and Verification']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_3f224281e0",
-    "to_temp_id": "t_9f803e8324",
-    "confidence": 0.85,
-    "rationale": "Accurate, quality-controlled annotations are needed to produce reliable dataset quality assessments and benchmark results. [expanded from sibling edge 'Data Annotation and Quality Control' -> 'Dataset Evaluation and Benchmarking']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_4b42a40057",
-    "to_temp_id": "t_c8f3f79bc8",
-    "confidence": 0.7,
-    "rationale": "Understanding verification methods is necessary to appreciate the limitations and quality control issues of synthetic data.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_5462fb57a2",
-    "to_temp_id": "t_0aeab9cbd3",
-    "confidence": 0.9,
-    "rationale": "Annotation guidelines provide the rules that annotators must follow to ensure consistency across examples and annotators.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_5462fb57a2",
-    "to_temp_id": "t_3f224281e0",
-    "confidence": 0.85,
-    "rationale": "Annotation guidelines provide the standards against which manual inspection verifies annotation trustworthiness and identifies inconsistencies.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_6244b688a5",
-    "to_temp_id": "t_9aad82428d",
-    "confidence": 0.9,
-    "rationale": "Duplicate entries must be removed before analyzing intersections between data subsets to prevent data leakage.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_6244b688a5",
-    "to_temp_id": "t_ab83c21e14",
-    "confidence": 0.8,
-    "rationale": "Cleaning raw data by removing duplicates and low-quality samples is necessary before assessing whether the dataset represents all necessary scenarios.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_6244b688a5",
-    "to_temp_id": "t_e3acd0469e",
-    "confidence": 0.8,
-    "rationale": "The effective volume of usable data can only be determined after low-quality samples and duplicates are removed.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_6244b688a5",
-    "to_temp_id": "t_fd1dd7fc9d",
-    "confidence": 0.9,
-    "rationale": "Removing low-quality samples and duplicates is a foundational step required to ensure data is accurate and free from errors.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_8fb0dd783b",
-    "to_temp_id": "t_b96850e53f",
-    "confidence": 0.6,
-    "rationale": "Traditional methods provide a baseline understanding of data generation before introducing AI-powered approaches.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9aad82428d",
-    "to_temp_id": "t_1207167405",
-    "confidence": 0.85,
-    "rationale": "A curated dataset foundation is typically needed to guide synthetic data generation and ensure diversity/volume balance. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Synthesis and Verification']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9aad82428d",
-    "to_temp_id": "t_33361f54c6",
+    "from_temp_id": "t_b65e18713f",
+    "to_temp_id": "t_91b53ad5c3",
     "confidence": 0.95,
-    "rationale": "Raw data must be gathered, filtered, and deduplicated before it can be annotated and quality-controlled. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Annotation and Quality Control']",
+    "rationale": "Raw data must be gathered and filtered before it can be labeled and quality-checked. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Annotation and Quality Control']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_9aad82428d",
-    "to_temp_id": "t_5462fb57a2",
-    "confidence": 0.95,
-    "rationale": "Raw data must be gathered, filtered, and deduplicated before it can be annotated and quality-controlled. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Annotation and Quality Control']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9aad82428d",
-    "to_temp_id": "t_9f803e8324",
-    "confidence": 0.9,
-    "rationale": "A dataset must exist and be curated before models can be trained on it and evaluated on downstream benchmarks. [expanded from sibling edge 'Data Collection and Curation' -> 'Dataset Evaluation and Benchmarking']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9f803e8324",
-    "to_temp_id": "t_34266a5472",
-    "confidence": 0.9,
-    "rationale": "DataPerf and dcbench assess dataset quality through model performance metrics on downstream tasks, making downstream task evaluation a prerequisite.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_9f803e8324",
-    "to_temp_id": "t_b9e490248d",
-    "confidence": 0.9,
-    "rationale": "Benchmark competitions evaluate datasets by measuring model performance on standardized downstream tasks, so understanding downstream task evaluation is required to understand how these competitions work.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_ab83c21e14",
-    "to_temp_id": "t_1207167405",
+    "from_temp_id": "t_b65e18713f",
+    "to_temp_id": "t_a14ac7a4ec",
     "confidence": 0.85,
-    "rationale": "A curated dataset foundation is typically needed to guide synthetic data generation and ensure diversity/volume balance. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Synthesis and Verification']",
+    "rationale": "Synthetic data generation often relies on real-world data patterns or templates derived from collected and curated data. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Synthesis and Verification']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_ab83c21e14",
-    "to_temp_id": "t_33361f54c6",
-    "confidence": 0.95,
-    "rationale": "Raw data must be gathered, filtered, and deduplicated before it can be annotated and quality-controlled. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Annotation and Quality Control']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_ab83c21e14",
-    "to_temp_id": "t_5462fb57a2",
-    "confidence": 0.95,
-    "rationale": "Raw data must be gathered, filtered, and deduplicated before it can be annotated and quality-controlled. [expanded from sibling edge 'Data Collection and Curation' -> 'Data Annotation and Quality Control']",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_ab83c21e14",
-    "to_temp_id": "t_9f803e8324",
+    "from_temp_id": "t_d2244cbd85",
+    "to_temp_id": "t_878f922f0a",
     "confidence": 0.9,
-    "rationale": "A dataset must exist and be curated before models can be trained on it and evaluated on downstream benchmarks. [expanded from sibling edge 'Data Collection and Curation' -> 'Dataset Evaluation and Benchmarking']",
+    "rationale": "Labeled, quality-controlled data is required to accurately measure dataset quality and downstream model performance. [expanded from sibling edge 'Data Annotation and Quality Control' -> 'Dataset Evaluation and Benchmarking']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_b96850e53f",
-    "to_temp_id": "t_4b42a40057",
+    "from_temp_id": "t_d858407f80",
+    "to_temp_id": "t_4a66997fdb",
     "confidence": 0.8,
-    "rationale": "AI-generated data requires specific verification methods to ensure quality and reliability.",
+    "rationale": "Legal and regulatory requirements must be understood before filtering raw data to ensure compliant data handling.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_c8f3f79bc8",
-    "to_temp_id": "t_9f803e8324",
+    "from_temp_id": "t_e85af2c2d0",
+    "to_temp_id": "t_878f922f0a",
+    "confidence": 0.9,
+    "rationale": "Labeled, quality-controlled data is required to accurately measure dataset quality and downstream model performance. [expanded from sibling edge 'Data Annotation and Quality Control' -> 'Dataset Evaluation and Benchmarking']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_6b7bd67ba0",
+    "to_temp_id": "t_173b9fe780",
+    "confidence": 0.6,
+    "rationale": "Service-level optimization strategies often depend on the underlying hardware accelerator capabilities.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_797c8f5960",
+    "to_temp_id": "t_173b9fe780",
+    "confidence": 0.7,
+    "rationale": "Service-level strategies are evaluated using performance metrics like latency and throughput.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_797c8f5960",
+    "to_temp_id": "t_6b7bd67ba0",
+    "confidence": 0.7,
+    "rationale": "Understanding metrics like latency and throughput is necessary to evaluate hardware accelerator performance.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_797c8f5960",
+    "to_temp_id": "t_c21d23ef8a",
+    "confidence": 0.7,
+    "rationale": "Metrics such as latency and throughput are needed to assess the impact of optimization techniques.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_c21d23ef8a",
+    "to_temp_id": "t_173b9fe780",
+    "confidence": 0.6,
+    "rationale": "Optimized models serve as the foundation for service-level strategies like batching and caching.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_c21d23ef8a",
+    "to_temp_id": "t_6b7bd67ba0",
+    "confidence": 0.6,
+    "rationale": "Optimized models are often deployed on specialized hardware accelerators for efficient execution.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_051f5b5676",
+    "to_temp_id": "t_285be3a5d7",
+    "confidence": 0.85,
+    "rationale": "A baseline application must exist before it can be put in front of users to collect feedback. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'User Feedback Integration']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_051f5b5676",
+    "to_temp_id": "t_434d16acec",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_051f5b5676",
+    "to_temp_id": "t_7b2a022581",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_051f5b5676",
+    "to_temp_id": "t_e23ce8c489",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_0abc152c7b",
+    "to_temp_id": "t_73760060ff",
+    "confidence": 0.9,
+    "rationale": "Serving infrastructure must implement the inference pipeline operations including forward pass, sampling, and decoding for API endpoints. [expanded from sibling edge 'Model Inference Pipeline' -> 'Model Serving Infrastructure']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_0abc152c7b",
+    "to_temp_id": "t_ceed0aa006",
+    "confidence": 0.85,
+    "rationale": "Context truncation and input length handling occur within the tokenization and forward pass stages of the inference pipeline. [expanded from sibling edge 'Model Inference Pipeline' -> 'Model Context Window Management']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_0daf873457",
+    "to_temp_id": "t_306ada279f",
+    "confidence": 0.95,
+    "rationale": "The inference pipeline operates on model weights, tokenizers, and configuration parameters defined in the core components. [expanded from sibling edge 'Foundation Model Core Components' -> 'Model Inference Pipeline']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_0daf873457",
+    "to_temp_id": "t_32761591a5",
+    "confidence": 0.95,
+    "rationale": "The inference pipeline operates on model weights, tokenizers, and configuration parameters defined in the core components. [expanded from sibling edge 'Foundation Model Core Components' -> 'Model Inference Pipeline']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_0daf873457",
+    "to_temp_id": "t_ceed0aa006",
+    "confidence": 0.9,
+    "rationale": "Context window limits are determined by model configuration parameters and architecture defined in the core components. [expanded from sibling edge 'Foundation Model Core Components' -> 'Model Context Window Management']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_11d59ba296",
+    "to_temp_id": "t_73760060ff",
     "confidence": 0.8,
-    "rationale": "Synthetic data must be generated and verified before it can be included in dataset evaluation and benchmarking. [expanded from sibling edge 'Data Synthesis and Verification' -> 'Dataset Evaluation and Benchmarking']",
+    "rationale": "Serving infrastructure must manage GPU memory and batching based on context window size and truncation strategies. [expanded from sibling edge 'Model Context Window Management' -> 'Model Serving Infrastructure']",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_e3acd0469e",
-    "to_temp_id": "t_ab83c21e14",
-    "confidence": 0.6,
-    "rationale": "Determining the appropriate volume of data is necessary before assessing whether the dataset has sufficient diversity to represent all scenarios.",
+    "from_temp_id": "t_1aeb8ef42c",
+    "to_temp_id": "t_051f5b5676",
+    "confidence": 0.9,
+    "rationale": "To design an evaluation pipeline, one must first understand the specific metrics (e.g., perplexity) that the pipeline is intended to measure.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_fd1dd7fc9d",
-    "to_temp_id": "t_ab83c21e14",
-    "confidence": 0.6,
-    "rationale": "Ensuring data accuracy and reliability is a prerequisite for meaningfully evaluating whether the dataset represents all necessary scenarios.",
+    "from_temp_id": "t_1f5695c5e1",
+    "to_temp_id": "t_0abc152c7b",
+    "confidence": 0.9,
+    "rationale": "Service-level optimizations such as batching and parallelism directly affect performance metrics like latency, throughput, and TTFT, so understanding the optimizations is needed to interpret the metrics.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_0bd7b8ffc7",
-    "to_temp_id": "t_17f6673b91",
-    "confidence": 0.6,
-    "rationale": "Optimized model architectures and reduced sizes are often required to fully leverage specialized hardware like GPUs and TPUs.",
+    "from_temp_id": "t_255c23c05b",
+    "to_temp_id": "t_9f0b8439d6",
+    "confidence": 0.8,
+    "rationale": "Conversational feedback methods directly influence how user input is gathered and can amplify biases or undesirable behaviors when acted upon.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_0bd7b8ffc7",
-    "to_temp_id": "t_7ebb01b16e",
-    "confidence": 0.6,
-    "rationale": "Efficient models reduce the load on serving infrastructure, making service-level optimization more effective.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_17f6673b91",
-    "to_temp_id": "t_7ebb01b16e",
-    "confidence": 0.6,
-    "rationale": "Serving infrastructure must be designed around the capabilities and constraints of the target hardware accelerators.",
-    "origin": "local"
-  },
-  {
-    "from_temp_id": "t_dcb221f932",
-    "to_temp_id": "t_0bd7b8ffc7",
+    "from_temp_id": "t_285be3a5d7",
+    "to_temp_id": "t_255c23c05b",
     "confidence": 0.7,
-    "rationale": "Performance metrics provide the baseline for measuring the impact of model size reduction and architectural efficiency on speed and cost.",
+    "rationale": "Determining optimal points in the user journey is necessary before implementing conversational feedback collection methods at those specific touchpoints.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_dcb221f932",
-    "to_temp_id": "t_17f6673b91",
-    "confidence": 0.7,
-    "rationale": "Understanding latency, throughput, and cost metrics is necessary to evaluate whether hardware acceleration improves inference performance.",
+    "from_temp_id": "t_285be3a5d7",
+    "to_temp_id": "t_9f0b8439d6",
+    "confidence": 0.6,
+    "rationale": "Understanding when feedback is collected helps identify which interaction points are most susceptible to creating biased feedback loops.",
     "origin": "local"
   },
   {
-    "from_temp_id": "t_dcb221f932",
-    "to_temp_id": "t_7ebb01b16e",
+    "from_temp_id": "t_306ada279f",
+    "to_temp_id": "t_0abc152c7b",
     "confidence": 0.7,
-    "rationale": "Service-level refinements must be evaluated against latency, throughput, and cost metrics to determine their effectiveness.",
+    "rationale": "Model optimization techniques impact inference efficiency and thus influence performance metrics such as latency, throughput, and utilization.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_306ada279f",
+    "to_temp_id": "t_1f5695c5e1",
+    "confidence": 0.8,
+    "rationale": "Model optimization techniques such as compression and attention optimization reduce model size and computational cost, which directly informs and enables service-level optimizations like batching and parallelism.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_30b68250f3",
+    "to_temp_id": "t_9f0b8439d6",
+    "confidence": 0.6,
+    "rationale": "Random feedback introduces noise into the system, which can be amplified by feedback loops that attract users who reinforce those preferences.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_32761591a5",
+    "to_temp_id": "t_0abc152c7b",
+    "confidence": 0.7,
+    "rationale": "Hardware and accelerator characteristics directly determine achievable performance metrics such as latency, throughput, and utilization.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_32761591a5",
+    "to_temp_id": "t_1f5695c5e1",
+    "confidence": 0.7,
+    "rationale": "Hardware capabilities and accelerator characteristics determine feasible service-level optimizations such as parallelism strategies and batching configurations.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_3da7485939",
+    "to_temp_id": "t_61a377d5c6",
+    "confidence": 0.7,
+    "rationale": "To effectively combine foundation models with traditional ML models, one needs evaluation methods to assess performance and reliability of the combined system outputs.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_434d16acec",
+    "to_temp_id": "t_507f601ff1",
+    "confidence": 0.85,
+    "rationale": "Agent patterns typically require a model router and gateway to manage model selection and traffic for autonomous task execution.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_434d16acec",
+    "to_temp_id": "t_8583cc35c7",
+    "confidence": 0.7,
+    "rationale": "A model router and gateway provides the traffic management layer where caching mechanisms can be effectively implemented to reduce latency.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_4aa1643f04",
+    "to_temp_id": "t_8a23c7a967",
+    "confidence": 0.5,
+    "rationale": "API endpoints need to handle batching behavior, request queuing, and response timing based on the batching strategy used.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_507f601ff1",
+    "to_temp_id": "t_285be3a5d7",
+    "confidence": 0.7,
+    "rationale": "Expanded architecture components may be needed to effectively collect and validate user feedback. [expanded from sibling edge 'Architecture Component Expansion' -> 'User Feedback Integration']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61a377d5c6",
+    "to_temp_id": "t_285be3a5d7",
+    "confidence": 0.85,
+    "rationale": "A baseline application must exist before it can be put in front of users to collect feedback. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'User Feedback Integration']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61a377d5c6",
+    "to_temp_id": "t_434d16acec",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61a377d5c6",
+    "to_temp_id": "t_7b2a022581",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_61a377d5c6",
+    "to_temp_id": "t_e23ce8c489",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_71c76c04dc",
+    "to_temp_id": "t_30b68250f3",
+    "confidence": 0.85,
+    "rationale": "Understanding how conversational feedback is extracted is necessary to identify risks such as degenerate feedback loops and biases in user feedback. [expanded from sibling edge 'Extracting Conversational Feedback' -> 'Feedback Limitations and Biases']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_71c76c04dc",
+    "to_temp_id": "t_749868f5ee",
+    "confidence": 0.85,
+    "rationale": "Understanding how conversational feedback is extracted is necessary to identify risks such as degenerate feedback loops and biases in user feedback. [expanded from sibling edge 'Extracting Conversational Feedback' -> 'Feedback Limitations and Biases']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_71c76c04dc",
+    "to_temp_id": "t_d97e6a31d4",
+    "confidence": 0.85,
+    "rationale": "Understanding how conversational feedback is extracted is necessary to identify risks such as degenerate feedback loops and biases in user feedback. [expanded from sibling edge 'Extracting Conversational Feedback' -> 'Feedback Limitations and Biases']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_73760060ff",
+    "to_temp_id": "t_4aa1643f04",
+    "confidence": 0.8,
+    "rationale": "Batching strategies must account for GPU memory constraints and KV cache management to avoid out-of-memory errors during inference.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_73760060ff",
+    "to_temp_id": "t_8a23c7a967",
+    "confidence": 0.6,
+    "rationale": "API endpoint design must consider model loading status, memory constraints, and resource availability when handling inference requests.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_749868f5ee",
+    "to_temp_id": "t_9f0b8439d6",
+    "confidence": 0.7,
+    "rationale": "Leniency bias introduces systematically positive feedback into the dataset, which can be amplified by feedback loops that attract users who reinforce those preferences.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_7b2a022581",
+    "to_temp_id": "t_507f601ff1",
+    "confidence": 0.75,
+    "rationale": "Agent patterns benefit from context enhancement techniques to maintain state and improve autonomous task execution.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8583cc35c7",
+    "to_temp_id": "t_285be3a5d7",
+    "confidence": 0.7,
+    "rationale": "Expanded architecture components may be needed to effectively collect and validate user feedback. [expanded from sibling edge 'Architecture Component Expansion' -> 'User Feedback Integration']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8a23c7a967",
+    "to_temp_id": "t_285be3a5d7",
+    "confidence": 0.85,
+    "rationale": "A baseline application must exist before it can be put in front of users to collect feedback. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'User Feedback Integration']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8a23c7a967",
+    "to_temp_id": "t_434d16acec",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8a23c7a967",
+    "to_temp_id": "t_7b2a022581",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8a23c7a967",
+    "to_temp_id": "t_e23ce8c489",
+    "confidence": 0.95,
+    "rationale": "The baseline architecture must be understood before components can be added to address its challenges. [expanded from sibling edge 'Simplest Foundation Model Architecture' -> 'Architecture Component Expansion']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_8e67cc58d2",
+    "to_temp_id": "t_73760060ff",
+    "confidence": 0.8,
+    "rationale": "Serving infrastructure must manage GPU memory and batching based on context window size and truncation strategies. [expanded from sibling edge 'Model Context Window Management' -> 'Model Serving Infrastructure']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_95211b90b5",
+    "to_temp_id": "t_0daf873457",
+    "confidence": 0.7,
+    "rationale": "Tokenizers define the vocabulary and tokenization scheme that determine the input dimension and embedding structure for which model weights are learned.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9bfd044071",
+    "to_temp_id": "t_61a377d5c6",
+    "confidence": 0.6,
+    "rationale": "Understanding scalability challenges is important when integrating foundation models with traditional ML in real-world systems to handle increased user load and computational demands.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9f0b8439d6",
+    "to_temp_id": "t_1f818edb2f",
+    "confidence": 0.8,
+    "rationale": "Degenerate feedback loops alter product focus and amplify existing biases, which can lead to models being trained on datasets that include previous model outputs, further amplifying existing dataset biases.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_9f0b8439d6",
+    "to_temp_id": "t_a59dcc4b6a",
+    "confidence": 0.9,
+    "rationale": "Feedback collection mechanisms must be designed before conversational feedback can be extracted from dialogue interactions. [expanded from sibling edge 'Feedback Design' -> 'Extracting Conversational Feedback']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_a59dcc4b6a",
+    "to_temp_id": "t_ae65b0cb38",
+    "confidence": 0.9,
+    "rationale": "Understanding the distinction between explicit and implicit feedback is required before analyzing how implicit signals are extracted from natural language content.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_a59dcc4b6a",
+    "to_temp_id": "t_f24cd8a7e4",
+    "confidence": 0.9,
+    "rationale": "The distinction between explicit and implicit feedback underpins the classification of behavioral and action-based signals as implicit feedback.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ae65b0cb38",
+    "to_temp_id": "t_71c76c04dc",
+    "confidence": 0.8,
+    "rationale": "Analyzing natural language content requires surrounding dialogue context, and its limitations (e.g., biases, privacy) are best understood after learning what signals are extracted.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ceed0aa006",
+    "to_temp_id": "t_11d59ba296",
+    "confidence": 0.85,
+    "rationale": "Restricting model knowledge requires first establishing what context is provided through Context Construction before applying constraints to exclude external knowledge.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ceed0aa006",
+    "to_temp_id": "t_8e67cc58d2",
+    "confidence": 0.8,
+    "rationale": "In-Context Learning depends on Context Construction to deliver the prompt examples and context that activate model capabilities.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ceed0aa006",
+    "to_temp_id": "t_fa28721b28",
+    "confidence": 0.9,
+    "rationale": "Context Augmentation relies on the foundational process of Context Construction to gather and provide external data via APIs and web search.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_d97e6a31d4",
+    "to_temp_id": "t_9f0b8439d6",
+    "confidence": 0.6,
+    "rationale": "Position bias influences user perception and clicking behavior, which can be amplified by feedback loops that attract users who reinforce those preferences.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_e23ce8c489",
+    "to_temp_id": "t_285be3a5d7",
+    "confidence": 0.7,
+    "rationale": "Expanded architecture components may be needed to effectively collect and validate user feedback. [expanded from sibling edge 'Architecture Component Expansion' -> 'User Feedback Integration']",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_ec52f953a0",
+    "to_temp_id": "t_0daf873457",
+    "confidence": 0.8,
+    "rationale": "Configuration parameters define the model architecture (e.g., number of layers, hidden size), which determines the shape and count of model weights.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_f24cd8a7e4",
+    "to_temp_id": "t_71c76c04dc",
+    "confidence": 0.8,
+    "rationale": "Behavioral metrics such as conversation length and dialogue diversity require dialogue context for interpretation, and their limitations (e.g., degenerate feedback loops) follow from understanding these signals.",
+    "origin": "local"
+  },
+  {
+    "from_temp_id": "t_fa28721b28",
+    "to_temp_id": "t_73760060ff",
+    "confidence": 0.8,
+    "rationale": "Serving infrastructure must manage GPU memory and batching based on context window size and truncation strategies. [expanded from sibling edge 'Model Context Window Management' -> 'Model Serving Infrastructure']",
     "origin": "local"
   }
 ]

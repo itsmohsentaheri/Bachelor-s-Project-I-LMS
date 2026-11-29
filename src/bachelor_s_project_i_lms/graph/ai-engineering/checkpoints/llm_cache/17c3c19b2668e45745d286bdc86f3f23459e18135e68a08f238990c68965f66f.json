@@ -2,22 +2,22 @@
   "subtopics": [
     {
       "title": "Inference Performance Metrics",
-      "summary": "Key metrics used to evaluate inference speed and cost, including latency, throughput, and cost per prediction.",
+      "summary": "Key metrics used to measure inference speed and cost, such as latency, throughput, and cost per request.",
       "is_atomic": true
     },
     {
       "title": "AI Accelerators",
-      "summary": "Hardware-level optimization using specialized processors such as GPUs and TPUs to run inference faster on target hardware.",
+      "summary": "Hardware-level optimization using specialized processors like GPUs and TPUs to run models faster.",
       "is_atomic": true
     },
     {
       "title": "Model Optimization",
-      "summary": "Model-level techniques to reduce a trained model's size or develop more efficient architectures to improve speed and cost.",
+      "summary": "Techniques to reduce model size or improve architecture efficiency, such as quantization and pruning.",
       "is_atomic": true
     },
     {
       "title": "Inference Service Optimization",
-      "summary": "Service-level optimization that refines the entire inference process, including serving infrastructure and request handling.",
+      "summary": "Service-level strategies to improve inference efficiency, including caching, batching, and request routing.",
       "is_atomic": true
     }
   ]

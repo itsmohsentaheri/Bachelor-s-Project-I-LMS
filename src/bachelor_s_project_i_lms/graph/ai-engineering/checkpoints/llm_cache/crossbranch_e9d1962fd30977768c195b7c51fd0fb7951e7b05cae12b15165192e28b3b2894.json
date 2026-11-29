@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Deciding whether to finetune depends on resource trade-offs and task fit, not on knowing how dataset size is determined by scaling laws or model size."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Estimating dataset quantity requirements does not require first knowing when to choose finetuning over prompting."
+  }
+}

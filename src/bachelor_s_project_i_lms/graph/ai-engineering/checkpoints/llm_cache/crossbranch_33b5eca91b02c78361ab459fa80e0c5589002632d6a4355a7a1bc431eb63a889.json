@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Designing an evaluation pipeline does not require prior knowledge of scalability bottlenecks, as evaluation design focuses on rubrics and methods rather than computational constraints."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Identifying scalability bottlenecks in foundation model applications does not require first mastering how to design a custom evaluation pipeline, as these are independent concerns."
+  }
+}

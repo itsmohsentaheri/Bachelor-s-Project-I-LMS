@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Identifying conversational feedback signals from user actions does not require prior mastery of selecting evaluation methods and data for criteria like toxicity or semantic similarity."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting appropriate evaluation methods and data does not depend on first identifying conversational feedback signals derived from user actions."
+  }
+}

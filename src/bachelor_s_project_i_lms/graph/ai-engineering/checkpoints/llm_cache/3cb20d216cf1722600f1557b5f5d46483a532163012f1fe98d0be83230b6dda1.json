@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "Evaluation Criteria",
+      "summary": "Defining and calculating criteria such as domain-specific capability, generation capability, instruction-following capability, cost, and latency to assess AI system performance.",
+      "is_atomic": false
+    },
+    {
+      "title": "Model Selection",
+      "summary": "The workflow for choosing foundation models, including build versus buy decisions and navigating public benchmarks.",
+      "is_atomic": false
+    },
+    {
+      "title": "Evaluation Pipeline Design",
+      "summary": "Designing an end-to-end evaluation pipeline, including evaluating all system components, creating evaluation guidelines, and defining evaluation methods and data.",
+      "is_atomic": false
+    }
+  ]
+}

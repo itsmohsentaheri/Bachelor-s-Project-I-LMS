@@ -1,20 +1,20 @@
 {
-  "learning_objective": "The learner can assess the reliability of an evaluation pipeline and iterate on guidelines, methods, and data based on findings to improve evaluation quality over time.",
+  "learning_objective": "The learner can assess the reliability of an evaluation pipeline and iterate on its design based on results.",
   "estimated_time_min": 10,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "public_benchmarks_find_best_models",
-      "description": "Believing public benchmarks alone are sufficient to find the best model for a specific application."
+      "id": "public_benchmarks_find_best",
+      "description": "Believing public benchmarks alone can identify the best model for a specific application."
     },
     {
-      "id": "pipeline_is_static",
-      "description": "Assuming an evaluation pipeline does not need iteration once it is initially designed."
+      "id": "pipeline_set_once",
+      "description": "Assuming an evaluation pipeline is a static design that does not require iteration after initial results."
     },
     {
-      "id": "evaluation_is_only_model_level",
-      "description": "Thinking evaluation only applies to the final model output rather than all system components."
+      "id": "evaluation_guarantees_reliability",
+      "description": "Thinking that running an evaluation pipeline automatically ensures the reliability of the evaluation itself."
     }
   ],
   "source_chunk_ids": [

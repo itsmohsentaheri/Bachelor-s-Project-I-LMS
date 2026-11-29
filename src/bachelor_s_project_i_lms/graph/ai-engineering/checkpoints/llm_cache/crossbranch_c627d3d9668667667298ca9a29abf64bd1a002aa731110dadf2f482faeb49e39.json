@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Selecting evaluation methods and curating evaluation datasets does not require the ability to identify and remove non-compliant data fields from training datasets."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Removing non-compliant data fields from training datasets is not required to meaningfully understand how to select evaluation methods or curate evaluation datasets."
+  }
+}

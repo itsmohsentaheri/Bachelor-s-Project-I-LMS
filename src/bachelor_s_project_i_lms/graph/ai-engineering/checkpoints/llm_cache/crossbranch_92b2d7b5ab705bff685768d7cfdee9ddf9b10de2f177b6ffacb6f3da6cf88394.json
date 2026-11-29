@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding user rating bias is not required to explain why annotators are hired to fact-check erroneous data annotations."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing how to perform fact-checking annotations is not needed to define leniency bias as a user rating tendency."
+  }
+}

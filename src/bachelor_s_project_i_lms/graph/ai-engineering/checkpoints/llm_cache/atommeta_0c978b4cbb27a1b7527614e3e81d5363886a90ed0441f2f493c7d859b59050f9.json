@@ -1,0 +1,21 @@
+{
+  "learning_objective": "The learner can explain how augmenting document chunks with metadata and situational context improves retrieval accuracy in RAG systems.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "context_order_over_ranking",
+      "description": "Believing that the order of documents in the context window is more important than the search ranking for retrieval performance."
+    },
+    {
+      "id": "metadata_only_tags",
+      "description": "Assuming that context augmentation is limited to simple tags and keywords rather than including extracted entities or situational summaries."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p293_451",
+    "chunk_p295_453",
+    "chunk_p296_454"
+  ]
+}

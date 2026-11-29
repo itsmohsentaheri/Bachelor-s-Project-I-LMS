@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "Model Weights",
+      "summary": "The learned parameters of a foundation model that store knowledge and define its behavior during inference.",
+      "is_atomic": true
+    },
+    {
+      "title": "Tokenizers",
+      "summary": "Components that convert raw text into numerical tokens and back, bridging human language and model input.",
+      "is_atomic": true
+    },
+    {
+      "title": "Configuration Parameters",
+      "summary": "Hyperparameters and settings that define model architecture and runtime behavior.",
+      "is_atomic": true
+    }
+  ]
+}

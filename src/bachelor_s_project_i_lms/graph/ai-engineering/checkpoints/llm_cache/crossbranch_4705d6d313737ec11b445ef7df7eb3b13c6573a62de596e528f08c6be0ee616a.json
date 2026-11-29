@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding why evaluation difficulty scales with intelligence is not required to identify general evaluation challenges such as standardization, quality control, and scalability."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowing the key challenges in foundation model evaluation is not necessary to explain the specific analogy of judging first-grade versus PhD-level work as intelligence increases."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Understanding how foundation models generate synthetic data does not require prior mastery of defining foundation models, as the latter is a more basic concept that does not depend on the former."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "A learner must first understand what foundation models are and their core capabilities before they can meaningfully explain how those models are used to generate synthetic instruction data."
+  }
+}

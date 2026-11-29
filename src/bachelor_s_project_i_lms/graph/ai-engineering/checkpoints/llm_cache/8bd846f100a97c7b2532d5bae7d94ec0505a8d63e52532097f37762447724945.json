@@ -1,0 +1,29 @@
+{
+  "subtopics": [
+    {
+      "title": "Leniency Bias",
+      "summary": "The tendency for users to rate items more positively than warranted to avoid conflict or because it is the easiest option.",
+      "is_atomic": true
+    },
+    {
+      "title": "Randomness Bias",
+      "summary": "Users providing random feedback due to lack of motivation, such as clicking randomly during comparative evaluations.",
+      "is_atomic": true
+    },
+    {
+      "title": "Position Bias",
+      "summary": "The influence of an option's presentation position on user perception, where users are more likely to click the first suggestion.",
+      "is_atomic": true
+    },
+    {
+      "title": "Degenerate Feedback Loops",
+      "summary": "Loops where acting on user feedback alters product focus and amplifies existing biases, such as racism or sexism, by attracting users who reinforce those preferences.",
+      "is_atomic": true
+    },
+    {
+      "title": "Model-Driven Bias Amplification",
+      "summary": "The amplification of existing dataset biases when models are trained on datasets that include previous model outputs.",
+      "is_atomic": true
+    }
+  ]
+}

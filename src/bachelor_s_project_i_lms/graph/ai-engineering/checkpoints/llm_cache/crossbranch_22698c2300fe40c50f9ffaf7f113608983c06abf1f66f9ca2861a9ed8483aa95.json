@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Both atoms cover the same core skill of selecting evaluation methods and data, so mastering A is not required before B."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Both atoms cover the same core skill of selecting evaluation methods and data, so mastering B is not required before A."
+  }
+}

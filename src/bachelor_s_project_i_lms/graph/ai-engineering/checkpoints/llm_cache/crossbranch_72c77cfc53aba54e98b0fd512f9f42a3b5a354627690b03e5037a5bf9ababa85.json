@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "Understanding memory footprint and hardware constraints is necessary to evaluate whether a learner has the hardware resources required to finetune a model."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Deciding when to finetune does not require prior knowledge of how to calculate model memory footprints or manage memory."
+  }
+}

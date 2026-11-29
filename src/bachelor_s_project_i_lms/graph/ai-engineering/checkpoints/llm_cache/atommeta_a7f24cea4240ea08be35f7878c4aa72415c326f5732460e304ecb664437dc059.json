@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can estimate the financial cost of training a foundation model and explain how limited disclosure of training design decisions affects transparency.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "training_cost_is_only_compute",
+      "description": "Believing training cost consists only of GPU compute hours while ignoring data labeling and acquisition expenses."
+    },
+    {
+      "id": "public_scores_mean_full_transparency",
+      "description": "Assuming that publicly available benchmark scores provide complete transparency into a model's training design and data."
+    },
+    {
+      "id": "training_cost_is_fixed",
+      "description": "Thinking training cost is a fixed value rather than varying with dataset size, model parameters, and hardware pricing."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p31_39",
+    "chunk_p221_345",
+    "chunk_p338_517"
+  ]
+}

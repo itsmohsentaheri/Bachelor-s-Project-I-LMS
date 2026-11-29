@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "Context Construction",
+      "summary": "The process of gathering and providing necessary context to a model for a given query, including data retrieval, RAG pipelines, and web search tools.",
+      "is_atomic": true
+    },
+    {
+      "title": "Restricting Model Knowledge to Context",
+      "summary": "Techniques to ensure a model uses only information provided in the context, such as for roleplaying or simulations where external knowledge should be excluded.",
+      "is_atomic": true
+    },
+    {
+      "title": "Context Augmentation",
+      "summary": "Enhancing model input by giving access to external data through APIs like web search, news, weather, and events, and how providers differ in context construction support.",
+      "is_atomic": true
+    },
+    {
+      "title": "In-Context Learning",
+      "summary": "The ability of foundation models to learn from prompts provided in context, activating different capabilities based on prompt engineering rather than retraining.",
+      "is_atomic": true
+    }
+  ]
+}

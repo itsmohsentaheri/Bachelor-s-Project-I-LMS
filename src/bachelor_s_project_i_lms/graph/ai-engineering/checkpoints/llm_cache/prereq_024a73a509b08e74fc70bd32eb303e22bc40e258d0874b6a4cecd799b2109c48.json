@@ -1,0 +1,28 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Leaderboard Aggregation and Selection",
+      "dependent": "Benchmark Correlation and Interpretation",
+      "confidence": 0.8,
+      "rationale": "Understanding how leaderboards aggregate performance on a subset of benchmarks is necessary before analyzing how different benchmarks correlate and how aggregation methods treat scores equally."
+    },
+    {
+      "prerequisite": "Benchmark Correlation and Interpretation",
+      "dependent": "Limitations of Public Benchmarks",
+      "confidence": 0.7,
+      "rationale": "Understanding benchmark correlations and aggregation methods provides the basis for recognizing why public benchmarks cannot identify the best model for a specific application."
+    },
+    {
+      "prerequisite": "Limitations of Public Benchmarks",
+      "dependent": "Building Custom Leaderboards",
+      "confidence": 0.9,
+      "rationale": "Recognizing that public benchmarks cannot identify the best model for a specific application necessitates creating private leaderboards with application-specific benchmarks."
+    },
+    {
+      "prerequisite": "Data Contamination and Transparency",
+      "dependent": "Building Custom Leaderboards",
+      "confidence": 0.7,
+      "rationale": "Understanding data contamination and transparency issues is important when selecting benchmarks for custom leaderboards to ensure valid evaluation."
+    }
+  ]
+}

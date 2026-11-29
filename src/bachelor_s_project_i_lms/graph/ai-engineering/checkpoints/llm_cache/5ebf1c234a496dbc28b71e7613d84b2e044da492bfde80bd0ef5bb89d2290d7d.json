@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "When to Collect Feedback",
+      "summary": "Determining the optimal points in the user journey to request feedback, such as after positive experiences or specific interactions, while managing request frequency to avoid user annoyance.",
+      "is_atomic": true
+    },
+    {
+      "title": "Extracting Conversational Feedback",
+      "summary": "Methods for gathering user input through conversational interfaces, including natural language feedback and other conversational signals for analytics and product improvement.",
+      "is_atomic": true
+    },
+    {
+      "title": "Degenerate Feedback Loops",
+      "summary": "Risks where acting on user feedback amplifies biases or undesirable behaviors, such as creating echo chambers or training models to provide pleasing but inaccurate responses.",
+      "is_atomic": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Foundation Model Core Components",
+      "dependent": "Model Inference Pipeline",
+      "confidence": 0.95,
+      "rationale": "The inference pipeline operates on model weights, tokenizers, and configuration parameters defined in the core components."
+    },
+    {
+      "prerequisite": "Foundation Model Core Components",
+      "dependent": "Model Context Window Management",
+      "confidence": 0.9,
+      "rationale": "Context window limits are determined by model configuration parameters and architecture defined in the core components."
+    },
+    {
+      "prerequisite": "Model Inference Pipeline",
+      "dependent": "Model Context Window Management",
+      "confidence": 0.85,
+      "rationale": "Context truncation and input length handling occur within the tokenization and forward pass stages of the inference pipeline."
+    },
+    {
+      "prerequisite": "Model Inference Pipeline",
+      "dependent": "Model Serving Infrastructure",
+      "confidence": 0.9,
+      "rationale": "Serving infrastructure must implement the inference pipeline operations including forward pass, sampling, and decoding for API endpoints."
+    },
+    {
+      "prerequisite": "Model Context Window Management",
+      "dependent": "Model Serving Infrastructure",
+      "confidence": 0.8,
+      "rationale": "Serving infrastructure must manage GPU memory and batching based on context window size and truncation strategies."
+    }
+  ]
+}

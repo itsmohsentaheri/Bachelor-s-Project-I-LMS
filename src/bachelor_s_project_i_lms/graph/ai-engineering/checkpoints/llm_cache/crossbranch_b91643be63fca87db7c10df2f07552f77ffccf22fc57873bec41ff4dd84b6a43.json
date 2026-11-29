@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding general service-level optimization techniques like batching and routing is not required to understand how specific caching mechanisms reduce latency."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowing how caches reduce latency is not required to understand the broader set of service-level optimization techniques such as batching and request routing."
+  }
+}

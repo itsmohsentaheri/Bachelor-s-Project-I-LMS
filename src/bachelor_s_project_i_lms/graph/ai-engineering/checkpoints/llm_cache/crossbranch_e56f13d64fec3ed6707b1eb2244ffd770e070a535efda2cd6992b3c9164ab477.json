@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Selecting an appropriate model size depends on application requirements and resource constraints, not on knowing specific model-level optimization techniques like quantization or distillation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding model-level optimization techniques does not require first knowing how to select a model size based on application requirements and trade-offs."
+  }
+}

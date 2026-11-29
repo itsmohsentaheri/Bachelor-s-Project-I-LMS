@@ -1,0 +1,279 @@
+"""Tests for syllabus_extract.py — phase -1: PDF -> course .md.
+
+All LLM interaction goes through injected fake ``generate`` functions (the same
+mock seam call_llm already exposes), so no network is needed. PDF fixtures are
+synthesized with reportlab + pypdf.
+
+Run from the project root:
+    pytest src/bachelor_s_project_i_lms/tests/test_syllabus_extract.py -v
+"""
+import json
+from pathlib import Path
+
+import pytest
+from pypdf import PdfReader, PdfWriter
+
+from bachelor_s_project_i_lms.graph import syllabus_extract as sx
+from bachelor_s_project_i_lms.graph.syllabus import parse_course_file
+from bachelor_s_project_i_lms.graph.syllabus_extract import (
+    extract_syllabus,
+    filter_headings,
+    find_toc_pages,
+    notes_headings,
+    outline_headings,
+    parse_toc_lines,
+    write_course_md,
+)
+
+
+# ----------------------------- fake LLM -----------------------------
+
+ROOTS = [
+    "Signals and Systems Basics", "Convolution and LTI Systems", "Fourier Series",
+    "Fourier Transform", "Sampling Theorem", "Laplace Transform", "Z Transform",
+]
+ROOTS_JSON = json.dumps({"roots": ROOTS})
+TOC_JSON = json.dumps({"chapters": [
+    {"number": i + 1, "title": t}
+    for i, t in enumerate(ROOTS)
+]})
+EXCERPT_JSON = json.dumps({"headings": ["Signals", "Convolution", "Sampling"]})
+
+
+def roots_generate(messages, system):
+    return ROOTS_JSON, {"input_tokens": 100, "output_tokens": 50}
+
+
+def dispatch_generate(messages, system):
+    """Answer whatever schema the current stage asks for."""
+    if system is sx.EXCERPT_SYSTEM:
+        return EXCERPT_JSON, {"input_tokens": 100, "output_tokens": 20}
+    return ROOTS_JSON, {"input_tokens": 100, "output_tokens": 50}
+
+
+def exploding_generate(messages, system):
+    raise AssertionError("the LLM must not be called on this path")
+
+
+# ----------------------------- PDF fixtures -----------------------------
+
+def write_text_pdf(pages: list[str], path: Path) -> Path:
+    from reportlab.pdfgen import canvas
+
+    c = canvas.Canvas(str(path))
+    for text in pages:
+        y = 800
+        for line in text.splitlines():
+            c.drawString(72, y, line)
+            y -= 18
+        c.showPage()
+    c.save()
+    return path
+
+
+def add_outline(pdf: Path, titles: list[str]) -> Path:
+    """Copy the PDF and attach one top-level bookmark per title."""
+    reader = PdfReader(str(pdf))
+    writer = PdfWriter(clone_from=str(pdf))
+    for i, t in enumerate(titles):
+        writer.add_outline_item(t, min(i, len(reader.pages) - 1))
+    out = pdf.with_suffix(".outlined.pdf")
+    with open(out, "wb") as fh:
+        writer.write(fh)
+    return out
+
+
+TOC_PAGE = "\n".join(
+    ["Contents", ""]
+    + [f"{i}  {t} .......... {20 + i}" for i, t in enumerate(ROOTS, 1)]
+)
+
+NOTES_PAGES = [
+    "Lecture 1: Signals\n\n"
+    "A signal is a function of time. We classify signals as continuous or discrete.",
+    "Lecture 2: Convolution\n\n"
+    "The convolution integral defines the output of an LTI system given its impulse response.",
+    "Lecture 3: Fourier Series\n\n"
+    "Periodic signals decompose into sums of complex exponentials.",
+    "Lecture 4: Fourier Transform\n\n"
+    "The Fourier transform extends the series to aperiodic signals.",
+    "Lecture 5: Sampling\n\n"
+    "The sampling theorem states the conditions for perfect reconstruction.",
+    "Lecture 6: Laplace Transform\n\n"
+    "The Laplace transform generalizes the Fourier transform to the complex plane.",
+]
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache(tmp_path, monkeypatch):
+    """Never touch the repo's real courses/cache directory from tests."""
+    monkeypatch.setattr(sx, "CACHE_DIR", tmp_path / "cache")
+
+
+# ----------------------------- unit: TOC parsing -----------------------------
+
+def test_parse_toc_lines_dot_leaders():
+    text = "\n".join(
+        [f"{i} {t} .......... {20 + i}" for i, t in enumerate(ROOTS, 1)]
+    )
+    assert parse_toc_lines(text) == ROOTS
+
+
+def test_parse_toc_lines_spaced_gap():
+    text = "\n".join([f"{i} {t}  {20 + i}" for i, t in enumerate(ROOTS, 1)])
+    assert parse_toc_lines(text) == ROOTS
+
+
+def test_parse_toc_lines_ignores_subsections():
+    text = "\n".join([
+        "1 Signals and Systems Basics ..... 21",
+        "1.1 Continuous and Discrete Signals ..... 22",
+        "1.2 Signal Energy and Power ..... 25",
+        "2 Convolution and LTI Systems ..... 40",
+    ])
+    assert parse_toc_lines(text) == ["Signals and Systems Basics", "Convolution and LTI Systems"]
+
+
+def test_filter_headings_drops_front_matter_and_dedupes():
+    raw = [
+        "Preface", "Chapter 1: Signals", "signals", "Index",
+        "1. Signals and Systems Basics", "Appendix A",
+        "Signals and Systems Basics",
+    ]
+    assert filter_headings(raw) == ["Signals", "Signals and Systems Basics"]
+
+
+# ----------------------------- textbook ladder -----------------------------
+
+def test_outline_extraction_from_bookmarks(tmp_path):
+    pdf = add_outline(
+        write_text_pdf(["chapter page"] * 8, tmp_path / "book.pdf"),
+        [f"{t}" for t in ROOTS],
+    )
+    reader = PdfReader(str(pdf))
+    assert outline_headings(reader) == ROOTS
+
+
+def test_textbook_printed_toc_no_llm_needed(tmp_path):
+    pdf = write_text_pdf(
+        ["Signals and Systems\nJ. Doe\nPress", TOC_PAGE, "body page"] * 1,
+        tmp_path / "printed_toc.pdf",
+    )
+    reader = PdfReader(str(pdf))
+    assert find_toc_pages(reader) == [1]
+
+    out = tmp_path / "signals.md"
+    extract_syllabus(
+        pdf, kind="textbook", course_name="Signals and Systems",
+        generate=exploding_generate, out_path=out,
+    )
+    parsed = parse_course_file(out)
+    assert list(parsed["chapters"].values()) == ROOTS
+    assert parsed["course name"] == "Signals and Systems"
+
+
+def test_textbook_llm_fallback(tmp_path):
+    noisy_toc = "\n".join(["Contents"] + [f"{i} {t} {20 + i}" for i, t in enumerate(ROOTS, 1)])
+    pdf = write_text_pdf(["cover", noisy_toc], tmp_path / "noisy.pdf")
+
+    def toc_generate(messages, system):
+        return TOC_JSON, {"input_tokens": 100, "output_tokens": 50}
+
+    out = tmp_path / "noisy.md"
+    extract_syllabus(
+        pdf, kind="textbook", course_name="Noisy Book",
+        generate=toc_generate, out_path=out,
+    )
+    assert list(parse_course_file(out)["chapters"].values()) == ROOTS
+
+
+def test_textbook_consolidates_when_too_many_chapters(tmp_path):
+    many = [f"Topic Family {i}" for i in range(1, 13)]        # 12 chapters
+    pdf = add_outline(write_text_pdf(["x"] * 12, tmp_path / "big.pdf"), many)
+
+    out = tmp_path / "big.md"
+    extract_syllabus(
+        pdf, kind="textbook", course_name="Big Book",
+        generate=roots_generate, out_path=out,
+    )
+    chapters = parse_course_file(out)["chapters"]
+    assert 6 <= len(chapters) <= 10
+    assert list(chapters.values()) == ROOTS
+
+
+def test_textbook_without_toc_raises(tmp_path):
+    pdf = write_text_pdf(["only body text", "more body text"], tmp_path / "plain.pdf")
+    with pytest.raises(ValueError, match="table of contents"):
+        extract_syllabus(
+            pdf, kind="textbook", course_name="Plain",
+            generate=roots_generate, out_path=tmp_path / "plain.md",
+        )
+
+
+# ----------------------------- lecture notes -----------------------------
+
+def test_notes_single_batch(tmp_path):
+    pdf = write_text_pdf(NOTES_PAGES, tmp_path / "notes.pdf")
+
+    out = tmp_path / "notes.md"
+    extract_syllabus(
+        pdf, kind="lecture_notes", course_name="Signals Course",
+        generate=roots_generate, out_path=out,
+    )
+    parsed = parse_course_file(out)
+    assert list(parsed["chapters"].values()) == ROOTS
+    assert parsed["course name"] == "Signals Course"
+
+
+def test_notes_multi_batch_reduce(tmp_path):
+    long_pages = [p + " " + "filler " * 60 for p in NOTES_PAGES]  # > budget chunks
+    pdf = write_text_pdf(long_pages, tmp_path / "long_notes.pdf")
+
+    roots = notes_headings(
+        pdf, "Signals Course", generate=dispatch_generate, budget=400
+    )
+    assert roots == ROOTS
+
+
+def test_notes_uses_cache_on_second_run(tmp_path):
+    pdf = write_text_pdf(NOTES_PAGES, tmp_path / "notes2.pdf")
+
+    first = notes_headings(pdf, "Signals Course", generate=roots_generate)
+    # A second run that would explode if the LLM were called again:
+    cached = notes_headings(pdf, "Signals Course", generate=exploding_generate)
+    assert first == cached == ROOTS
+
+
+def test_notes_without_text_raises(tmp_path):
+    pdf = write_text_pdf(["", "", ""], tmp_path / "empty.pdf")
+    with pytest.raises(ValueError, match="no extractable text"):
+        notes_headings(pdf, "Empty", generate=roots_generate)
+
+
+# ----------------------------- entry-point guards -----------------------------
+
+def test_extract_rejects_unknown_kind(tmp_path):
+    with pytest.raises(ValueError, match="kind"):
+        extract_syllabus(
+            tmp_path / "whatever.pdf", kind="slides",
+            course_name="X", generate=roots_generate,
+            out_path=tmp_path / "x.md",
+        )
+
+
+def test_extract_missing_local_file_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        extract_syllabus(
+            tmp_path / "ghost.pdf", kind="textbook",
+            course_name="X", generate=roots_generate,
+            out_path=tmp_path / "x.md",
+        )
+
+
+def test_write_course_md_round_trips(tmp_path):
+    out = write_course_md("Round Trip", "Test objective", ROOTS[:6], tmp_path / "rt.md")
+    parsed = parse_course_file(out)
+    assert parsed["course name"] == "Round Trip"
+    assert parsed["course objective"] == "Test objective"
+    assert list(parsed["chapters"].values()) == ROOTS[:6]
+    assert list(parsed["chapters"].keys()) == list(range(1, 7))

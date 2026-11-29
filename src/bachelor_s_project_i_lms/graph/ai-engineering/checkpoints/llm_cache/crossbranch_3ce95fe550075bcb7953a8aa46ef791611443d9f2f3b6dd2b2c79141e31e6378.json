@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Defining out-of-scope inputs and responses is not required to update annotation guidelines or re-annotate data, as guideline updates can address any annotation quality issue without needing out-of-scope definitions."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Updating annotation guidelines and re-annotating data is not required to define out-of-scope topics and appropriate responses, which can be done independently of dataset annotation processes."
+  }
+}

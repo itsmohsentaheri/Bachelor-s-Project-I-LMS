@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Data filtering and deduplication are corpus-quality techniques that are not required to understand how metadata and situational context augment document chunks for retrieval accuracy in RAG systems."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Enhancing context in RAG systems does not require prior mastery of identifying data duplication or applying filtering heuristics to build a training corpus."
+  }
+}

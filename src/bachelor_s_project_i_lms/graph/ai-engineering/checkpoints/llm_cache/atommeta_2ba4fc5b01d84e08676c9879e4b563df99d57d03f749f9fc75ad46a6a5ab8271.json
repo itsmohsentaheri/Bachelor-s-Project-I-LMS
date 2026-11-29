@@ -1,5 +1,5 @@
 {
-  "learning_objective": "The learner can outline the end-to-end process for building an evaluation system, including creating guidelines, defining methods and data, annotating evaluation sets, and iterating based on results.",
+  "learning_objective": "The learner can outline the steps to design a custom evaluation pipeline, including creating guidelines, defining scoring rubrics, selecting evaluation methods and data, and iterating on the pipeline.",
   "estimated_time_min": 10,
   "difficulty_weight": 3,
   "type": "concept",
@@ -9,17 +9,17 @@
       "description": "Believing that public benchmarks alone are sufficient to find the best model for a specific application."
     },
     {
-      "id": "evaluation_set_size",
-      "description": "Assuming that more evaluation data is always better without considering cost and reliability trade-offs."
+      "id": "one_time_setup",
+      "description": "Assuming an evaluation pipeline is a one-time setup rather than an iterative process."
     },
     {
-      "id": "pipeline_linearity",
-      "description": "Thinking that evaluation pipeline design is a one-time linear process rather than an iterative cycle."
+      "id": "metrics_business_alignment",
+      "description": "Thinking evaluation metrics can be defined independently of business metrics and application goals."
     }
   ],
   "source_chunk_ids": [
     "chunk_p224_350",
     "chunk_p525_794",
-    "chunk_p230_361"
+    "chunk_p532_808"
   ]
 }

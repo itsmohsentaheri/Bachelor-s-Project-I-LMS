@@ -1,21 +1,25 @@
 {
-  "learning_objective": "The learner can define a prompt and identify its key components such as system prompt, user prompt, examples, and context.",
+  "learning_objective": "The learner can define a prompt, distinguish it from context, and identify its key components such as system prompt, user prompt, examples, and context.",
   "estimated_time_min": 8,
   "difficulty_weight": 2,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "prompt_is_only_user_input",
-      "description": "Believing a prompt consists only of the user's question rather than the whole input including system instructions and context."
+      "id": "prompt_equals_context",
+      "description": "Believing that a prompt and context are the same thing, when context is only the information provided to perform a task while the prompt is the whole input."
     },
     {
-      "id": "prompt_engineering_changes_weights",
-      "description": "Thinking that prompt engineering modifies the model's internal weights instead of guiding behavior through input."
+      "id": "prompt_is_only_user_input",
+      "description": "Thinking a prompt consists solely of the user's message, ignoring other components like system prompts and examples."
+    },
+    {
+      "id": "prompting_is_only_hacky_tips",
+      "description": "Assuming prompt engineering is just about superficial tricks like adding 'Q:' or promising tips, rather than systematic instruction design."
     }
   ],
   "source_chunk_ids": [
     "chunk_p236_368",
-    "chunk_p244_379",
-    "chunk_p238_372"
+    "chunk_p238_372",
+    "chunk_p244_379"
   ]
 }

@@ -2,22 +2,22 @@
   "subtopics": [
     {
       "title": "Foundation Model Training Process",
-      "summary": "The complex and costly process of training foundation models, including design decisions that impact downstream applications.",
+      "summary": "The complex and costly process of training foundation models, including design decisions that impact downstream applications and the lack of transparency in training.",
       "is_atomic": false
     },
     {
-      "title": "Foundation Model Evaluation Challenges",
-      "summary": "The difficulties in evaluating foundation models compared to traditional ML models, including assessing intelligent outputs and coherent summaries.",
+      "title": "Foundation Model Capabilities and Limitations",
+      "summary": "The characteristics of foundation models that make them suitable for various applications, including their intelligence level and general-purpose nature.",
       "is_atomic": false
     },
     {
-      "title": "Selecting Foundation Models for Applications",
-      "summary": "How to decide what foundation model to use based on high-level understanding and application requirements.",
+      "title": "Challenges of Evaluating Foundation Models",
+      "summary": "Why evaluating foundation models is more difficult than traditional ML models, including the difficulty of assessing coherent outputs and PhD-level reasoning.",
       "is_atomic": false
     },
     {
-      "title": "Adapting Foundation Models",
-      "summary": "Methods for adapting foundation models to specific application needs without developing them from scratch.",
+      "title": "Applications with Foundation Models",
+      "summary": "How foundation models are used in real-world applications, often alongside traditional ML models, and how to adapt them to specific needs.",
       "is_atomic": false
     }
   ]

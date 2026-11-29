@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Manual data inspection is a concrete data-quality task that does not require prior knowledge of how to select evaluation methods or scoring rubrics for AI judges."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Selecting evaluation methods can be done based on criteria and rubric design principles without first needing to manually inspect data for annotation trustworthiness or duplicates."
+  }
+}

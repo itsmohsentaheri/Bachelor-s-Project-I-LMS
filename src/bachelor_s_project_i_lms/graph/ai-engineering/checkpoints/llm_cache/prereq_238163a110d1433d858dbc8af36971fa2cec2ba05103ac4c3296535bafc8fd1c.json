@@ -1,0 +1,22 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Foundation Model Training Process",
+      "dependent": "Foundation Model Capabilities and Limitations",
+      "confidence": 0.85,
+      "rationale": "The design decisions and training process directly determine the model's characteristics, intelligence level, and general-purpose nature."
+    },
+    {
+      "prerequisite": "Foundation Model Capabilities and Limitations",
+      "dependent": "Applications with Foundation Models",
+      "confidence": 0.9,
+      "rationale": "Understanding what foundation models can and cannot do is necessary before learning how to apply them to real-world needs."
+    },
+    {
+      "prerequisite": "Foundation Model Capabilities and Limitations",
+      "dependent": "Challenges of Evaluating Foundation Models",
+      "confidence": 0.75,
+      "rationale": "Evaluating capabilities and limitations requires first understanding what those capabilities and limitations are."
+    }
+  ]
+}

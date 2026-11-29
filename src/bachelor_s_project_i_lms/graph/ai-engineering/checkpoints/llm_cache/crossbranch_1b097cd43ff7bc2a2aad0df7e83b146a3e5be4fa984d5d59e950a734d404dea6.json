@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Model optimization techniques are not required to understand how foundation models are adapted via prompt engineering and fine-tuning."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding foundation model adaptation is not necessary to identify model-level optimization techniques such as quantization and distillation."
+  }
+}

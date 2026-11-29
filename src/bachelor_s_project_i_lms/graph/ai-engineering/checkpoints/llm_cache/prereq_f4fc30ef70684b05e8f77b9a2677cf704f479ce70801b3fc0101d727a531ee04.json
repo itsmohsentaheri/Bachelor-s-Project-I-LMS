@@ -1,0 +1,16 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Tokenizers",
+      "dependent": "Model Weights",
+      "confidence": 0.7,
+      "rationale": "Tokenizers define the vocabulary and tokenization scheme that determine the input dimension and embedding structure for which model weights are learned."
+    },
+    {
+      "prerequisite": "Configuration Parameters",
+      "dependent": "Model Weights",
+      "confidence": 0.8,
+      "rationale": "Configuration parameters define the model architecture (e.g., number of layers, hidden size), which determines the shape and count of model weights."
+    }
+  ]
+}

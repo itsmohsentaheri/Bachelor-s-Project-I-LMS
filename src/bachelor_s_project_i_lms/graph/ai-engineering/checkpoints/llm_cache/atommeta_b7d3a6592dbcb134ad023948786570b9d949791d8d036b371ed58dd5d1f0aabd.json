@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain why surrounding dialogue context is needed for deeper feedback analysis and identify key limitations such as privacy concerns, biases, and degenerate feedback loops.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "feedback_is_unbiased",
+      "description": "Believing user feedback is neutral and free from biases like leniency or demographic skew."
+    },
+    {
+      "id": "more_feedback_always_helps",
+      "description": "Assuming that acting on all user feedback improves a product without risking degenerate feedback loops or amplifying harmful biases."
+    },
+    {
+      "id": "context_not_needed",
+      "description": "Thinking feedback can be fully understood and acted upon without surrounding conversational context."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p514_779",
+    "chunk_p516_783",
+    "chunk_p532_809"
+  ]
+}

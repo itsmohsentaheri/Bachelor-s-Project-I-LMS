@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining evaluation criteria for foundation models does not require the ability to create scoring rubrics with examples; criteria can be established independently of rubric construction."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Creating a meaningful scoring rubric requires first knowing what evaluation criteria (such as fluency, coherence, and faithfulness) are being measured."
+  }
+}

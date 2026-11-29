@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Identifying model weights as learned parameters is not required to understand high-level limitations such as factual consistency, safety risks, and capability boundaries."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Knowing the limitations and safety risks of foundation models is not required to identify what model weights are and how they function during inference."
+  }
+}

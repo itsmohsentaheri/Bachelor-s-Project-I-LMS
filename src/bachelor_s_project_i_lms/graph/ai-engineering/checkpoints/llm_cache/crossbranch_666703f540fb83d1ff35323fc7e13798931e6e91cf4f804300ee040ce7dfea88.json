@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Identifying scalability bottlenecks in foundation model applications does not require first comparing adaptation versus task-specific models; the two address different concerns (runtime scaling vs. build-vs-adapt strategy)."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Comparing adaptation to task-specific models can be understood in terms of data, cost, time, and size without needing to identify computational, memory, or decoding scalability bottlenecks."
+  }
+}

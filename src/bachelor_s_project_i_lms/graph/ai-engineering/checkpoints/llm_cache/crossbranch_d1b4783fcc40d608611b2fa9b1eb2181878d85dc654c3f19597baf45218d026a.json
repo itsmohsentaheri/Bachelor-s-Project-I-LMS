@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Describing current applications and growth expectations of foundation models does not require prior mastery of identifying their limitations and safety risks."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Identifying limitations and safety risks of foundation models does not require prior mastery of describing their current applications and expected growth."
+  }
+}

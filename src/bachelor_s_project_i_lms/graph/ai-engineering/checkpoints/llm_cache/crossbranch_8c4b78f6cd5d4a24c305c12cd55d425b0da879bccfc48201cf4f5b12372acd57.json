@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Preference finetuning is a specific post-training technique that does not need to be understood before defining full finetuning, which is a general parameter-training method."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Full finetuning defines training all parameters, but preference finetuning can be understood as a preference-optimization step without first mastering full parameter training."
+  }
+}

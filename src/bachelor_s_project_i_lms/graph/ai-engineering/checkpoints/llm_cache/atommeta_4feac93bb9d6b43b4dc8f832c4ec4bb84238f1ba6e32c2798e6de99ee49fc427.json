@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain how public leaderboards aggregate model performance on a subset of benchmarks and identify how compute constraints influence benchmark selection.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "leaderboards_are_comprehensive",
+      "description": "Believing that public leaderboards provide a complete evaluation of all model capabilities across all possible benchmarks."
+    },
+    {
+      "id": "benchmark_selection_is_arbitrary",
+      "description": "Assuming that benchmark selection is random rather than being driven by practical constraints like compute costs and transparency."
+    },
+    {
+      "id": "elo_is_universal",
+      "description": "Thinking that all leaderboard ratings are true Elo scores when some platforms scale Bradley-Terry scores to resemble Elo."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p216_336",
+    "chunk_p218_340",
+    "chunk_p175_266"
+  ]
+}

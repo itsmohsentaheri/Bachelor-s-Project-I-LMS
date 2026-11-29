@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Assessing dataset quality via downstream model performance does not require understanding the human effort or cost trade-offs of validating model outputs."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding evaluation costs and verification overhead does not depend on knowing how to measure dataset quality through downstream task performance."
+  }
+}

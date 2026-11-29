@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "Understanding the definition and purpose of prompt engineering is necessary before identifying specific tools used for structured outputs and prompt variation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Knowledge of specific prompt engineering tools is not required to understand the fundamental concept of crafting instructions for foundation models."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Context construction is a broader architectural concept that can be understood independently of RAG specifics, as it encompasses multiple context-gathering methods beyond RAG."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.6,
+    "rationale": "Understanding RAG fundamentals does not require prior mastery of context construction, as RAG can be learned as a specific technique without first understanding the general context construction framework."
+  }
+}

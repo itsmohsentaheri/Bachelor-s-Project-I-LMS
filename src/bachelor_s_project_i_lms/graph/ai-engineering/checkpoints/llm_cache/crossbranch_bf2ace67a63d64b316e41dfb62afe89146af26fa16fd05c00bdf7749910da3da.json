@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Defining evaluation criteria is a conceptual step that does not require prior knowledge of downstream model performance evaluation methods."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Assessing dataset quality via downstream tasks does not depend on defining application-specific evaluation criteria for generated answers."
+  }
+}

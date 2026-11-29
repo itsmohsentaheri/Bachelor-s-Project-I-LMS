@@ -1,0 +1,58 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Data Quality Dimensions",
+      "dependent": "Annotation Consistency",
+      "confidence": 0.9,
+      "rationale": "Defining quality dimensions such as consistency establishes the criteria needed to ensure annotations are consistent across examples and annotators."
+    },
+    {
+      "prerequisite": "Data Quality Dimensions",
+      "dependent": "Data Cleaning and Filtering",
+      "confidence": 0.85,
+      "rationale": "Quality dimensions such as validity, accuracy, and fitness for purpose define what constitutes low-quality or extraneous data that should be removed during cleaning and filtering."
+    },
+    {
+      "prerequisite": "Data Quality Dimensions",
+      "dependent": "Manual Data Inspection",
+      "confidence": 0.85,
+      "rationale": "Quality dimensions provide the framework for manually inspecting data to verify example quality and annotation trustworthiness."
+    },
+    {
+      "prerequisite": "Data Quality Dimensions",
+      "dependent": "Fact-Checking Annotations",
+      "confidence": 0.8,
+      "rationale": "The accuracy dimension defines factual correctness, which is the standard used when fact-checking annotations."
+    },
+    {
+      "prerequisite": "Data Quality Dimensions",
+      "dependent": "Guideline Updates and Re-annotation",
+      "confidence": 0.8,
+      "rationale": "Quality dimensions identify when annotations are unhelpful or incorrect, triggering guideline updates and re-annotation."
+    },
+    {
+      "prerequisite": "Data Cleaning and Filtering",
+      "dependent": "Manual Data Inspection",
+      "confidence": 0.7,
+      "rationale": "Cleaned and filtered data provides a higher-quality subset for manual inspection to verify example quality and annotation trustworthiness."
+    },
+    {
+      "prerequisite": "Manual Data Inspection",
+      "dependent": "Guideline Updates and Re-annotation",
+      "confidence": 0.85,
+      "rationale": "Manual inspection identifies unhelpful or incorrect annotations, which triggers guideline updates and re-annotation of affected data."
+    },
+    {
+      "prerequisite": "Manual Data Inspection",
+      "dependent": "Fact-Checking Annotations",
+      "confidence": 0.75,
+      "rationale": "Manual inspection identifies annotations that may be factually incorrect, which are then verified by fact-checking annotators."
+    },
+    {
+      "prerequisite": "Annotation Consistency",
+      "dependent": "Guideline Updates and Re-annotation",
+      "confidence": 0.75,
+      "rationale": "Inconsistencies detected across annotators or examples indicate guidelines need updating and affected data requires re-annotation."
+    }
+  ]
+}

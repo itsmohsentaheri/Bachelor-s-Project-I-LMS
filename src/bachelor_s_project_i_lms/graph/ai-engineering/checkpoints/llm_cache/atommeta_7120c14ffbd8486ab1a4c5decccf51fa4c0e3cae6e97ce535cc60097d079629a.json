@@ -1,21 +1,25 @@
 {
-  "learning_objective": "The learner can define latency, throughput, and goodput as key metrics for evaluating inference speed and cost.",
-  "estimated_time_min": 8,
-  "difficulty_weight": 2,
+  "learning_objective": "The learner can define and distinguish between latency, TTFT, TPOT, throughput, goodput, utilization, MFU, and MBU as key inference performance metrics.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "throughput_equals_goodput",
-      "description": "Confusing throughput with goodput, ignoring that goodput only counts requests meeting service level objectives."
+      "id": "latency_vs_tpot",
+      "description": "Confusing overall latency with per-token output time (TPOT), ignoring that latency includes time to first token."
     },
     {
-      "id": "latency_only_metric",
-      "description": "Believing latency is the sole performance indicator, overlooking throughput and cost per prediction."
+      "id": "throughput_vs_goodput",
+      "description": "Assuming throughput equals goodput, failing to account for requests that do not meet service level objectives."
+    },
+    {
+      "id": "mfu_vs_mbu",
+      "description": "Mixing up model FLOPs utilization (MFU) with memory bandwidth utilization (MBU) when diagnosing bottlenecks."
     }
   ],
   "source_chunk_ids": [
-    "chunk_p439_677",
-    "chunk_p436_671",
-    "chunk_p527_798"
+    "chunk_p527_798",
+    "chunk_p526_797",
+    "chunk_p439_677"
   ]
 }

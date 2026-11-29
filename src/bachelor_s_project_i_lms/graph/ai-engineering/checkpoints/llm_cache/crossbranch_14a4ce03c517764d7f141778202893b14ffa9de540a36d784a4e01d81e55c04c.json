@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Extracting conversational feedback focuses on analyzing user interactions and signals, which is not required to manually inspect data for quality, annotation trustworthiness, or duplicates."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Manual data inspection is a general data quality skill that does not depend on the ability to extract conversational feedback signals from user interactions."
+  }
+}

@@ -59,3 +59,5 @@ data/
 sources/
 output/
 embeddings_cache/
+
+courses/cache/

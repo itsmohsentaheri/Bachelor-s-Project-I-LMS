@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can identify optimal points in the user journey to collect feedback while managing request frequency to avoid user annoyance.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "feedback_only_after_errors",
+      "description": "Believing feedback should only be collected when users report errors rather than throughout the journey."
+    },
+    {
+      "id": "positive_feedback_annoys_users",
+      "description": "Assuming asking for positive feedback will always clutter the interface or annoy users."
+    },
+    {
+      "id": "show_to_all_users",
+      "description": "Thinking feedback requests must be shown to every user instead of sampling a percentage to manage frequency."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p505_768",
+    "chunk_p509_773"
+  ]
+}

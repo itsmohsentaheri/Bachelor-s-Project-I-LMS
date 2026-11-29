@@ -153,3 +153,40 @@ class OpenAnswerJudgement(BaseModel):
 
     scores: list[CriterionScore] = Field(min_length=1)
     confidence: float = Field(ge=0, le=1)
+
+# ---------- Syllabus extraction (phase -1: course file from a raw document) ----------
+
+class TocChapter(BaseModel):
+    """One top-level chapter read from the book's printed TOC pages."""
+    number: Optional[int] = None
+    title: str = Field(min_length=3)
+
+
+class TocChapters(BaseModel):
+    chapters: list[TocChapter] = Field(min_length=3)
+
+    @model_validator(mode="after")
+    def unique_titles(self):
+        titles = [c.title.strip().lower() for c in self.chapters]
+        if len(titles) != len(set(titles)):
+            raise ValueError("duplicate chapter titles")
+        return self
+
+
+class ExcerptHeadings(BaseModel):
+    """Section headings visible in one excerpt of the lecture notes."""
+    headings: list[str] = Field(min_length=1, max_length=40)
+
+
+class RootsOutput(BaseModel):
+    """6-10 top-level roots: the contract graph/decompose.py load_roots() expects."""
+    roots: list[str] = Field(min_length=6, max_length=10)
+
+    @model_validator(mode="after")
+    def unique_nonempty_roots(self):
+        cleaned = [r.strip() for r in self.roots]
+        if any(not r for r in cleaned):
+            raise ValueError("empty root title")
+        if len({r.lower() for r in cleaned}) != len(cleaned):
+            raise ValueError("duplicate roots")
+        return self

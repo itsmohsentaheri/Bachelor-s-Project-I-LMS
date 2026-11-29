@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining and distinguishing inference performance metrics does not require prior knowledge of service-level optimization techniques such as caching, batching, or request routing."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "Meaningfully understanding how caching, batching, and request routing improve efficiency requires first being able to define and distinguish the key inference performance metrics such as latency, throughput, and utilization."
+  }
+}

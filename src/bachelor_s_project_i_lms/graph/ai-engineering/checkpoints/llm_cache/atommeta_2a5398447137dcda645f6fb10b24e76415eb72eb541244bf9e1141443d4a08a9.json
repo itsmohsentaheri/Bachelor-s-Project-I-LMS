@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can describe pre-training as the initial self-supervised phase where a model is trained on massive unlabeled text corpora to learn general language patterns and knowledge.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "pre_training_is_conversational",
+      "description": "Believing that pre-training optimizes a model for conversations rather than text completion."
+    },
+    {
+      "id": "pre_training_outputs_are_safe",
+      "description": "Assuming that pre-trained model outputs are inherently safe and unbiased, ignoring risks from indiscriminate internet data."
+    },
+    {
+      "id": "pre_training_is_post_training",
+      "description": "Confusing pre-training with post-training or finetuning, which occur after the initial pre-training phase."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p102_152",
+    "chunk_p103_154",
+    "chunk_p66_95"
+  ]
+}

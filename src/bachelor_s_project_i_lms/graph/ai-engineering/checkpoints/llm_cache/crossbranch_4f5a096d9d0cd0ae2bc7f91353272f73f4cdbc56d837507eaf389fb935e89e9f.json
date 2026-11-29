@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Inference service optimization techniques like caching and batching are not required to understand how memory systems manage context overflow and persistence beyond a model's context length."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding short-term and long-term memory mechanisms is not necessary to explain how service-level inference optimization techniques such as caching, batching, and request routing improve efficiency."
+  }
+}

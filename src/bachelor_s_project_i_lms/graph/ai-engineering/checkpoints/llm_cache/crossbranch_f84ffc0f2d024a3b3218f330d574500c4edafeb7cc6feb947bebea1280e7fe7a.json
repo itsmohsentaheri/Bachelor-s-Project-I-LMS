@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Selecting evaluation methods and curating evaluation datasets does not require the ability to clean and filter raw training data, as evaluation data curation is a distinct activity from dataset engineering."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Cleaning and filtering a dataset using heuristics can be performed independently of knowing how to select evaluation methods or curate evaluation datasets with out-of-scope examples."
+  }
+}

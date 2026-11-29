@@ -2,23 +2,23 @@
   "subtopics": [
     {
       "title": "Pre-training",
-      "summary": "The initial phase where a model is trained on massive unlabeled text corpora to learn general language patterns and knowledge, typically optimized for text completion rather than conversation.",
-      "is_atomic": false
+      "summary": "The initial phase where a model is trained on massive unlabeled text corpora to learn general language patterns and knowledge.",
+      "is_atomic": true
     },
     {
       "title": "Supervised Finetuning (SFT)",
-      "summary": "The process of training a pre-trained model on labeled instruction-response pairs to align it with conversational behavior and task-specific outputs.",
-      "is_atomic": false
+      "summary": "The process of training a pre-trained model on labeled instruction-response pairs to align it with conversational and task-specific behaviors.",
+      "is_atomic": true
     },
     {
       "title": "Preference Finetuning",
-      "summary": "The alignment stage that uses human feedback to rank model outputs and optimize the model to generate responses that match human preferences.",
-      "is_atomic": false
+      "summary": "The alignment step that optimizes model outputs based on human preferences, typically using techniques like RLHF or DPO.",
+      "is_atomic": true
     },
     {
-      "title": "Training Design Decisions",
-      "summary": "Key architectural and hyperparameter choices made during foundation model training that have consequential impact on downstream applications and model capabilities.",
-      "is_atomic": false
+      "title": "Training Cost and Transparency",
+      "summary": "The financial and computational expense of training foundation models and the challenges posed by limited disclosure of training design decisions.",
+      "is_atomic": true
     }
   ]
 }

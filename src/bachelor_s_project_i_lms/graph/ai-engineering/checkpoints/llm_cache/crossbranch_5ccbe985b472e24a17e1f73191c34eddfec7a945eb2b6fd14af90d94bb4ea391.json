@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding evaluation metrics such as perplexity is not required to identify limitations and safety risks of foundation models."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Knowing model limitations and safety risks is not necessary to explain how text perplexity and language modeling metrics measure performance."
+  }
+}

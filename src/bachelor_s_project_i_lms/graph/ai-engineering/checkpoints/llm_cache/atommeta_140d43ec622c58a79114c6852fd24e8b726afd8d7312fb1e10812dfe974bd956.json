@@ -1,6 +1,6 @@
 {
-  "learning_objective": "The learner can define prompt engineering as crafting instructions to guide foundation models toward desired outputs without modifying model weights.",
-  "estimated_time_min": 5,
+  "learning_objective": "The learner can define prompt engineering as crafting instructions to guide a foundation model toward desired outputs without changing the model's weights.",
+  "estimated_time_min": 8,
   "difficulty_weight": 2,
   "type": "concept",
   "common_misconceptions": [
@@ -9,12 +9,12 @@
       "description": "Believing prompt engineering is not a real skill or technique despite its widespread use."
     },
     {
-      "id": "prompt_engineering_changes_weights",
-      "description": "Thinking prompt engineering modifies the model's weights like finetuning does."
+      "id": "changes_model_weights",
+      "description": "Thinking prompt engineering modifies the model's internal weights like finetuning does."
     },
     {
-      "id": "prompt_engineering_is_sufficient",
-      "description": "Assuming prompt engineering alone is enough to build production-ready AI applications."
+      "id": "only_skill_needed",
+      "description": "Assuming prompt engineering alone is sufficient for production AI applications without statistics, engineering, or ML knowledge."
     }
   ],
   "source_chunk_ids": [

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Evaluating strategic and risk factors for in-house versus outsourced AI development is not required to identify prompt attacks or apply defensive prompt engineering techniques."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing how to defend against prompt attacks is not necessary to evaluate strategic business risks and vendor viability for AI development decisions."
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "roots": [
+    "introduction to building ai applications with foundation models",
+    "understanding foundation models",
+    "evaluation methodology and evaluate ai systems",
+    "prompt engineering",
+    "rag and agents",
+    "finetuning",
+    "dataset engineering",
+    "inference optimization",
+    "ai engineering architecture and user feedback",
+    "epilogue"
+  ]
+}

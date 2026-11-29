@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how model outputs amplify bias does not require prior knowledge of non-AI data synthesis techniques such as rule-based methods or simulation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Traditional data synthesis techniques are not required to understand how training on previous model outputs amplifies existing dataset biases."
+  }
+}

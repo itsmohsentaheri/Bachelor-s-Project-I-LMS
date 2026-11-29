@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Writing effective prompts is not required to identify where in a user journey to collect feedback or how often to request it."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing when to collect user feedback is not required before learning prompt engineering best practices such as detailed instructions, examples, and versioned evaluation."
+  }
+}

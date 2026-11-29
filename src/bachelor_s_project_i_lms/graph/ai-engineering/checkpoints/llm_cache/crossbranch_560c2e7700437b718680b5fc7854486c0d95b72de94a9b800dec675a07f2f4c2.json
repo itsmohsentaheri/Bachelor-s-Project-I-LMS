@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "Understanding the significant human effort and cost involved in validating high-quality model outputs is necessary to meaningfully assess the reliability of an evaluation pipeline and make informed decisions about iterating on its design."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Assessing and iterating on an evaluation pipeline's design is not required to understand why validating model outputs can require significant human effort and how evaluation costs can rival generation costs."
+  }
+}

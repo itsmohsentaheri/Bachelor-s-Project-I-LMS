@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding synthetic data generation is not required to meaningfully evaluate AI system components such as capability, cost, and latency."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Evaluating system components does not require prior mastery of how foundation models generate synthetic instruction data."
+  }
+}

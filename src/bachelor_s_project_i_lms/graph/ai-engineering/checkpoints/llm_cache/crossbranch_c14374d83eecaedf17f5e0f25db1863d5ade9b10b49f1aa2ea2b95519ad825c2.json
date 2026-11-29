@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "RAG fundamentals can be understood conceptually without prior knowledge of dataset engineering techniques like filtering and deduplication."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Data filtering and deduplication are general data preparation skills that do not require understanding Retrieval-Augmented Generation."
+  }
+}

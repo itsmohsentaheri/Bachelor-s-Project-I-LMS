@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding RAG fundamentals is not required to understand how presentation position influences user perception or how to mitigate position bias."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowledge of position bias and its mitigation strategies is not required to understand how Retrieval-Augmented Generation retrieves external information to supplement model context."
+  }
+}

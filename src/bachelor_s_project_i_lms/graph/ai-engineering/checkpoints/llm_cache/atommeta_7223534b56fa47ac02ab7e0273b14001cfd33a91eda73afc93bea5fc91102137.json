@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can compare adapting an existing foundation model to building a task-specific model from scratch in terms of data requirements, cost, time to market, and model size.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "adaptation_always_cheaper",
+      "description": "Adapting a foundation model is always cheaper than building a task-specific model, ignoring that task-specific models can be smaller and cheaper to run."
+    },
+    {
+      "id": "task_specific_always_better",
+      "description": "Task-specific models are always superior, overlooking that adaptation is generally easier and faster with far less data."
+    },
+    {
+      "id": "fixed_data_requirement",
+      "description": "The amount of data needed to adapt a model is fixed, when it actually depends on the specific technique used."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p36_47"
+  ]
+}

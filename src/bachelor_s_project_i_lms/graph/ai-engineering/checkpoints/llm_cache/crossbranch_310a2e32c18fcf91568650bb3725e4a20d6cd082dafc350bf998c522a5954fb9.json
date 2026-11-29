@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Estimating training costs and understanding transparency issues are not required to meaningfully compare in-house hosting versus API usage across privacy, performance, and functionality axes."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowing how to decide between build and buy does not enable a learner to estimate foundation model training costs or explain transparency limitations."
+  }
+}

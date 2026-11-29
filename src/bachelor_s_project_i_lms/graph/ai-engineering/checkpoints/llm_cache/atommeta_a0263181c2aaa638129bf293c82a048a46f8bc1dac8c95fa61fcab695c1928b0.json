@@ -1,0 +1,19 @@
+{
+  "learning_objective": "The learner can define out-of-scope topics for an application and specify how to detect them and how the application should respond appropriately.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "model_knows_scope",
+      "description": "Believing a language model inherently knows which topics are out of scope without explicit definition."
+    },
+    {
+      "id": "answer_all_questions",
+      "description": "Assuming an application should attempt to answer every user question regardless of topic relevance."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p274_419"
+  ]
+}

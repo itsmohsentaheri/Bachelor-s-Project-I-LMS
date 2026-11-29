@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Evaluating dataset quality via downstream model performance does not require prior knowledge of how to compare foundation model adaptation versus building task-specific models from scratch."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Comparing adaptation strategies for foundation models is not necessary to meaningfully understand how to assess dataset quality using downstream task performance."
+  }
+}

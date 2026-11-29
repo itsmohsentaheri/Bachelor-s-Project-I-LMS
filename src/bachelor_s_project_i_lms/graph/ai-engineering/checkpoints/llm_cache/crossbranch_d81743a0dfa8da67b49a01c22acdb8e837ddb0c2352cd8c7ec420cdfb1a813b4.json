@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Atom B's objective is a subset of Atom A's objective, so mastering the broader content of A is not required to understand the narrower definition in B."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Atom A's additional objectives regarding CPU comparison and parallel processing do not depend on the basic definition provided in Atom B."
+  }
+}

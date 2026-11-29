@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can identify key limitations of foundation models, including challenges in evaluating factual consistency, safety risks, and discovering model capability boundaries.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "factual_consistency_not_safety",
+      "description": "Factual inconsistency is not a safety concern because it is not intentionally harmful."
+    },
+    {
+      "id": "safety_fully_solved",
+      "description": "Current safety solutions completely prevent models from generating harmful content."
+    },
+    {
+      "id": "unusual_strings_safe",
+      "description": "Unusual input strings cannot confuse a model or bypass its safety measures."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p188_289",
+    "chunk_p194_298",
+    "chunk_p263_403"
+  ]
+}

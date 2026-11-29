@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Understanding how adapter-based finetuning works does not require prior knowledge of AI accelerators or hardware differences between GPUs and CPUs."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing what AI accelerators are and how GPUs differ from CPUs is not required to understand the mechanism of inserting small trainable adapter modules into transformer layers."
+  }
+}

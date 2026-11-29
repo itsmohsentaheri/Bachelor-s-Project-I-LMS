@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding synthetic data generation and model collapse is not required to understand how user feedback loops can amplify biases in a system."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Knowledge of degenerate feedback loops is not necessary to explain how foundation models generate synthetic instruction data or identify quality control issues."
+  }
+}

@@ -1,23 +1,20 @@
 {
-  "learning_objective": "The learner can assess generation capabilities using language modeling metrics such as perplexity and similarity measurements against reference data.",
+  "learning_objective": "The learner can identify key criteria such as fluency, coherence, faithfulness, factual consistency, and safety used to evaluate generation capabilities.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "perplexity_equals_quality",
-      "description": "Believing that lower perplexity always indicates higher quality generated text."
+      "id": "fluency_equals_accuracy",
+      "description": "Believing that fluent and coherent text is always factually correct or safe."
     },
     {
-      "id": "similarity_guarantees_factuality",
-      "description": "Assuming high similarity to reference data guarantees factual consistency."
-    },
-    {
-      "id": "automatic_metrics_suffice",
-      "description": "Thinking automatic evaluation metrics alone are sufficient to assess all generation capabilities."
+      "id": "public_benchmarks_suffice",
+      "description": "Assuming that high scores on public generation benchmarks guarantee good performance for a specific application."
     }
   ],
   "source_chunk_ids": [
-    "chunk_p232_365"
+    "chunk_p232_365",
+    "chunk_p185_283"
   ]
 }

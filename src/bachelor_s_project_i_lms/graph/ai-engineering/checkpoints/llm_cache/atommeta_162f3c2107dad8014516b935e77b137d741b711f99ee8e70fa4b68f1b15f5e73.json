@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can compare the effort and expense of adapting an existing model versus building one from scratch, including data requirements, time to market, and the risk of provider price changes.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "adapting_is_always_cheaper",
+      "description": "Adapting an existing model is not always cheaper than building one from scratch, as provider price changes can make in-house solutions more expensive over time."
+    },
+    {
+      "id": "less_data_means_no_tradeoffs",
+      "description": "Adapting a model requires less data and time than building from scratch, but task-specific models may still be smaller, faster, and cheaper to use in the long run."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p36_47",
+    "chunk_p59_84"
+  ]
+}

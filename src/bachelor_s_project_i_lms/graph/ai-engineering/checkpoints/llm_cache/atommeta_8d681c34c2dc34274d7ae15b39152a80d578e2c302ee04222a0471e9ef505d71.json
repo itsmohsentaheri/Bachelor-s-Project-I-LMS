@@ -6,15 +6,11 @@
   "common_misconceptions": [
     {
       "id": "synthetic_replaces_human_data",
-      "description": "Believing synthetic data completely replaces human-generated data rather than complementing it."
+      "description": "Believing that synthetic data completely replaces human-generated data rather than complementing it."
     },
     {
       "id": "synthesis_only_for_quantity",
-      "description": "Thinking data synthesis is only used to increase quantity, ignoring coverage, quality, privacy, and distillation."
-    },
-    {
-      "id": "synthetic_always_lower_quality",
-      "description": "Assuming synthetic data is always lower quality than human-generated data when it can sometimes exceed it."
+      "description": "Assuming data synthesis is only used to increase quantity, ignoring its role in improving coverage, quality, privacy, and model distillation."
     }
   ],
   "source_chunk_ids": [

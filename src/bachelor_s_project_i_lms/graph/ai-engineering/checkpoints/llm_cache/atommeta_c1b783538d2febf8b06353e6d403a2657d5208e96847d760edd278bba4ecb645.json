@@ -1,24 +1,25 @@
 {
-  "learning_objective": "The learner can define foundation models and describe their core characteristics, including pre-training on large datasets and adaptability to downstream tasks.",
-  "estimated_time_min": 8,
+  "learning_objective": "The learner can define foundation models and describe their core characteristics and capabilities as the basis for AI applications.",
+  "estimated_time_min": 10,
   "difficulty_weight": 2,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "foundation_models_are_ready_to_use",
-      "description": "Believing foundation models are immediately ready for specific applications without any adaptation or fine-tuning."
+      "id": "foundation_models_are_ready_to_use_out_of_the_box",
+      "description": "Foundation models require no adaptation or fine-tuning to be effective for specific downstream applications."
     },
     {
-      "id": "training_is_simple",
-      "description": "Assuming training a foundation model is a simple process rather than an incredibly complex and costly one."
+      "id": "training_is_simple_and_transparent",
+      "description": "Training a foundation model is a straightforward process with fully disclosed design decisions and data sources."
     },
     {
-      "id": "need_to_build_to_use",
-      "description": "Thinking you must know how to develop a foundation model from scratch to be able to use it effectively."
+      "id": "evaluation_is_identical_to_traditional_ml",
+      "description": "Evaluating foundation models follows the same simple criteria as evaluating traditional machine learning models."
     }
   ],
   "source_chunk_ids": [
     "chunk_p73_105",
-    "chunk_p18_20"
+    "chunk_p18_20",
+    "chunk_p138_205"
   ]
 }

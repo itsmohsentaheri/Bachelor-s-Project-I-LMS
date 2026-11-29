@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can explain how context augmentation enhances model input by providing access to external data through APIs such as web search, news, weather, and events.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "context_augmentation_is_only_rag",
+      "description": "Believing context augmentation is limited to RAG pipelines and ignores other tools like web search or APIs."
+    },
+    {
+      "id": "context_augmentation_changes_model_weights",
+      "description": "Thinking that providing external context permanently alters the foundation model's internal parameters."
+    },
+    {
+      "id": "all_providers_support_context_construction_equally",
+      "description": "Assuming all model providers offer identical support and capabilities for context construction."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p248_384",
+    "chunk_p295_453"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Inference service optimization techniques like caching and batching are not required to understand how foundation models are adapted via prompt engineering or fine-tuning."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding how to adapt foundation models is not necessary to explain service-level inference optimization techniques that do not change the model itself."
+  }
+}

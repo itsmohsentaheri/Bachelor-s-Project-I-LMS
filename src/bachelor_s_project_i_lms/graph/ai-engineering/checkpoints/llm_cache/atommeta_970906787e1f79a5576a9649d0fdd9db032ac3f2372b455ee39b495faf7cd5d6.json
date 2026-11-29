@@ -1,5 +1,5 @@
 {
-  "learning_objective": "The learner can describe how memory systems manage information exceeding a model's maximum context length to support RAG and agent applications.",
+  "learning_objective": "The learner can explain how memory systems manage information overflow and persistence beyond a model's maximum context length using short-term and long-term memory mechanisms.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",
@@ -18,8 +18,8 @@
     }
   ],
   "source_chunk_ids": [
-    "chunk_p326_497",
     "chunk_p325_496",
+    "chunk_p326_497",
     "chunk_p327_499"
   ]
 }

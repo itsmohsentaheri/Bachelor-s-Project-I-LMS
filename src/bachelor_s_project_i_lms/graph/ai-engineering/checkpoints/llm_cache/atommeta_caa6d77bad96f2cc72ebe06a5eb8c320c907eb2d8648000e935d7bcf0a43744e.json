@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can distinguish between explicit conversational feedback, which comes from direct user requests like ratings, and implicit conversational feedback, which is inferred from user message content and communication patterns.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "all_feedback_is_explicit",
+      "description": "Believing that conversational feedback only exists when users explicitly rate or comment on a response."
+    },
+    {
+      "id": "implicit_always_positive",
+      "description": "Assuming that inferred signals like long conversations always indicate satisfaction regardless of the application context."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p499_760",
+    "chunk_p500_761"
+  ]
+}

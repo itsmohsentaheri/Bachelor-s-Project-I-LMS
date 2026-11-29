@@ -2,17 +2,22 @@
   "subtopics": [
     {
       "title": "Foundation Model Basics",
-      "summary": "Definition and core characteristics of foundation models, including their pre-training on large datasets and ability to be adapted to various downstream tasks.",
+      "summary": "Definition, capabilities, and core characteristics of foundation models used as the basis for AI applications.",
+      "is_atomic": true
+    },
+    {
+      "title": "Prompt Engineering",
+      "summary": "Techniques for designing and refining prompts to guide foundation models toward desired outputs.",
       "is_atomic": true
     },
     {
       "title": "AI Application Architecture",
-      "summary": "The structural components of AI applications built on foundation models, covering how models integrate with user interfaces, data pipelines, and external tools.",
+      "summary": "Structural patterns for integrating foundation models into end-user applications, including model selection and system design.",
       "is_atomic": true
     },
     {
-      "title": "User Feedback Integration",
-      "summary": "Methods for collecting, processing, and incorporating user feedback to evaluate and improve AI application performance over time.",
+      "title": "User Feedback and Evaluation",
+      "summary": "Methods for collecting user feedback and evaluating the performance and reliability of AI applications built with foundation models.",
       "is_atomic": true
     }
   ]

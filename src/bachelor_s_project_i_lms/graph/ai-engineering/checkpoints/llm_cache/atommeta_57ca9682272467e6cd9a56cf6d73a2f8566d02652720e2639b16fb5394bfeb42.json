@@ -1,20 +1,20 @@
 {
-  "learning_objective": "The learner can determine whether to finetune a model or use prompt-based methods by evaluating data, hardware, and ML talent requirements.",
+  "learning_objective": "The learner can determine whether to finetune a model or use prompt-based methods by evaluating data, hardware, and ML talent resource requirements.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
       "id": "finetune_first",
-      "description": "Believing finetuning should be the first approach tried before experimenting with prompt engineering."
+      "description": "Believing finetuning should be the first approach tried before experimenting with prompt-based methods."
     },
     {
       "id": "low_resource_finetune",
-      "description": "Assuming finetuning requires fewer resources than prompt-based methods."
+      "description": "Assuming finetuning requires fewer resources than prompt engineering because it automates task adaptation."
     },
     {
-      "id": "post_trained_irrelevant",
-      "description": "Thinking that starting with a less refined model reduces the effort needed to adapt it to a specific task."
+      "id": "post_trained_confusion",
+      "description": "Thinking application developers typically finetune base models rather than models that have already been post-trained."
     }
   ],
   "source_chunk_ids": [

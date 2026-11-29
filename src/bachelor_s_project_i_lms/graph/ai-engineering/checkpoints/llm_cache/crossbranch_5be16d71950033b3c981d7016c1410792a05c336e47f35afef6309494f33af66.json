@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Model optimization techniques such as quantization and distillation are applied after a model has been trained or finetuned, so they are not required to understand how supervised finetuning works."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Supervised finetuning aligns model behavior but is not required to understand model-level optimization techniques like quantization or attention optimization, which focus on inference efficiency rather than training alignment."
+  }
+}

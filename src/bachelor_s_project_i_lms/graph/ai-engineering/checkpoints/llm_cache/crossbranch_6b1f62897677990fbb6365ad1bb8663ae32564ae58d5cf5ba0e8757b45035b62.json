@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Designing an evaluation pipeline is a broader activity that includes selecting methods, so mastering pipeline design is not required before being able to select appropriate evaluation methods."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Selecting appropriate evaluation methods and understanding the need for unambiguous scoring rubrics is a core step within designing a custom evaluation pipeline, making it a prerequisite for meaningful pipeline design."
+  }
+}

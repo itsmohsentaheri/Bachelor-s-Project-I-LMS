@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Comparing models using benchmarks does not require understanding how quantization or pruning works internally."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Model optimization techniques can be explained without needing to know how to aggregate mixed benchmark results across multiple tests."
+  }
+}

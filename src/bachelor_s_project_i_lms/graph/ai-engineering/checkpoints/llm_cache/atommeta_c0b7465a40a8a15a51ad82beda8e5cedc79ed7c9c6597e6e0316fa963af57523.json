@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can select appropriate evaluation methods and data for assessing foundation model outputs based on specific criteria.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "one_method_fits_all",
+      "description": "Believing a single evaluation method can effectively measure all criteria like toxicity, relevance, and factual consistency."
+    },
+    {
+      "id": "rubric_unnecessary",
+      "description": "Assuming AI judges and specialized scorers can succeed without unambiguous scoring rubrics and examples."
+    },
+    {
+      "id": "data_size_irrelevant",
+      "description": "Thinking the size of an evaluation set does not impact the reliability of evaluation results."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p228_357",
+    "chunk_p230_361"
+  ]
+}

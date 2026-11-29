@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Mastering best practices for writing effective prompts is not required to understand the basic definition of prompt engineering as crafting instructions to guide a foundation model."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "Understanding the fundamental concept of prompt engineering is necessary before a learner can meaningfully apply advanced best practices such as detailed instructions, examples, and systematic evaluation."
+  }
+}

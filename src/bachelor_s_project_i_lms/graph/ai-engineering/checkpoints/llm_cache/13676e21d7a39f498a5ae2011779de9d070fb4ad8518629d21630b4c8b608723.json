@@ -1,19 +1,19 @@
 {
   "subtopics": [
     {
-      "title": "Build Versus Buy Decision",
-      "summary": "Evaluating whether to develop a custom foundation model in-house or procure an existing model via API or open weights based on cost, control, and time-to-market.",
-      "is_atomic": true
+      "title": "Build vs. Buy Decision Framework",
+      "summary": "Evaluating whether to develop a custom foundation model in-house or procure an existing model via API or open weights based on cost, control, and capability requirements.",
+      "is_atomic": false
     },
     {
-      "title": "Navigating Public Benchmarks",
-      "summary": "Using public leaderboards and benchmarks to compare candidate models while understanding the limitations and opacity of benchmark selection processes.",
-      "is_atomic": true
+      "title": "Navigating Public Benchmarks and Leaderboards",
+      "summary": "Understanding how to interpret public model benchmarks, including conflicting results across different coding benchmarks and the transparency of benchmark selection processes.",
+      "is_atomic": false
     },
     {
-      "title": "Resolving Conflicting Benchmark Results",
-      "summary": "Applying decision criteria when candidate models show contradictory performance across different benchmarks for the same task domain.",
-      "is_atomic": true
+      "title": "Model Selection Criteria and Trade-offs",
+      "summary": "Defining specific selection criteria such as model size, architecture, domain specificity, and multilingual support to choose the appropriate foundation model for a given application.",
+      "is_atomic": false
     }
   ]
 }

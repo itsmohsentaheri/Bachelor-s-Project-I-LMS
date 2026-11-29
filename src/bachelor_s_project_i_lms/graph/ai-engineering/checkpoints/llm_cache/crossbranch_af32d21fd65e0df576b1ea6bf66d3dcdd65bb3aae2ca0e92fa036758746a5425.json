@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how traditional ML models are combined with foundation models does not require prior knowledge of foundation models' general-purpose intelligence."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "To meaningfully understand how traditional ML models are integrated with foundation models, a learner must first understand that foundation models possess broad, general-purpose capabilities."
+  }
+}

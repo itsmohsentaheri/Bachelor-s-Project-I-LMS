@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Describing methods for collecting user feedback and evaluating AI applications does not require the specific skill of validating and refining scoring rubrics with human scorers."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Meaningfully evaluating the performance and reliability of AI applications requires validated, consistent scoring rubrics to ensure the evaluation results are reliable and unambiguous."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding evaluation costs is not required to compare build versus buy across axes such as privacy, lineage, performance, functionality, control, and cost."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "The build versus buy decision framework does not require prior knowledge of why validating model outputs can require significant human effort or how evaluation costs compare to generation costs."
+  }
+}

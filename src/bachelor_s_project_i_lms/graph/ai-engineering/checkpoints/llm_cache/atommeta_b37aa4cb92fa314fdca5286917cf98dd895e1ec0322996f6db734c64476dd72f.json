@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can extract conversational feedback by identifying explicit signals like ratings and implicit signals such as conversation length, dialogue diversity, and user actions like regeneration.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "explicit_only",
+      "description": "Believing conversational feedback is limited to explicit requests like star ratings or thumbs up/down."
+    },
+    {
+      "id": "length_always_positive",
+      "description": "Assuming a longer conversation always indicates user satisfaction regardless of the application context."
+    },
+    {
+      "id": "regeneration_always_negative",
+      "description": "Thinking that user regeneration of a response always means the first response was unsatisfactory."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p499_760",
+    "chunk_p500_761",
+    "chunk_p503_766"
+  ]
+}

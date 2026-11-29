@@ -1,0 +1,28 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Evaluation Pipeline Design",
+      "dependent": "Data-Centric Benchmarks",
+      "confidence": 0.85,
+      "rationale": "Designing a structured evaluation pipeline is required to implement data-centric benchmarks that train standardized models and measure downstream performance."
+    },
+    {
+      "prerequisite": "Evaluation Pipeline Design",
+      "dependent": "Downstream Model Performance Evaluation",
+      "confidence": 0.85,
+      "rationale": "Assessing dataset quality through downstream model performance requires an evaluation pipeline defining scoring rubrics, methods, and data selection."
+    },
+    {
+      "prerequisite": "Downstream Model Performance Evaluation",
+      "dependent": "Data-Centric Benchmarks",
+      "confidence": 0.9,
+      "rationale": "Data-centric benchmarks are a specific application of evaluating dataset quality via downstream model performance on standardized tasks."
+    },
+    {
+      "prerequisite": "Evaluation Pipeline Design",
+      "dependent": "Challenges in Foundation Model Evaluation",
+      "confidence": 0.7,
+      "rationale": "Understanding evaluation pipeline design provides context for recognizing standardization, quality control, and scalability challenges in foundation model evaluation."
+    }
+  ]
+}

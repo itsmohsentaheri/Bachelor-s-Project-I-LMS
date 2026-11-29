@@ -7,22 +7,22 @@
     },
     {
       "title": "Full Finetuning",
-      "summary": "The approach of training all model parameters, where the number of trainable parameters equals the total number of parameters, typically used when models are small enough.",
+      "summary": "The approach of training all model parameters, where the number of trainable parameters equals the total number of parameters.",
       "is_atomic": true
     },
     {
       "title": "Adapter-Based Finetuning",
-      "summary": "Parameter-efficient finetuning techniques that allow adapting models with less memory, often requiring only a mid-tier GPU, supported by frameworks like PEFT and LLaMA-Factory.",
+      "summary": "Parameter-efficient finetuning techniques that allow adapting models with less memory, often feasible on mid-tier GPUs.",
       "is_atomic": true
     },
     {
       "title": "Finetuning Frameworks and Compute",
-      "summary": "Overview of finetuning frameworks such as LLaMA-Factory, unsloth, Axolotl, and LitGPT, and compute provisioning options ranging from local GPUs to cloud integration.",
+      "summary": "Available finetuning frameworks such as LLaMA-Factory, unsloth, PEFT, Axolotl, and LitGPT, and compute provisioning options including cloud integration.",
       "is_atomic": true
     },
     {
-      "title": "Data and Memory Considerations",
-      "summary": "Challenges of obtaining finetuning data and calculating model memory footprint, including memory bottlenecks that make native finetuning memory-intensive.",
+      "title": "Data Preparation for Finetuning",
+      "summary": "The challenge of obtaining suitable data for finetuning, which is described as harder than the finetuning process itself.",
       "is_atomic": true
     }
   ]

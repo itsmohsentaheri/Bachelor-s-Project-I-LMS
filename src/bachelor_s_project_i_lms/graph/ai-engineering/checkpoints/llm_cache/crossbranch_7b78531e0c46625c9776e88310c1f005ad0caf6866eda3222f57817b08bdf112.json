@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting between general-purpose and domain-specific models does not require first understanding how to compare adapting a foundation model versus building one from scratch."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding the trade-offs between adapting an existing foundation model and building a task-specific model from scratch is necessary to meaningfully select between general-purpose and domain-specific foundation models based on application requirements."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can explain how training models on datasets containing previous model outputs can amplify existing dataset biases.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "ai_data_removes_bias",
+      "description": "Believing that training AI on AI-generated data inherently removes human biases from the dataset."
+    },
+    {
+      "id": "faithful_outputs_amplify_bias",
+      "description": "Assuming that the more faithfully a model reproduces the original training distribution, the more it amplifies bias, when the excerpt states this actually minimizes the risk."
+    },
+    {
+      "id": "single_iteration_safe",
+      "description": "Thinking that bias amplification only occurs after many model iterations, while the excerpt notes experiments were carried out for only one model iteration."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p418_645"
+  ]
+}

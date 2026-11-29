@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding the challenges of obtaining data for finetuning does not require prior knowledge of the specific seven IBM data quality dimensions."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Meaningfully identifying data quality considerations for finetuning requires a foundational understanding of what data quality dimensions are and how they are defined."
+  }
+}

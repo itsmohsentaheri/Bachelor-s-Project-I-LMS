@@ -1,0 +1,21 @@
+{
+  "learning_objective": "The learner can select an appropriate model size by evaluating application requirements, resource constraints, and performance trade-offs.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "bigger_is_always_better",
+      "description": "Assuming a larger model always performs better regardless of training data size or task requirements."
+    },
+    {
+      "id": "size_only_matters",
+      "description": "Believing model size is the only factor to consider, ignoring dataset size and inference optimization techniques."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p92_135",
+    "chunk_p215_335",
+    "chunk_p451_693"
+  ]
+}

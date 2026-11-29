@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining leniency bias does not require the ability to validate and refine scoring rubrics; the concept can be understood independently of rubric development."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Validating and refining rubrics can be done without first defining leniency bias, though awareness of such bias may inform rubric design."
+  }
+}

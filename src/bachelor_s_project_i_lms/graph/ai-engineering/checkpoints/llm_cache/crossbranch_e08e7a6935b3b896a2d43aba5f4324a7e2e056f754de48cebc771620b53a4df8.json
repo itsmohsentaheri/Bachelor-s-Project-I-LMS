@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Understanding full finetuning requires knowing what model weights are, since the objective defines finetuning as training all model parameters."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Identifying model weights as learned parameters does not require prior knowledge of full finetuning."
+  }
+}

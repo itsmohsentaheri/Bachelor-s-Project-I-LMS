@@ -1,25 +1,20 @@
 {
-  "learning_objective": "The learner can identify the structural components of AI applications built on foundation models, including how models integrate with user interfaces, data pipelines, and external tools.",
+  "learning_objective": "The learner can describe structural patterns for integrating foundation models into end-user applications, including model selection and system design.",
   "estimated_time_min": 10,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "ai_app_is_just_model",
-      "description": "Believing an AI application is only the foundation model itself, ignoring the surrounding UI, data pipelines, and tool integration layers."
+      "id": "ai_app_architecture_is_just_model_selection",
+      "description": "Believing that AI application architecture only involves choosing a foundation model without considering system design and structural patterns."
     },
     {
-      "id": "foundation_model_equals_ai_engineering",
-      "description": "Confusing the existence of a foundation model with the complete practice of AI engineering architecture."
-    },
-    {
-      "id": "ui_irrelevant_to_ai",
-      "description": "Assuming the user interface is separate from or unimportant to the core AI application architecture."
+      "id": "foundation_models_are_plug_and_play",
+      "description": "Assuming foundation models can be directly integrated into applications without architectural considerations for user feedback and engineering stack."
     }
   ],
   "source_chunk_ids": [
-    "chunk_p7_7",
-    "chunk_p28_35",
-    "chunk_p478_730"
+    "chunk_p478_730",
+    "chunk_p7_7"
   ]
 }

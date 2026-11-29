@@ -1,0 +1,28 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Data Compliance",
+      "dependent": "Data Filtering and Deduplication",
+      "confidence": 0.8,
+      "rationale": "Legal and regulatory requirements must be understood before filtering raw data to ensure compliant data handling."
+    },
+    {
+      "prerequisite": "Data Filtering and Deduplication",
+      "dependent": "Data Quality",
+      "confidence": 0.9,
+      "rationale": "Removing duplicates and filtering raw data is a prerequisite step to ensuring the data is free from errors and noise."
+    },
+    {
+      "prerequisite": "Data Quality",
+      "dependent": "Data Coverage",
+      "confidence": 0.7,
+      "rationale": "High-quality data is needed before assessing whether the dataset captures diverse usage patterns and characteristics."
+    },
+    {
+      "prerequisite": "Data Quality",
+      "dependent": "Data Quantity",
+      "confidence": 0.6,
+      "rationale": "Data quality considerations influence the volume of data needed for effective training."
+    }
+  ]
+}

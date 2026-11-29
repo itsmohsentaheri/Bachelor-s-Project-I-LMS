@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting a multilingual model is not required to understand how a router routes queries or how a gateway secures access to multiple models."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding model routing and gateway interfaces is not required to select a foundation model based on multilingual capabilities and language support."
+  }
+}

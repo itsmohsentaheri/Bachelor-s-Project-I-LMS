@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding why language models use tokens is not required to remove formatting tokens, PII, or low-quality examples from a dataset using heuristics."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Cleaning and filtering a dataset is not necessary to explain why language models process text as tokens rather than words or characters."
+  }
+}

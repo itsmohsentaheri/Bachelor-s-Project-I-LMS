@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Describing how traditional ML and foundation models are integrated into an architecture pipeline does not require prior mastery of model-level optimization techniques such as quantization and pruning."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Explaining model-level optimization techniques is independent of understanding how traditional ML models and foundation models are integrated into a single AI engineering architecture pipeline."
+  }
+}

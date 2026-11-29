@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Atom A focuses on cost and time trade-offs including provider price changes, which is a more specific evaluation concern that does not block understanding the general comparison of adaptation versus task-specific models in Atom B."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Atom B provides a conceptual comparison of model adaptation versus building from scratch, but mastering this comparison is not strictly required to understand the cost and time trade-offs and provider price risks detailed in Atom A."
+  }
+}

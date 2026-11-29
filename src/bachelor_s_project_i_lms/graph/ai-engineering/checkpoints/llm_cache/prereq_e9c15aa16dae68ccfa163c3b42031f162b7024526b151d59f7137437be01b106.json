@@ -1,0 +1,10 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Foundation Model Evaluation Metrics",
+      "dependent": "Evaluation Pipeline Design",
+      "confidence": 0.9,
+      "rationale": "To design an evaluation pipeline, one must first understand the specific metrics (e.g., perplexity) that the pipeline is intended to measure."
+    }
+  ]
+}

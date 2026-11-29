@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Describing current applications and growth expectations of foundation models does not require prior mastery of comparing foundation models to traditional ML models."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Comparing foundation models to traditional ML models is not necessary to describe current applications and expected growth of foundation models."
+  }
+}

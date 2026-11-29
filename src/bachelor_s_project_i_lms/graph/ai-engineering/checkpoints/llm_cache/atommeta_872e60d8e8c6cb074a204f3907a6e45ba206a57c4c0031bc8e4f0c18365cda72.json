@@ -1,20 +1,20 @@
 {
-  "learning_objective": "The learner can explain how supervised finetuning converts a pre-trained model's text-completion behavior into instruction-following dialogue using labeled conversational data.",
+  "learning_objective": "The learner can explain how supervised finetuning trains a pre-trained model on labeled instruction-response pairs to align it with conversational and task-specific behaviors.",
   "estimated_time_min": 8,
   "difficulty_weight": 3,
   "type": "concept",
   "common_misconceptions": [
     {
-      "id": "sft_is_only_for_next_token_prediction",
-      "description": "Supervised finetuning can also be used for infilling tasks like text editing and code debugging, not just next-token prediction."
+      "id": "sft_is_only_for_conversation",
+      "description": "Supervised finetuning is not limited to conversational behavior; it can also be used for infilling tasks like text editing and code debugging."
+    },
+    {
+      "id": "sft_changes_pretraining_objective",
+      "description": "Supervised finetuning does not replace the pre-training objective but builds on it to make the model follow instructions rather than just complete text."
     },
     {
       "id": "sft_requires_full_finetuning",
-      "description": "Supervised finetuning can be performed using adapter-based techniques on mid-tier GPUs, not necessarily requiring full finetuning."
-    },
-    {
-      "id": "sft_is_the_only_post_training_step",
-      "description": "Supervised finetuning is often combined with preference finetuning, and steps can be skipped depending on the desired outcome."
+      "description": "Supervised finetuning does not always require full model finetuning; adapter-based techniques can also be used effectively."
     }
   ],
   "source_chunk_ids": [
