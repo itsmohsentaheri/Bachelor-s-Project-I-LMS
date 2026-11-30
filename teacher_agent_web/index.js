@@ -13,6 +13,25 @@ const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const publicFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/app.js', 'app.js'], ['/styles.css', 'styles.css']]);
 
+// Locate a Python interpreter: PYTHON wins, then the user's local install, then
+// the PATH (python3 first on non-Windows, where a bare 'python' is often absent).
+function findPython() {
+  if (process.env.PYTHON) return process.env.PYTHON;
+  if (process.platform === 'win32') {
+    const local = path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'Python', 'Python312', 'python.exe');
+    if (fsSync.existsSync(local)) return local;
+  }
+  const names = process.platform === 'win32' ? ['python.exe', 'python3.exe'] : ['python3', 'python'];
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const name of names) {
+    for (const dir of dirs) {
+      const candidate = path.join(dir, name);
+      try { if (fsSync.statSync(candidate).isFile()) return candidate; } catch { /* not present */ }
+    }
+  }
+  return names[names.length - 1]; // let spawn() surface a clear ENOENT if nothing exists
+}
+
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(data));
@@ -49,11 +68,8 @@ async function processUpload(req, res, url) {
     if (!fsSync.existsSync(path.join(project, 'src'))) return json(res, 500, { error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
     await fs.writeFile(input, Buffer.concat(chunks), { flag: 'wx' });
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+    const python = findPython();
     const result = await new Promise((resolve, reject) => {
-      const localPython = process.platform === 'win32'
-        ? path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'Python', 'Python312', 'python.exe')
-        : 'python3';
-      const python = process.env.PYTHON || (fsSync.existsSync(localPython) ? localPython : 'python');
       const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name], { cwd: project, env, windowsHide: true });
       let stderr = '';
       child.stdout.resume();

@@ -1,13 +1,10 @@
 {
   "name": "teacher_agent_web",
   "version": "1.0.0",
-  "description": "",
+  "description": "Teacher Agent web app: upload a PDF, get its learning graph as CSV.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
-  "private": true,
-  "dependencies": {
-    "python": "^0.0.4"
-  }
+  "private": true
 }

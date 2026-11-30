@@ -70,26 +70,32 @@ def _fetch_chunks(chunks: list[dict], query: str, limit: int = 8) -> list[dict]:
 
 def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> None:
     # Graph modules import a SQLAlchemy engine at module load. This job retrieves
-    # chunks from its uploaded PDF, so it needs no shared PostgreSQL connection.
-    os.environ.setdefault("DATABASE_URL", "sqlite://")
+    # chunks from its uploaded PDF, so it must never touch the shared database:
+    # force the in-memory fallback instead of setdefault, which would keep any
+    # non-SQLAlchemy DATABASE_URL already exported in the environment and crash
+    # the import.
+    os.environ["DATABASE_URL"] = "sqlite://"
     package_src = Path(__file__).resolve().parent / "script" / "Bachelor-s-Project-I-LMS" / "src"
     if not package_src.is_dir():
         package_src = Path(__file__).resolve().parent.parent / "src"
     sys.path.insert(0, str(package_src))
 
-    from bachelor_s_project_i_lms.graph.syllabus_extract import extract_syllabus
+    from bachelor_s_project_i_lms.graph import syllabus_extract
     from bachelor_s_project_i_lms.llm import client as llm_client
 
-    if not os.getenv("DATABASE_URL") or os.getenv("DATABASE_URL") == "sqlite://":
-        llm_client.log_event = lambda **_kwargs: 0
+    # Event logging writes to the shared database; this job has none.
+    llm_client.log_event = lambda **_kwargs: 0
 
     _stage("Reading PDF")
     chunks = _extract_chunks(pdf_path)
     workdir = csv_path.parent / f"{csv_path.stem}_work"
     workdir.mkdir(parents=True, exist_ok=True)
     course_file = workdir / "course.md"
+    # Redirect the syllabus LLM cache too (module global, read at call time):
+    # without this every upload writes cache files into the repo's courses/cache/.
+    syllabus_extract.CACHE_DIR = workdir / "llm_cache" / "syllabus_extract"
     _stage("Extracting course outline")
-    extract_syllabus(pdf_path, kind, course_name, out_path=course_file)
+    syllabus_extract.extract_syllabus(pdf_path, kind, course_name, out_path=course_file)
 
     from bachelor_s_project_i_lms.graph import (
         atom_meta,
@@ -108,17 +114,16 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     cross_path = checkpoints / "cross_edges.json"
     final_edges_path = checkpoints / "final_edges.json"
 
+    # Per-request isolation: every stage's run() takes explicit checkpoint paths
+    # (tree, edges, atoms, cross edges, final edges, report), so nothing is written
+    # into the repository's own committed checkpoints. What still needs patching
+    # are the values the stages read as module globals: the course file and the
+    # LLM cache directories (a temp dir per request).
     decompose.COURSE_FILE = course_file
-    decompose.CHECKPOINT_PATH = tree_path
     decompose.CACHE_DIR = cache / "decompose"
-    prereqs.EDGES_PATH = edges_path
     prereqs.CACHE_DIR = cache / "prereqs"
-    atom_meta.ATOMS_PATH = atoms_path
     atom_meta.CACHE_DIR = cache / "atom_meta"
-    cross_branch.CROSS_EDGES_PATH = cross_path
     cross_branch.CACHE_DIR = cache / "cross_branch"
-    validate.FINAL_EDGES_PATH = final_edges_path
-    validate.REPORT_PATH = checkpoints / "validation_report.json"
 
     decompose.fetch_chunks = lambda query, k=8: _fetch_chunks(chunks, query, k)
     _stage("Creating learning graph")
