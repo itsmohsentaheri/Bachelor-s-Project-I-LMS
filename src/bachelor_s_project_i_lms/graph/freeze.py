@@ -33,7 +33,7 @@ from bachelor_s_project_i_lms.graph.atom_meta import ATOMS_PATH, load_atoms
 from bachelor_s_project_i_lms.graph.decompose import CHECKPOINT_PATH
 from bachelor_s_project_i_lms.graph.validate import FINAL_EDGES_PATH, _sccs
 
-CHECKPOINTS = Path(__file__).resolve().parent / "ai-engineering" / "checkpoints"
+CHECKPOINTS = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints"
 REVIEWED_ATOMS_PATH = CHECKPOINTS / "reviewed_atoms.json"
 REVIEWED_EDGES_PATH = CHECKPOINTS / "reviewed_edges.json"
 REPORT_PATH = CHECKPOINTS / "freeze_report.json"

@@ -1,0 +1,52 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Linear Regression Basics",
+      "dependent": "Objective Function and Closed Form Solution",
+      "confidence": 0.95,
+      "rationale": "The least squares objective function and normal equation are defined specifically for the linear regression model introduced in the basics."
+    },
+    {
+      "prerequisite": "Linear Regression Basics",
+      "dependent": "Gradient Descent Method",
+      "confidence": 0.95,
+      "rationale": "Gradient descent is an optimization approach applied to minimize the linear regression objective function."
+    },
+    {
+      "prerequisite": "Linear Regression Basics",
+      "dependent": "Model Complexity",
+      "confidence": 0.9,
+      "rationale": "Analysis of polynomial degree effects on model fit requires understanding the linear regression model and polynomial curve fitting examples."
+    },
+    {
+      "prerequisite": "Linear Regression Basics",
+      "dependent": "Locally Weighted Linear Regression",
+      "confidence": 0.9,
+      "rationale": "Locally weighted linear regression is a variant of linear regression that requires understanding the basic linear regression model."
+    },
+    {
+      "prerequisite": "Linear Regression Basics",
+      "dependent": "Probabilistic Interpretation of Least Squares",
+      "confidence": 0.9,
+      "rationale": "The probabilistic interpretation views least squares as maximum likelihood estimation, requiring prior knowledge of least squares and linear regression."
+    },
+    {
+      "prerequisite": "Objective Function and Closed Form Solution",
+      "dependent": "Gradient Descent Method",
+      "confidence": 0.85,
+      "rationale": "Gradient descent is introduced as an iterative alternative to the closed-form solution for minimizing the same objective function."
+    },
+    {
+      "prerequisite": "Objective Function and Closed Form Solution",
+      "dependent": "Probabilistic Interpretation of Least Squares",
+      "confidence": 0.9,
+      "rationale": "The probabilistic interpretation derives least squares as maximum likelihood estimation under Gaussian noise, directly building on the least squares objective function."
+    },
+    {
+      "prerequisite": "Model Complexity",
+      "dependent": "Locally Weighted Linear Regression",
+      "confidence": 0.6,
+      "rationale": "Understanding model complexity and overfitting provides context for why locally weighted regression, a non-parametric approach, is used to fit data without global polynomial degree constraints."
+    }
+  ]
+}

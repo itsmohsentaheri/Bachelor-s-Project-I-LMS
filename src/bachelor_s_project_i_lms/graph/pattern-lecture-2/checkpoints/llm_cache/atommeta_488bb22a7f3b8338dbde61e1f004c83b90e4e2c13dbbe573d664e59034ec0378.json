@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can define the least squares objective function J(θ) and compute its closed-form solution θ* using the normal equation.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "closed_form_always_exists",
+      "description": "Believing every objective function has a closed-form solution, when some require iterative methods like gradient descent."
+    },
+    {
+      "id": "objective_is_error",
+      "description": "Confusing the objective function J(θ) with the individual error term hθ(X(j)) − y(j) rather than the sum of squared errors over all samples."
+    },
+    {
+      "id": "theta_star_meaning",
+      "description": "Misunderstanding θ* = argmin J(θ) as the minimum value of J rather than the parameter vector that minimizes J."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p17_17",
+    "chunk_p16_16",
+    "chunk_p21_21"
+  ]
+}

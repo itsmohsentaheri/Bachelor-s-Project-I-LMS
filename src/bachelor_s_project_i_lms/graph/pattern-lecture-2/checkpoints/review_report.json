@@ -1,0 +1,14 @@
+{
+  "duplicate_temp_ids_dropped": [],
+  "merged": [],
+  "node_overrides_applied": [],
+  "manual_edges_added": [],
+  "edges_removed": [],
+  "nodes_removed": [],
+  "cycle_edges_removed": [],
+  "errors": [],
+  "cycles": [],
+  "n_atoms": 6,
+  "n_edges": 5,
+  "n_flagged": 0
+}

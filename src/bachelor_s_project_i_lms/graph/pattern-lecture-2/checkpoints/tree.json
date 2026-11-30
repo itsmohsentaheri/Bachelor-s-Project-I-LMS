@@ -1,0 +1,215 @@
+[
+  {
+    "temp_id": "t_1e9197b8f1",
+    "title": "Lecture Summary",
+    "summary": "",
+    "depth": 0,
+    "root": "Lecture Summary",
+    "parent_temp_id": null,
+    "is_atomic": false,
+    "needs_review": false,
+    "children": [
+      {
+        "temp_id": "t_44d369a12d",
+        "title": "Linear Regression Basics",
+        "summary": "Definition of regression and linear regression, including examples of polynomial curve fitting for different degrees.",
+        "depth": 1,
+        "root": "Lecture Summary",
+        "parent_temp_id": "t_1e9197b8f1",
+        "is_atomic": true,
+        "needs_review": false,
+        "children": [],
+        "learning_objective": "The learner can define linear regression as modeling the relationship between variables using the equation y = ax + b and identify examples of such relationships.",
+        "estimated_time_min": 8,
+        "difficulty_weight": 2,
+        "type": "concept",
+        "common_misconceptions": [
+          {
+            "id": "linear_regression_always_perfect",
+            "description": "Believing that linear regression always finds a perfect line that passes through every data point."
+          },
+          {
+            "id": "linear_regression_only_one_variable",
+            "description": "Thinking that linear regression can only be applied when there is exactly one independent variable."
+          },
+          {
+            "id": "higher_degree_always_better",
+            "description": "Assuming that increasing the polynomial degree always results in a better regression model."
+          }
+        ],
+        "source_chunk_ids": [
+          "chunk_p9_9",
+          "chunk_p11_11",
+          "chunk_p6_6"
+        ]
+      },
+      {
+        "temp_id": "t_f3a451653e",
+        "title": "Objective Function and Closed Form Solution",
+        "summary": "The least squares objective function and its analytical solution using the normal equation.",
+        "depth": 1,
+        "root": "Lecture Summary",
+        "parent_temp_id": "t_1e9197b8f1",
+        "is_atomic": true,
+        "needs_review": false,
+        "children": [],
+        "learning_objective": "The learner can define the least squares objective function J(θ) and compute its closed-form solution θ* using the normal equation.",
+        "estimated_time_min": 8,
+        "difficulty_weight": 3,
+        "type": "concept",
+        "common_misconceptions": [
+          {
+            "id": "closed_form_always_exists",
+            "description": "Believing every objective function has a closed-form solution, when some require iterative methods like gradient descent."
+          },
+          {
+            "id": "objective_is_error",
+            "description": "Confusing the objective function J(θ) with the individual error term hθ(X(j)) − y(j) rather than the sum of squared errors over all samples."
+          },
+          {
+            "id": "theta_star_meaning",
+            "description": "Misunderstanding θ* = argmin J(θ) as the minimum value of J rather than the parameter vector that minimizes J."
+          }
+        ],
+        "source_chunk_ids": [
+          "chunk_p17_17",
+          "chunk_p16_16",
+          "chunk_p21_21"
+        ]
+      },
+      {
+        "temp_id": "t_ced90f1351",
+        "title": "Gradient Descent Method",
+        "summary": "Iterative optimization approach to minimize the objective function when a closed form is not used.",
+        "depth": 1,
+        "root": "Lecture Summary",
+        "parent_temp_id": "t_1e9197b8f1",
+        "is_atomic": true,
+        "needs_review": false,
+        "children": [],
+        "learning_objective": "The learner can update model parameters using the gradient descent rule θi = θi − α ∂/∂θi J(θ) to iteratively minimize an objective function when no closed-form solution exists.",
+        "estimated_time_min": 8,
+        "difficulty_weight": 3,
+        "type": "concept",
+        "common_misconceptions": [
+          {
+            "id": "gradient_descent_always_converges",
+            "description": "Gradient descent is guaranteed to find the global minimum for any objective function."
+          },
+          {
+            "id": "learning_rate_irrelevant",
+            "description": "The choice of learning rate α does not affect convergence or stability of gradient descent."
+          },
+          {
+            "id": "gradient_descent_equals_closed_form",
+            "description": "Gradient descent and the closed-form solution are interchangeable methods that always produce identical results."
+          }
+        ],
+        "source_chunk_ids": [
+          "chunk_p21_21",
+          "chunk_p22_22",
+          "chunk_p23_23"
+        ]
+      },
+      {
+        "temp_id": "t_bc53b66af5",
+        "title": "Model Complexity",
+        "summary": "Analysis of how polynomial degree affects model fit, including underfitting and overfitting.",
+        "depth": 1,
+        "root": "Lecture Summary",
+        "parent_temp_id": "t_1e9197b8f1",
+        "is_atomic": true,
+        "needs_review": false,
+        "children": [],
+        "learning_objective": "The learner can explain how increasing polynomial degree and parameter count affects model fit, distinguishing underfitting from overfitting.",
+        "estimated_time_min": 8,
+        "difficulty_weight": 3,
+        "type": "concept",
+        "common_misconceptions": [
+          {
+            "id": "more_parameters_always_better",
+            "description": "Believing that adding more polynomial terms always improves model performance on unseen data."
+          },
+          {
+            "id": "underfit_means_no_fit",
+            "description": "Thinking underfitting means the model fails to fit the training data at all, rather than being too simple to capture the underlying trend."
+          },
+          {
+            "id": "overfit_only_high_degree",
+            "description": "Assuming overfitting only occurs with very high-degree polynomials and not with moderately complex models relative to data size."
+          }
+        ],
+        "source_chunk_ids": [
+          "chunk_p25_25",
+          "chunk_p26_26"
+        ]
+      },
+      {
+        "temp_id": "t_5352d5bc11",
+        "title": "Locally Weighted Linear Regression",
+        "summary": "A non-parametric approach that assigns weights to training points based on their distance from the query point.",
+        "depth": 1,
+        "root": "Lecture Summary",
+        "parent_temp_id": "t_1e9197b8f1",
+        "is_atomic": true,
+        "needs_review": false,
+        "children": [],
+        "learning_objective": "The learner can explain how locally weighted linear regression assigns higher weights to training points closer to a query point to fit a local linear model for continuous output prediction.",
+        "estimated_time_min": 8,
+        "difficulty_weight": 3,
+        "type": "concept",
+        "common_misconceptions": [
+          {
+            "id": "global_model_retention",
+            "description": "Believing the local model built for a query point is retained and used globally for future predictions."
+          },
+          {
+            "id": "equal_weighting",
+            "description": "Assuming all training samples contribute equally to the prediction regardless of their distance from the query point."
+          },
+          {
+            "id": "parametric_assumption",
+            "description": "Mistaking locally weighted regression for a parametric method that learns a single fixed set of parameters for the entire dataset."
+          }
+        ],
+        "source_chunk_ids": [
+          "chunk_p27_27",
+          "chunk_p28_28"
+        ]
+      },
+      {
+        "temp_id": "t_5d3dc7f1f6",
+        "title": "Probabilistic Interpretation of Least Squares",
+        "summary": "Viewing least squares as maximum likelihood estimation under the assumption of Gaussian noise.",
+        "depth": 1,
+        "root": "Lecture Summary",
+        "parent_temp_id": "t_1e9197b8f1",
+        "is_atomic": true,
+        "needs_review": false,
+        "children": [],
+        "learning_objective": "The learner can derive the likelihood function for linear regression under Gaussian i.i.d. noise and explain why its maximization yields the same solution as ordinary least squares.",
+        "estimated_time_min": 8,
+        "difficulty_weight": 3,
+        "type": "concept",
+        "common_misconceptions": [
+          {
+            "id": "least_squares_requires_gaussian_noise",
+            "description": "Believing that least squares estimation is only valid when noise is Gaussian, whereas Gaussian noise is required for the maximum likelihood equivalence, not for least squares itself."
+          },
+          {
+            "id": "noise_not_iid",
+            "description": "Assuming the noise terms can be correlated or non-identically distributed when deriving the likelihood as a product of individual Gaussian probabilities."
+          },
+          {
+            "id": "different_solutions",
+            "description": "Thinking the probabilistic maximum likelihood solution and the algebraic least squares solution produce different parameter estimates."
+          }
+        ],
+        "source_chunk_ids": [
+          "chunk_p33_33",
+          "chunk_p35_35"
+        ]
+      }
+    ]
+  }
+]

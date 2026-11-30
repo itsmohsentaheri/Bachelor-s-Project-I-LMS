@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can explain how increasing polynomial degree and parameter count affects model fit, distinguishing underfitting from overfitting.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "more_parameters_always_better",
+      "description": "Believing that adding more polynomial terms always improves model performance on unseen data."
+    },
+    {
+      "id": "underfit_means_no_fit",
+      "description": "Thinking underfitting means the model fails to fit the training data at all, rather than being too simple to capture the underlying trend."
+    },
+    {
+      "id": "overfit_only_high_degree",
+      "description": "Assuming overfitting only occurs with very high-degree polynomials and not with moderately complex models relative to data size."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p25_25",
+    "chunk_p26_26"
+  ]
+}

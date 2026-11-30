@@ -1,0 +1,16 @@
+flowchart TD
+  subgraph sg0["Lecture Summary"]
+    t_ced90f1351["Gradient Descent Method<br/>8 min · d3 · concept"]
+    t_44d369a12d["Linear Regression Basics<br/>8 min · d2 · concept"]
+    t_5352d5bc11["Locally Weighted Linear Regression<br/>8 min · d3 · concept"]
+    t_bc53b66af5["Model Complexity<br/>8 min · d3 · concept"]
+    t_f3a451653e["Objective Function and Closed Form Solution<br/>8 min · d3 · concept"]
+    t_5d3dc7f1f6["Probabilistic Interpretation of Least Squares<br/>8 min · d3 · concept"]
+  end
+  t_44d369a12d -->|"0.90 local"| t_bc53b66af5
+  t_44d369a12d -->|"0.95 local"| t_f3a451653e
+  t_bc53b66af5 -->|"0.60 local"| t_5352d5bc11
+  t_f3a451653e -->|"0.90 local"| t_5d3dc7f1f6
+  t_f3a451653e -->|"0.85 local"| t_ced90f1351
+  classDef needsReview fill:#ffe0e0,stroke:#c00,stroke-width:2px
+  classDef isolated fill:#fff4cc,stroke:#c90

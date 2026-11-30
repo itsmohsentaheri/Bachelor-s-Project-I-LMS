@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "dry_run": true,
+  "errors": [
+    "t_f3a451653e: source_ref not in book_chunks: ['chunk_p16_16', 'chunk_p17_17', 'chunk_p21_21']",
+    "t_ced90f1351: source_ref not in book_chunks: ['chunk_p21_21', 'chunk_p22_22', 'chunk_p23_23']",
+    "t_bc53b66af5: source_ref not in book_chunks: ['chunk_p25_25', 'chunk_p26_26']",
+    "t_5352d5bc11: source_ref not in book_chunks: ['chunk_p27_27', 'chunk_p28_28']",
+    "t_5d3dc7f1f6: source_ref not in book_chunks: ['chunk_p33_33', 'chunk_p35_35']"
+  ],
+  "warnings": [],
+  "stats": {
+    "n_atoms": 6,
+    "n_edges": 5,
+    "n_roots": 1,
+    "n_flagged": 0,
+    "edge_origins": {
+      "local": 5
+    }
+  },
+  "inputs": {
+    "atoms.json": "ff4295a1e3d0b864c47820fd05c8ccddccf898846ccdd2f2a720690a33f2f64c",
+    "final_edges.json": "7683c78e31b6963d6a1cfcea1c780698a51c0be6e550f9c1386be99d77c27741",
+    "review_edits.json": "6be0cd76ff4cc9a9da49d10fb79402bc7ad0fa05060c0a0ab90e341453fc39f9",
+    "reviewed_atoms.json": "ff4295a1e3d0b864c47820fd05c8ccddccf898846ccdd2f2a720690a33f2f64c",
+    "reviewed_edges.json": "7683c78e31b6963d6a1cfcea1c780698a51c0be6e550f9c1386be99d77c27741"
+  }
+}

@@ -32,7 +32,7 @@ from bachelor_s_project_i_lms.graph.atom_meta import load_atoms
 from bachelor_s_project_i_lms.graph.freeze import node_id_for
 from bachelor_s_project_i_lms.graph.validate import FINAL_EDGES_PATH
 
-CHECKPOINTS = Path(__file__).resolve().parent / "ai-engineering" / "checkpoints"
+CHECKPOINTS = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints"
 EDITS_PATH = review.EDITS_PATH
 
 EPILOGUE_PREFIX = "Epilogue"  # book-keeping sections of the book, not learnable atoms
