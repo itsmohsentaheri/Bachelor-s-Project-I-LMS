@@ -13,13 +13,30 @@ const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const publicFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/app.js', 'app.js'], ['/styles.css', 'styles.css']]);
 
-// Locate a Python interpreter: PYTHON wins, then the user's local install, then
-// the PATH (python3 first on non-Windows, where a bare 'python' is often absent).
+// The graph is built from the chunks in the user's pgvector database, so the
+// server needs DATABASE_URL (plus OPENROUTER_API_KEY) before it can process
+// anything. Warn loudly at startup instead of failing on every upload.
+for (const name of ['DATABASE_URL', 'OPENROUTER_API_KEY']) {
+  if (!process.env[name]) console.warn(`[config] ${name} is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.`);
+}
+
+// Locate a Python interpreter: PYTHON wins, then the project's own virtualenv
+// (what `uv sync` creates — it has psycopg, sentence-transformers and the other
+// project dependencies), then the user's local install, then the PATH (python3
+// first on non-Windows, where a bare 'python' is often absent). A PATH python
+// without the project deps is useless for this job.
 function findPython() {
   if (process.env.PYTHON) return process.env.PYTHON;
+  const candidates = [];
   if (process.platform === 'win32') {
-    const local = path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'Python', 'Python312', 'python.exe');
-    if (fsSync.existsSync(local)) return local;
+    candidates.push(path.join(project, '.venv', 'Scripts', 'python.exe'));
+    candidates.push(path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'Python', 'Python312', 'python.exe'));
+  } else {
+    candidates.push(path.join(project, '.venv', 'bin', 'python'));
+    candidates.push(path.join(project, '.venv', 'bin', 'python3'));
+  }
+  for (const candidate of candidates) {
+    try { if (fsSync.statSync(candidate).isFile()) return candidate; } catch { /* not present */ }
   }
   const names = process.platform === 'win32' ? ['python.exe', 'python3.exe'] : ['python3', 'python'];
   const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
@@ -35,6 +52,26 @@ function findPython() {
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(data));
+}
+
+// One lightweight probe of the chunk store, so the UI can say "database ready"
+// instead of the user discovering a bad DATABASE_URL only after an upload.
+function databaseStatus() {
+  return new Promise(resolve => {
+    const check = path.join(root, 'check_database.py');
+    if (!fsSync.existsSync(check)) return resolve({ ok: false, error: 'check_database.py is missing from this deployment.' });
+    const python = findPython();
+    const child = spawn(python, [check], { cwd: project, windowsHide: true });
+    let out = '';
+    child.stdout.on('data', d => { out += d; });
+    child.stderr.on('data', d => { out += d; });
+    child.on('error', () => resolve({ ok: false, error: `Python was not found (${python}). Set PYTHON to the Python executable path.` }));
+    child.on('close', code => {
+      if (code === 0) return resolve({ ok: true });
+      const match = out.match(/DB_ERROR:(.*)/);
+      resolve({ ok: false, error: match ? match[1].trim() : 'The database check failed unexpectedly.' });
+    });
+  });
 }
 
 async function processUpload(req, res, url) {
@@ -116,6 +153,11 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/process') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to process a PDF.' });
     return processUpload(req, res, url);
+  }
+  if (url.pathname === '/api/database-status') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Use GET to check the database.' });
+    const status = await databaseStatus();
+    return json(res, status.ok ? 200 : 503, status.ok ? { ok: true } : { ok: false, error: status.error });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end('Method not allowed');
   let pathname;

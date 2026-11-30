@@ -6,8 +6,34 @@ const chatList = document.getElementById('chat-list');
 const processButton = document.getElementById('process-button');
 const courseName = document.getElementById('course-name');
 const notice = document.getElementById('demo-note');
+const dbStatus = document.getElementById('db-status');
 let uploads = [];
 let selected = null;
+let dbReady = false;
+
+// The server builds the graph from the chunks in the user's pgvector database;
+// show its state up front so a missing DATABASE_URL is caught before an upload.
+async function refreshDbStatus() {
+  dbReady = false;
+  dbStatus.className = 'db-status checking';
+  dbStatus.innerHTML = '<i></i> Checking database…';
+  try {
+    const response = await fetch('/api/database-status');
+    const body = await response.json().catch(() => ({}));
+    if (response.ok && body.ok) {
+      dbReady = true;
+      dbStatus.className = 'db-status ok';
+      dbStatus.innerHTML = '<i></i> Database ready — book chunks found';
+    } else {
+      dbStatus.className = 'db-status bad';
+      dbStatus.innerHTML = `<i></i> Database not ready: ${body.error || 'unknown error'}`;
+    }
+  } catch {
+    dbStatus.className = 'db-status bad';
+    dbStatus.innerHTML = '<i></i> Database not ready: the server did not answer the status check.';
+  }
+}
+refreshDbStatus();
 
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -106,10 +132,14 @@ processButton.addEventListener('click', async () => {
     courseName.focus();
     return;
   }
+  if (!dbReady) {
+    notice.textContent = 'The database is not ready yet — fix the database message above before building the graph.';
+    return;
+  }
   processButton.disabled = true;
   processButton.textContent = 'Building graph…';
   item.state = 'Processing';
-  notice.textContent = 'The graph is being built from this PDF. This may take several minutes.';
+  notice.textContent = 'The graph is being built from your database chunks. This may take several minutes.';
   renderFiles();
   try {
     const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name });
