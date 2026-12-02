@@ -11,26 +11,27 @@ let uploads = [];
 let selected = null;
 let dbReady = false;
 
-// The server builds the graph from the chunks in the user's pgvector database;
-// show its state up front so a missing DATABASE_URL is caught before an upload.
+// The server builds the graph from the chunks in the user's pgvector database
+// and stores the generated knowledge graph in Neo4j; show both states up front
+// so a missing DATABASE_URL or NEO4J_URI is caught before an upload.
 async function refreshDbStatus() {
   dbReady = false;
   dbStatus.className = 'db-status checking';
-  dbStatus.innerHTML = '<i></i> Checking database…';
+  dbStatus.innerHTML = '<i></i> Checking storage…';
   try {
     const response = await fetch('/api/database-status');
     const body = await response.json().catch(() => ({}));
     if (response.ok && body.ok) {
       dbReady = true;
       dbStatus.className = 'db-status ok';
-      dbStatus.innerHTML = '<i></i> Database ready — book chunks found';
+      dbStatus.innerHTML = '<i></i> Storage ready — book chunks + Neo4j graph store found';
     } else {
       dbStatus.className = 'db-status bad';
-      dbStatus.innerHTML = `<i></i> Database not ready: ${body.error || 'unknown error'}`;
+      dbStatus.innerHTML = `<i></i> Storage not ready: ${body.error || 'unknown error'}`;
     }
   } catch {
     dbStatus.className = 'db-status bad';
-    dbStatus.innerHTML = '<i></i> Database not ready: the server did not answer the status check.';
+    dbStatus.innerHTML = '<i></i> Storage not ready: the server did not answer the status check.';
   }
 }
 refreshDbStatus();
@@ -92,7 +93,7 @@ function renderFiles() {
     name.textContent = item.result?.name || item.file.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? 'Generated graph CSV' : 'Source PDF'}`;
+    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? 'Graph stored in Neo4j + CSV' : 'Source PDF'}`;
     info.append(name, meta);
     const state = document.createElement('span');
     state.className = 'file-state';
@@ -133,13 +134,13 @@ processButton.addEventListener('click', async () => {
     return;
   }
   if (!dbReady) {
-    notice.textContent = 'The database is not ready yet — fix the database message above before building the graph.';
+    notice.textContent = 'The storage is not ready yet — fix the status message above before building the graph.';
     return;
   }
   processButton.disabled = true;
   processButton.textContent = 'Building graph…';
   item.state = 'Processing';
-  notice.textContent = 'The graph is being built from your database chunks. This may take several minutes.';
+  notice.textContent = 'The graph is being built from your book chunks and stored in Neo4j. This may take several minutes.';
   renderFiles();
   try {
     const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name });
@@ -157,7 +158,7 @@ processButton.addEventListener('click', async () => {
     const match = disposition.match(/filename="?([^";]+)"?/i);
     item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}-graph.csv`, size: blob.size };
     item.state = 'Ready to download';
-    notice.textContent = 'Graph CSV generated. Download it from the file list.';
+    notice.textContent = 'Graph stored in Neo4j. Download the CSV from the file list.';
   } catch (error) {
     item.state = 'Failed';
     notice.textContent = error.message;

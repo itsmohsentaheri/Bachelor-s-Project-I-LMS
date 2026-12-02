@@ -8,6 +8,8 @@ from bachelor_s_project_i_lms.graph.freeze import (
     build_node_rows,
     check_gate,
     check_staleness,
+    dedupe_atoms,
+    dedupe_edges,
     node_id_for,
     normalize_text,
     publish,
@@ -59,6 +61,45 @@ def test_node_id_ignores_source_order():
     assert node_id_for(a) == node_id_for(b)
 
 
+def test_node_id_falls_back_to_title_when_unannotated():
+    # needs_review atoms carry no objective/source chunks; they must still get
+    # distinct ids so an unattended publish cannot collide on them.
+    def bare(tid, title):
+        a = atom(tid, title=title)
+        a["learning_objective"] = None
+        a["source_chunk_ids"] = []
+        return a
+
+    a = bare("a", "Alpha")
+    b = bare("b", "Beta")
+    assert node_id_for(a) != node_id_for(b)
+    assert node_id_for(a) == node_id_for(dict(a))
+    # an annotated atom never collides with an unannotated one
+    assert node_id_for(a) != node_id_for(atom("a"))
+
+
+def test_dedupe_atoms_keeps_first_and_rewires_edges():
+    dup = dict(atom("a"), temp_id="a2")  # same objective + refs, new tree slot
+    unique, id_map = dedupe_atoms([atom("a"), dup, atom("b", title="Beta")])
+    assert [a["temp_id"] for a in unique] == ["a", "b"]
+    assert id_map["a"] == id_map["a2"]  # the dropped duplicate still maps
+    assert set(id_map) == {"a", "a2", "b"}
+
+
+def test_dedupe_edges_keeps_best_per_pair():
+    _, id_map = build_node_rows([atom("a"), atom("b", title="Beta")], version=1)
+    weak = edge("a", "b", conf=0.4)
+    strong = edge("a", "b", conf=0.9)
+    manual = edge("a", "b", conf=0.9, origin="manual")  # tie: origin breaks it
+    rows = build_edge_rows([weak, strong, manual, edge("b", "a")], id_map, version=1)
+    kept = dedupe_edges(rows)
+    assert len(kept) == 2
+    by_pair = {(e["from_id"], e["to_id"]): e for e in kept}
+    assert by_pair[(id_map["a"], id_map["b"])]["origin"] == "manual"  # origin breaks the confidence tie
+    assert by_pair[(id_map["a"], id_map["b"])]["confidence"] == 0.9   # ...but never beats higher confidence
+    assert by_pair[(id_map["b"], id_map["a"])]["confidence"] == 0.8
+
+
 # ----------------------------- rows -----------------------------
 
 def test_build_rows_maps_fields_and_ids():
@@ -73,6 +114,19 @@ def test_build_rows_maps_fields_and_ids():
     assert edge_rows[0]["from_id"] == id_map["a"]
     assert edge_rows[0]["to_id"] == id_map["b"]
     assert edge_rows[0]["graph_version"] == 1
+
+
+def test_build_rows_tolerate_unannotated_atoms():
+    # a needs_review atom from the real pipeline lacks every metadata key
+    # (atom_meta skips ungrounded atoms entirely); rows must still build.
+    bare = atom("c")
+    for key in ("learning_objective", "estimated_time_min", "difficulty_weight",
+                "type", "common_misconceptions", "source_chunk_ids"):
+        bare.pop(key)
+    rows, _ = build_node_rows([bare], version=1)
+    assert rows[0]["learning_objective"] is None
+    assert rows[0]["needs_review"] is False
+    assert rows[0]["source_ref"] == []
 
 
 # ----------------------------- gate -----------------------------
@@ -161,42 +215,82 @@ def test_staleness_detects_drift():
 
 # ----------------------------- publish -----------------------------
 
+class _Record:
+    """Minimal stand-in for a neo4j Result record (mapping access)."""
+
+    def __init__(self, data):
+        self.data = data
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+
 class _Result:
+    """Minimal stand-in for a neo4j Result: .single() returns one record or None."""
+
     def __init__(self, row):
         self.row = row
 
-    def first(self):
+    def single(self):
         return self.row
 
 
-class _FakeConn:
+class _FakeTx:
+    """Records every Cypher statement a unit-of-work transaction runs."""
+
     def __init__(self, existing=None):
         self.calls = []
         self.existing = existing
 
-    def execute(self, stmt, params=None):
-        self.calls.append((str(stmt), params))
+    def run(self, query, **params):
+        self.calls.append((query, params))
+        if "RETURN count(r)" in query:
+            n_edges = getattr(self, "_n_edges", 0)
+            return _Result(_Record({"n": n_edges}))
         return _Result(self.existing)
 
 
-def test_publish_inserts_then_freezes():
-    conn = _FakeConn()
+class _FakeSession:
+    """Minimal stand-in for a neo4j Session: execute_write(work, *args)."""
+
+    def __init__(self, existing=None):
+        self.tx = _FakeTx(existing)
+        self.runs = []
+
+    def run(self, query, **params):
+        self.runs.append((query, params))
+        return _Result(None)
+
+    def execute_write(self, work, *args):
+        self.tx._n_edges = len(args[1])  # edge_rows: for the count check
+        return work(self.tx, *args)
+
+
+def test_publish_stores_in_neo4j_then_freezes():
+    session = _FakeSession()
     atoms = [atom("a"), atom("b", title="Beta")]
-    out = publish(conn, atoms, [edge("a", "b")], version=1, notes="x")
+    out = publish(session, atoms, [edge("a", "b")], version=1, notes="x")
     assert out["n_nodes"] == 2 and out["n_edges"] == 1
-    assert "SELECT status" in conn.calls[0][0]
-    assert "INSERT INTO graph_versions" in conn.calls[1][0]
-    assert "INSERT INTO nodes" in conn.calls[2][0]
-    assert len(conn.calls[2][1]) == 2
-    assert "INSERT INTO edges" in conn.calls[3][0]
-    assert "status = 'frozen'" in conn.calls[4][0]
+    # constraints ensured before the write transaction
+    assert all("CREATE CONSTRAINT" in q for q, _ in session.runs)
+    queries = [q for q, _ in session.tx.calls]
+    assert "MATCH (g:GraphVersion" in queries[0]  # existing-version check first
+    assert any("MERGE (g:GraphVersion" in q for q in queries)
+    assert any("MERGE (n:Atom" in q and "UNWIND $atoms" in q for q in queries)
+    assert any("PREREQUISITE_OF" in q and "UNWIND $edges" in q for q in queries)
+    assert any("status = 'frozen'" in q for q in queries)  # frozen last
+    # the atoms carry their stable node ids into the transaction
+    atom_query, atom_params = next(c for c in session.tx.calls if "MERGE (n:Atom" in c[0])
+    assert {row["node_id"] for row in atom_params["atoms"]} == set(out["id_map"].values())
+    assert all(row["graph_version"] == 1 for row in atom_params["atoms"])
 
 
 def test_publish_refuses_existing_version():
-    conn = _FakeConn(existing=("frozen",))
-    with pytest.raises(RuntimeError):
-        publish(conn, [atom("a")], [], version=1)
-    assert conn.calls and "SELECT status" in conn.calls[0][0]
+    session = _FakeSession(existing=_Record({"status": "frozen"}))
+    with pytest.raises(RuntimeError, match="already exists"):
+        publish(session, [atom("a")], [], version=1)
+    # the version check ran, but nothing was written after it
+    assert len(session.tx.calls) == 1
 
 
 # ----------------------------- entry point -----------------------------
