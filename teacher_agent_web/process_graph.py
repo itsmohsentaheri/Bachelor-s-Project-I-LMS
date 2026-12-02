@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # storage_check.py lives next to this file
+import storage_check
 
 
 def _die(stage: str, message: str) -> None:
@@ -21,68 +23,23 @@ def _die(stage: str, message: str) -> None:
     print("GRAPH_ERROR:" + json.dumps({"stage": stage, "error": message}), file=sys.stderr, flush=True)
 
 
-def _short(exc: Exception) -> str:
-    text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-    return text[:160]
-
-
-# ----------------------------- database preflight -----------------------------
+# ----------------------------- storage preflight -----------------------------
 
 def _preflight() -> None:
     """Fail fast, with a specific message, before any LLM call is spent.
 
-    The graph modules import a SQLAlchemy engine at module load, so this runs
-    before that import and checks every assumption the job depends on:
-    DATABASE_URL present and PostgreSQL-shaped, the book_chunks table reachable,
-    at least one chunk with an embedding, the embedding model importable, and
-    the Neo4j server the generated graph is stored in reachable.
+    The probes (pgvector chunk store + Neo4j graph store) live in
+    storage_check.py — the single module this pipeline shares with
+    check_database.py, the /api/database-status probe — so the two can never
+    drift apart. What stays local to this pipeline is the embedding model
+    import check: an upload must not die midway because the model cannot load.
     """
-    url = os.environ.get("DATABASE_URL", "").strip()
-    if not url:
-        # The graph modules call load_dotenv() only at import time, which is after
-        # this check: load the project's .env here so a URL that lives only in the
-        # file (not the shell) is still seen. The child runs with cwd = project root.
-        try:
-            from dotenv import load_dotenv
-            load_dotenv()
-            url = os.environ.get("DATABASE_URL", "").strip()
-        except ModuleNotFoundError:
-            pass
-    if not url:
-        _die("Checking database", "DATABASE_URL is not set. The graph is built from the chunks in your database — set DATABASE_URL to the pgvector database URL (the one chunk.ipynb filled) and restart the server.")
-        raise SystemExit(2)
-    if not url.startswith(("postgresql://", "postgres://")):
-        _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL. The graph pipeline needs the pgvector database that chunk.ipynb populated.")
-        raise SystemExit(2)
-
     try:
-        import psycopg
-    except ModuleNotFoundError:
-        _die("Checking database", "Python dependency is missing: psycopg. Install the project dependencies with uv sync.")
+        count, embedded = storage_check.chunk_store_status()
+    except storage_check.StorageError as exc:
+        _die("Checking database", str(exc))
         raise SystemExit(2)
-
-    try:
-        with psycopg.connect(url, connect_timeout=10) as conn:
-            count = conn.execute("SELECT COUNT(*) FROM book_chunks").fetchone()[0]
-            embedded = conn.execute(
-                "SELECT COUNT(*) FROM book_chunks WHERE embedding IS NOT NULL"
-            ).fetchone()[0]
-    except psycopg.OperationalError as exc:
-        _die("Checking database", f"Could not connect to the database: {_short(exc)} Check DATABASE_URL and that the database is reachable.")
-        raise SystemExit(2)
-    except psycopg.errors.UndefinedTable:
-        _die("Checking database", "The book_chunks table was not found. Run chunk.ipynb first to load your book into the database, then restart the server.")
-        raise SystemExit(2)
-    except psycopg.errors.InsufficientPrivilege:
-        _die("Checking database", "The database user has insufficient privileges. Use a DATABASE_URL with read access to book_chunks.")
-        raise SystemExit(2)
-
-    if count == 0:
-        _die("Checking database", "The book_chunks table is empty. Run chunk.ipynb first to load your book into the database, then restart the server.")
-        raise SystemExit(2)
-    if embedded == 0:
-        _die("Checking database", "No chunks in book_chunks have embeddings. Run chunk.ipynb again with the embedding step enabled, then restart the server.")
-        raise SystemExit(2)
+    print(f"= database ok: {count} chunks ({embedded} embedded)", flush=True)
 
     try:
         from sentence_transformers import SentenceTransformer  # noqa: F401
@@ -90,35 +47,11 @@ def _preflight() -> None:
         _die("Loading embedding model", "Python dependency is missing: sentence-transformers. Install it with: uv pip install sentence-transformers")
         raise SystemExit(2)
 
-    _preflight_neo4j()
-
-    print(f"= database ok: {count} chunks ({embedded} embedded)", flush=True)
-
-
-def _preflight_neo4j() -> None:
-    """The generated graph is stored in Neo4j, so it must be reachable up front.
-
-    Same fail-fast rule as the chunk store: a bad NEO4J_URI is caught before any
-    LLM call is spent, with a message that names the variables to set.
-    """
     try:
-        import neo4j  # noqa: F401
-    except ModuleNotFoundError:
-        _die("Checking Neo4j", "Python dependency is missing: neo4j. Install the project dependencies with uv sync.")
-        raise SystemExit(2)
-
-    from bachelor_s_project_i_lms.graph import neo4j_store
-
-    try:
-        with neo4j_store.open_session() as session:
-            session.run("RETURN 1 AS ok").single()
-    except neo4j_store.GraphStoreError as exc:
+        storage_check.graph_store_status()
+    except storage_check.StorageError as exc:
         _die("Checking Neo4j", str(exc))
         raise SystemExit(2)
-    except Exception as exc:  # driver-level errors (auth, protocol, ...)
-        _die("Checking Neo4j", f"Neo4j query failed: {_short(exc)}")
-        raise SystemExit(2)
-
     print("= neo4j ok: graph store reachable", flush=True)
 
 
