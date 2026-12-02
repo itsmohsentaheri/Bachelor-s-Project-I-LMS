@@ -11,9 +11,12 @@ The reviewed checkpoints are the single source of truth for what gets published:
    database.
 3. Give every atom a permanent ``node_id`` = hash(normalized learning_objective +
    sorted source_ref). Temp ids are tree artifacts; this id survives rebuilds.
-4. Insert ``graph_versions`` (draft), ``nodes`` and ``edges`` in ONE transaction,
-   then set the version to ``frozen``. Any failure rolls everything back, so a
-   half-published version can never exist.
+4. Insert the graph into Neo4j — ``(:GraphVersion)`` (draft), ``(:Topic)``,
+   ``(:Atom)`` and ``[:PREREQUISITE_OF]`` edges — in ONE transaction, then set the
+   version to ``frozen``. Any failure rolls everything back, so a half-published
+   version can never exist. (The graph used to live in the PostgreSQL
+   ``graph_versions`` / ``nodes`` / ``edges`` tables; it is a graph, so it now
+   lives in a graph database.)
 
 The checkpoints on disk are never modified: they remain the audit trail.
 """
@@ -28,7 +31,7 @@ from typing import Optional
 
 from sqlalchemy import text
 
-from bachelor_s_project_i_lms.graph import review
+from bachelor_s_project_i_lms.graph import neo4j_store, review
 from bachelor_s_project_i_lms.graph.atom_meta import ATOMS_PATH, load_atoms
 from bachelor_s_project_i_lms.graph.decompose import CHECKPOINT_PATH
 from bachelor_s_project_i_lms.graph.validate import FINAL_EDGES_PATH, _sccs
@@ -55,14 +58,68 @@ def normalize_text(value: str) -> str:
 def node_id_for(atom: dict) -> str:
     """Stable id from normalized learning objective + sorted source chunks."""
     refs = ",".join(sorted(str(c) for c in atom.get("source_chunk_ids") or []))
-    payload = f"{normalize_text(atom.get('learning_objective', ''))}\x1f{refs}"
+    objective = normalize_text(atom.get("learning_objective", ""))
+    payload = f"{objective}\x1f{refs}"
+    if not objective and not refs:
+        # Unannotated atom (flagged needs_review, no metadata yet): fall back to
+        # title + temp_id so every atom still gets a distinct id. The freeze gate
+        # rejects these anyway; this keeps the unattended web publish working.
+        payload = f"\x1f{normalize_text(atom.get('title', ''))}\x1f{atom.get('temp_id', '')}"
     return "n_" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:NODE_ID_HEX]
+
+
+def dedupe_atoms(atoms: list[dict]) -> tuple[list[dict], dict[str, str]]:
+    """Drop atoms that share a node_id (identical objective + provenance).
+
+    Same keep-the-first rule the review phase applies when merging duplicates —
+    this is the pipeline's unattended equivalent. Returns the unique atoms plus
+    a temp_id -> node_id map covering EVERY atom, so edges that pointed at a
+    dropped duplicate are rewired to the kept node.
+    """
+    id_map: dict[str, str] = {}
+    unique: list[dict] = []
+    seen: set[str] = set()
+    for a in atoms:
+        tid = a["temp_id"]
+        if tid in id_map:
+            continue  # the same tree artifact listed twice: keep the first
+        node_id = node_id_for(a)
+        id_map[tid] = node_id
+        if node_id not in seen:
+            seen.add(node_id)
+            unique.append(a)
+    return unique, id_map
+
+
+def dedupe_edges(edge_rows: list[dict]) -> list[dict]:
+    """Keep one edge per (from_id, to_id) pair: the most confident, manual first.
+
+    Merging duplicate atoms can alias two temp-level edges onto the same node
+    pair. Storage keys edges by that pair (like the old SQL primary key), so
+    keep the best candidate — the same confidence/origin ranking the review
+    phase applies when merging duplicate nodes.
+    """
+    origin_rank = {"manual": 3, "cross_branch": 2, "local": 1}
+    best: dict[tuple[str, str], dict] = {}
+    for e in edge_rows:
+        pair = (e["from_id"], e["to_id"])
+        current = best.get(pair)
+        if current is None or (e["confidence"], origin_rank.get(e.get("origin"), 0)) > (
+                current["confidence"], origin_rank.get(current.get("origin"), 0)):
+            best[pair] = e
+    return list(best.values())
 
 
 # ----------------------------- row building -----------------------------
 
 def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[list[dict], dict[str, str]]:
-    """DB rows for ``nodes`` plus the temp_id -> node_id map used by edges."""
+    """Graph rows for the atoms plus the temp_id -> node_id map used by edges.
+
+    Metadata fields use ``.get`` (not ``[]``): a ``needs_review`` atom can lack
+    every metadata key (atom_meta skips ungrounded atoms), and the unattended
+    web publish still stores them — missing values become absent properties.
+    The Phase 8 gate keeps rejecting such atoms before any CLI publish.
+    """
     rows: list[dict] = []
     id_map: dict[str, str] = {}
     for a in atoms:
@@ -72,10 +129,10 @@ def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[li
             "node_id": node_id,
             "graph_version": version,
             "title": a["title"],
-            "learning_objective": a["learning_objective"],
-            "type": a["type"],
-            "difficulty_weight": a["difficulty_weight"],
-            "estimated_time_min": a["estimated_time_min"],
+            "learning_objective": a.get("learning_objective"),
+            "type": a.get("type"),
+            "difficulty_weight": a.get("difficulty_weight"),
+            "estimated_time_min": a.get("estimated_time_min"),
             "source_ref": list(a.get("source_chunk_ids") or []),
             "misconceptions": json.dumps(a.get("common_misconceptions") or [], ensure_ascii=False),
             "needs_review": bool(a.get("needs_review")),
@@ -215,44 +272,20 @@ def check_staleness(reviewed_atoms: list[dict], reviewed_edges: list[dict],
 
 # ----------------------------- publish -----------------------------
 
-INSERT_VERSION = text(
-    "INSERT INTO graph_versions (version, status, notes) VALUES (:version, 'draft', :notes)"
-)
-INSERT_NODES = text("""
-    INSERT INTO nodes (node_id, graph_version, title, learning_objective, type,
-                       difficulty_weight, estimated_time_min, source_ref,
-                       misconceptions, needs_review, parent_topic)
-    VALUES (:node_id, :graph_version, :title, :learning_objective, :type,
-            :difficulty_weight, :estimated_time_min, :source_ref,
-            CAST(:misconceptions AS jsonb), :needs_review, :parent_topic)
-""")
-INSERT_EDGES = text("""
-    INSERT INTO edges (graph_version, from_id, to_id, confidence, rationale, origin)
-    VALUES (:graph_version, :from_id, :to_id, :confidence, :rationale, :origin)
-""")
-FREEZE_VERSION = text(
-    "UPDATE graph_versions SET status = 'frozen', frozen_at = now() WHERE version = :version"
-)
+def publish(session, atoms: list[dict], edges: list[dict], version: int = GRAPH_VERSION,
+             course: str = "", kind: str = "", notes: str = "") -> dict:
+    """Insert and freeze one version in Neo4j.
 
-
-def publish(conn, atoms: list[dict], edges: list[dict], version: int = GRAPH_VERSION,
-            notes: str = "") -> dict:
-    """Insert and freeze one version. ``conn`` must be inside a transaction."""
-    existing = conn.execute(
-        text("SELECT status FROM graph_versions WHERE version = :version"),
-        {"version": version},
-    ).first()
-    if existing is not None:
-        raise RuntimeError(f"graph_version {version} already exists (status={existing[0]})")
-
+    ``session`` is a Neo4j driver session; the whole publish runs in one
+    transaction (see ``neo4j_store.store_graph``), so a half-published version
+    can never exist.
+    """
     node_rows, id_map = build_node_rows(atoms, version)
     edge_rows = build_edge_rows(edges, id_map, version)
-
-    conn.execute(INSERT_VERSION, {"version": version, "notes": notes})
-    conn.execute(INSERT_NODES, node_rows)
-    conn.execute(INSERT_EDGES, edge_rows)
-    conn.execute(FREEZE_VERSION, {"version": version})
-    return {"n_nodes": len(node_rows), "n_edges": len(edge_rows), "id_map": id_map}
+    out = neo4j_store.store_graph(session, node_rows, edge_rows, version,
+                                  course=course, kind=kind, notes=notes)
+    out["id_map"] = id_map
+    return out
 
 
 def _input_hashes(paths: list[Path]) -> dict[str, str]:
@@ -277,7 +310,7 @@ def _load_chunk_ids(conn=None) -> set[str]:
 def run(
     version: int = GRAPH_VERSION,
     dry_run: bool = False,
-    conn=None,
+    session=None,
     reviewed_atoms_path: Path = REVIEWED_ATOMS_PATH,
     reviewed_edges_path: Path = REVIEWED_EDGES_PATH,
     atoms_path: Optional[Path] = None,
@@ -307,7 +340,7 @@ def run(
     warnings: list[str] = []
     if chunk_ids is None and check_db:
         try:
-            chunk_ids = _load_chunk_ids(conn)
+            chunk_ids = _load_chunk_ids()
         except Exception as exc:  # DB unavailable: keep the gate useful offline
             warnings.append(f"provenance check skipped (book_chunks unavailable: {exc})")
 
@@ -340,17 +373,15 @@ def run(
         return report
 
     notes = json.dumps({"source": "phase8", "inputs": report["inputs"]}, ensure_ascii=False)
-    if conn is not None:
-        published = publish(conn, reviewed_atoms, reviewed_edges, version, notes)
+    if session is not None:
+        published = publish(session, reviewed_atoms, reviewed_edges, version, notes=notes)
     else:
-        from bachelor_s_project_i_lms.db.session import engine
-
-        with engine.begin() as db_conn:
-            published = publish(db_conn, reviewed_atoms, reviewed_edges, version, notes)
+        with neo4j_store.open_session() as neo_session:
+            published = publish(neo_session, reviewed_atoms, reviewed_edges, version, notes=notes)
 
     report["published"] = {"n_nodes": published["n_nodes"], "n_edges": published["n_edges"]}
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"= published graph_version {version}: {published['n_nodes']} nodes, "
+    print(f"= published graph_version {version} in Neo4j: {published['n_nodes']} nodes, "
           f"{published['n_edges']} edges, status=frozen")
     for warning in warnings:
         print(f"! {warning}")
