@@ -4,6 +4,8 @@ Chunk retrieval searches the user's pgvector database (``book_chunks``) — the
 same store the notebooks populate — using the project's real embedding model
 (BAAI/bge-large-en-v1.5). The uploaded PDF is only used to extract the course
 outline (syllabus); every stage that needs content grounding reads the DB.
+The generated knowledge graph itself is stored in **Neo4j** (one graph
+version per upload); the CSV download remains the review artifact.
 """
 from __future__ import annotations
 
@@ -32,7 +34,8 @@ def _preflight() -> None:
     The graph modules import a SQLAlchemy engine at module load, so this runs
     before that import and checks every assumption the job depends on:
     DATABASE_URL present and PostgreSQL-shaped, the book_chunks table reachable,
-    at least one chunk with an embedding, and the embedding model importable.
+    at least one chunk with an embedding, the embedding model importable, and
+    the Neo4j server the generated graph is stored in reachable.
     """
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
@@ -87,7 +90,36 @@ def _preflight() -> None:
         _die("Loading embedding model", "Python dependency is missing: sentence-transformers. Install it with: uv pip install sentence-transformers")
         raise SystemExit(2)
 
+    _preflight_neo4j()
+
     print(f"= database ok: {count} chunks ({embedded} embedded)", flush=True)
+
+
+def _preflight_neo4j() -> None:
+    """The generated graph is stored in Neo4j, so it must be reachable up front.
+
+    Same fail-fast rule as the chunk store: a bad NEO4J_URI is caught before any
+    LLM call is spent, with a message that names the variables to set.
+    """
+    try:
+        import neo4j  # noqa: F401
+    except ModuleNotFoundError:
+        _die("Checking Neo4j", "Python dependency is missing: neo4j. Install the project dependencies with uv sync.")
+        raise SystemExit(2)
+
+    from bachelor_s_project_i_lms.graph import neo4j_store
+
+    try:
+        with neo4j_store.open_session() as session:
+            session.run("RETURN 1 AS ok").single()
+    except neo4j_store.GraphStoreError as exc:
+        _die("Checking Neo4j", str(exc))
+        raise SystemExit(2)
+    except Exception as exc:  # driver-level errors (auth, protocol, ...)
+        _die("Checking Neo4j", f"Neo4j query failed: {_short(exc)}")
+        raise SystemExit(2)
+
+    print("= neo4j ok: graph store reachable", flush=True)
 
 
 # ----------------------------- build the graph -----------------------------
@@ -120,6 +152,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
         atom_meta,
         cross_branch,
         decompose,
+        freeze,
         prereqs,
         review,
         validate,
@@ -201,9 +234,35 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
         report_path=checkpoints / "validation_report.json",
     )
 
-    _stage("Writing CSV")
     atoms = json.loads(atoms_path.read_text(encoding="utf-8"))
     edges = json.loads(final_edges_path.read_text(encoding="utf-8"))
+
+    # The generated knowledge graph is stored in Neo4j, not in the PostgreSQL
+    # database: one frozen (:GraphVersion) per upload, with (:Topic), (:Atom)
+    # and [:PREREQUISITE_OF] edges. Stable node ids come from the freeze
+    # identity (objective + provenance hash), so re-uploads stay comparable.
+    _stage("Storing graph in Neo4j")
+    from bachelor_s_project_i_lms.graph import neo4j_store
+
+    unique_atoms, id_map = freeze.dedupe_atoms(atoms)
+    with neo4j_store.open_session() as session:
+        version = neo4j_store.next_version(session)
+        node_rows, _ = freeze.build_node_rows(unique_atoms, version)
+        edge_rows = freeze.build_edge_rows(edges, id_map, version)
+        # merged duplicates can alias edges: drop resulting self-loops and
+        # keep the best edge per pair (the review phase's merge rules)
+        edge_rows = freeze.dedupe_edges(
+            [e for e in edge_rows if e["from_id"] != e["to_id"]]
+        )
+        published = neo4j_store.store_graph(
+            session, node_rows, edge_rows, version,
+            course=course_name, kind=kind,
+        )
+    print(f"= stored in Neo4j: graph version {version} "
+          f"({published['n_nodes']} atoms, {published['n_edges']} edges, "
+          f"{published['n_topics']} topics)", flush=True)
+
+    _stage("Writing CSV")
     review.export_nodes_csv(atoms, edges, csv_path)
 
 
@@ -236,6 +295,10 @@ def main() -> None:
             message = str(exc)
         elif "OPENROUTER_API_KEY" in str(exc):
             message = "The server is missing its OPENROUTER_API_KEY configuration."
+        elif type(exc).__name__ == "GraphStoreError":
+            # neo4j_store.GraphStoreError without importing it here: the graph
+            # was rejected (duplicate ids, dangling edge, existing version).
+            message = f"The generated graph was rejected by Neo4j storage: {exc}"
         else:
             message = "The processing step failed. Check the server logs and API configuration."
         _die(_CURRENT_STAGE, message)
