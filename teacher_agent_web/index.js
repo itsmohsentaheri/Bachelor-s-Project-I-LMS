@@ -13,9 +13,13 @@ const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const publicFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/app.js', 'app.js'], ['/styles.css', 'styles.css']]);
 
-// The graph is built from the chunks in the user's pgvector database, so the
-// server needs DATABASE_URL (plus OPENROUTER_API_KEY) before it can process
-// anything. Warn loudly at startup instead of failing on every upload.
+// The graph is built from the chunks in the user's pgvector database and the
+// generated knowledge graph is stored in Neo4j, so the server needs
+// DATABASE_URL (plus OPENROUTER_API_KEY) before it can process anything — and
+// a reachable Neo4j server (NEO4J_URI / NEO4J_USERNAME / NEO4J_PASSWORD /
+// NEO4J_DATABASE in the project .env, local defaults bolt://localhost:7687 /
+// neo4j / password / neo4j). Warn loudly at startup instead of failing on
+// every upload.
 for (const name of ['DATABASE_URL', 'OPENROUTER_API_KEY']) {
   if (!process.env[name]) console.warn(`[config] ${name} is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.`);
 }
