@@ -24,10 +24,10 @@
           <div class="intro">
             <div class="eyebrow">FILE WORKSPACE</div>
             <h1>Upload a file</h1>
-            <p>Upload a PDF textbook or lecture notes to build a learning graph from the chunks in your database.</p>
+            <p>Upload a PDF textbook or lecture notes to build a learning graph from the chunks in your database. The generated graph is stored in Neo4j.</p>
           </div>
 
-          <p id="db-status" class="db-status"><i></i> Checking database…</p>
+          <p id="db-status" class="db-status"><i></i> Checking storage…</p>
 
           <label class="upload-box" id="upload-box" for="file-input">
             <span class="upload-icon">↑</span>
@@ -52,7 +52,7 @@
               <div class="empty-state">Files you upload will appear here.</div>
             </div>
           </section>
-          <p id="demo-note" class="demo-note">Select a PDF, then build its learning graph. The graph is grounded in the book chunks stored in your database.</p>
+          <p id="demo-note" class="demo-note">Select a PDF, then build its learning graph. The graph is grounded in the book chunks stored in your database and saved to Neo4j as a knowledge graph.</p>
         </section>
       </main>
     </div>

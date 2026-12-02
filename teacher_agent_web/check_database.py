@@ -1,4 +1,11 @@
-"""Quick database probe for the web app's /api/database-status endpoint.
+"""Quick storage probe for the web app's /api/database-status endpoint.
+
+Two stores are probed, both needed before an upload can be processed:
+
+1. the pgvector chunk database (``DATABASE_URL``) — the retrieval source the
+   graph is built from;
+2. the Neo4j server (``NEO4J_*``) — where the generated knowledge graph is
+   stored.
 
 Prints nothing on success (exit 0); on failure prints ``DB_ERROR: <reason>``
 and exits non-zero. Shares the preflight logic with process_graph.py but never
@@ -50,7 +57,27 @@ def main() -> None:
     if embedded == 0:
         _fail("No chunks have embeddings. Run chunk.ipynb with the embedding step enabled.")
 
-    print(f"ok: {count} chunks ({embedded} embedded)")
+    # The generated knowledge graph is stored in Neo4j — probe it too, so a
+    # missing server is reported here instead of failing a 20-minute upload.
+    try:
+        import neo4j  # noqa: F401
+    except ModuleNotFoundError:
+        _fail("Python dependency is missing: neo4j.")
+    try:
+        from bachelor_s_project_i_lms.graph import neo4j_store
+    except ModuleNotFoundError:
+        _fail("The project package is not importable from this Python. Run the server with the project's virtualenv or set PYTHON to it.")
+    try:
+        with neo4j_store.open_session() as session:
+            stats = neo4j_store.graph_stats(session)
+    except neo4j_store.GraphStoreError as exc:
+        _fail(f"Neo4j: {str(exc)[:200]}")
+    except Exception as exc:
+        first = str(exc).strip().splitlines()[0] if str(exc).strip() else "connection failed"
+        _fail(f"Neo4j query failed: {first[:160]}")
+
+    print(f"ok: {count} chunks ({embedded} embedded), "
+          f"neo4j {stats['atoms']} atoms / {stats['edges']} edges in {stats['versions']} versions")
 
 
 if __name__ == "__main__":
