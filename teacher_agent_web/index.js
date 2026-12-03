@@ -6,8 +6,16 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const root = __dirname;
-const bundledProject = path.join(root, 'script', 'Bachelor-s-Project-I-LMS');
-const project = process.env.BACHELOR_PROJECT_DIR || (fsSync.existsSync(bundledProject) ? bundledProject : path.resolve(root, '..'));
+function isProjectDirectory(directory) {
+  return fsSync.existsSync(path.join(directory, 'src', 'bachelor_s_project_i_lms'));
+}
+
+const projectCandidates = [
+  process.env.BACHELOR_PROJECT_DIR,
+  path.resolve(root, '..'),
+  path.join(root, 'script', 'Bachelor-s-Project-I-LMS')
+].filter(Boolean).map(directory => path.resolve(directory));
+const project = projectCandidates.find(isProjectDirectory) || projectCandidates[0];
 const processor = path.join(root, 'process_graph.py');
 const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
@@ -65,7 +73,8 @@ function databaseStatus() {
     const check = path.join(root, 'check_database.py');
     if (!fsSync.existsSync(check)) return resolve({ ok: false, error: 'check_database.py is missing from this deployment.' });
     const python = findPython();
-    const child = spawn(python, [check], { cwd: project, windowsHide: true });
+    const env = { ...process.env, PYTHONPATH: [path.join(project, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+    const child = spawn(python, [check], { cwd: project, env, windowsHide: true });
     let out = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { out += d; });
@@ -106,7 +115,7 @@ async function processUpload(req, res, url) {
   const output = path.join(workdir, 'graph.csv');
   try {
     if (!fsSync.existsSync(processor)) return json(res, 500, { error: 'The graph processor file is missing from this deployment.' });
-    if (!fsSync.existsSync(path.join(project, 'src'))) return json(res, 500, { error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
+    if (!isProjectDirectory(project)) return json(res, 500, { error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
     await fs.writeFile(input, Buffer.concat(chunks), { flag: 'wx' });
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const python = findPython();

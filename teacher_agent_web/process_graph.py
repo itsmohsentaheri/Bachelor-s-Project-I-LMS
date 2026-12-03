@@ -125,12 +125,22 @@ def _preflight_neo4j() -> None:
 # ----------------------------- build the graph -----------------------------
 
 def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> None:
-    _preflight()
-
-    package_src = Path(__file__).resolve().parent / "script" / "Bachelor-s-Project-I-LMS" / "src"
-    if not package_src.is_dir():
-        package_src = Path(__file__).resolve().parent.parent / "src"
+    web_root = Path(__file__).resolve().parent
+    project_root = Path(os.environ.get("BACHELOR_PROJECT_DIR", web_root.parent)).resolve()
+    package_src = project_root / "src"
+    if not (package_src / "bachelor_s_project_i_lms").is_dir():
+        bundled_root = web_root / "script" / "Bachelor-s-Project-I-LMS"
+        if (bundled_root / "src" / "bachelor_s_project_i_lms").is_dir():
+            project_root = bundled_root
+            package_src = project_root / "src"
+    if not (package_src / "bachelor_s_project_i_lms").is_dir():
+        raise FileNotFoundError(
+            f"Bachelor project package was not found under {project_root}. "
+            "Set BACHELOR_PROJECT_DIR to the project folder."
+        )
     sys.path.insert(0, str(package_src))
+
+    _preflight()
 
     from bachelor_s_project_i_lms.graph import syllabus_extract
     from bachelor_s_project_i_lms.llm import client as llm_client

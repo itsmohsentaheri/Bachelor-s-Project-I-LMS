@@ -61,3 +61,8 @@ output/
 embeddings_cache/
 
 courses/cache/
+
+# === Regenerable graph-generation response caches ===
+**/courses/cache/
+**/checkpoints/llm_cache/
+**/checkpoints/syllabus_cache/
