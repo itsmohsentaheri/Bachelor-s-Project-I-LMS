@@ -120,12 +120,27 @@ def _label(text: str) -> str:
 
 
 def export_mermaid(atoms: list[dict], edges: list[dict], path: Path = GRAPH_MMD) -> Path:
-    """Flowchart grouped by chapter; edges carry confidence + origin."""
+    """Flowchart grouped by chapter with the full relationship vocabulary.
+
+    Solid arrows are prerequisite edges (confidence + origin). Dotted arrows are
+    the derived semantic relations: ``RELATED_TO`` (shared provenance) and
+    ``CONTRASTS_WITH`` (confusable siblings), so the review artifact shows the
+    same relationships the published knowledge graph stores.
+    """
     by_id = {a["temp_id"]: a for a in atoms}
     incoming, outgoing = _degrees(atoms, edges)
     roots: dict[str, list[dict]] = defaultdict(list)
     for a in atoms:
         roots[a["root"]].append(a)
+
+    from bachelor_s_project_i_lms.graph.knowledge_graph import (
+        contrast_edges,
+        related_edges,
+    )
+
+    identity = {a["temp_id"]: a["temp_id"] for a in atoms}
+    related = related_edges(atoms, edges, identity)
+    contrasts = contrast_edges(atoms, edges, identity)
 
     lines = ["flowchart TD"]
     for i, (root, members) in enumerate(roots.items()):
@@ -150,6 +165,14 @@ def export_mermaid(atoms: list[dict], edges: list[dict], path: Path = GRAPH_MMD)
         lines.append(
             f'  {e["from_temp_id"]} -->|"{e["confidence"]:.2f} {e.get("origin", "local")}"| '
             f'{e["to_temp_id"]}'
+        )
+    for e in related:
+        lines.append(
+            f'  {e["from_id"]} -.->|"related {e["score"]:.2f}"| {e["to_id"]}'
+        )
+    for e in contrasts:
+        lines.append(
+            f'  {e["from_id"]} -.->|"contrasts"| {e["to_id"]}'
         )
 
     flagged = [a["temp_id"] for a in atoms if a.get("needs_review")]

@@ -12,7 +12,17 @@
         "edges_after_dedupe": 5,
         "topics": 1,
         "stored_atoms": 6,
-        "stored_edges": 5
+        "stored_edges": 5,
+        "n_topics": 1,
+        "n_sections": 0,
+        "n_prerequisite_edges": 5,
+        "n_related_edges": 0,
+        "n_contrast_edges": 0,
+        "n_misconceptions": 18,
+        "n_source_chunks": 14,
+        "n_foundational": 1,
+        "n_terminal": 3,
+        "max_learning_stage": 2
       }
     },
     {
@@ -27,7 +37,17 @@
         "edges_after_dedupe": 181,
         "topics": 10,
         "stored_atoms": 117,
-        "stored_edges": 181
+        "stored_edges": 181,
+        "n_topics": 10,
+        "n_sections": 30,
+        "n_prerequisite_edges": 181,
+        "n_related_edges": 110,
+        "n_contrast_edges": 4,
+        "n_misconceptions": 308,
+        "n_source_chunks": 173,
+        "n_foundational": 17,
+        "n_terminal": 25,
+        "max_learning_stage": 25
       }
     },
     {
@@ -42,10 +62,21 @@
         "edges_after_dedupe": 220,
         "topics": 8,
         "stored_atoms": 137,
-        "stored_edges": 220
+        "stored_edges": 220,
+        "n_topics": 8,
+        "n_sections": 20,
+        "n_prerequisite_edges": 220,
+        "n_related_edges": 46,
+        "n_contrast_edges": 1,
+        "n_misconceptions": 520,
+        "n_source_chunks": 323,
+        "n_foundational": 3,
+        "n_terminal": 28,
+        "max_learning_stage": 20
       }
     }
   ],
   "neo4j_simulation": "in-memory interpreter of neo4j_store Cypher",
+  "schema_version": "2.0",
   "prerequisites_used": "none (no pgvector, no LLM, no live Neo4j)"
 }

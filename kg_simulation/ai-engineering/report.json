@@ -2,9 +2,11 @@
   "course": "ai-engineering",
   "graph_version": 2,
   "status": "frozen",
+  "schema_version": "2.0",
   "source": {
     "atoms": "src/bachelor_s_project_i_lms/graph/ai-engineering/checkpoints/atoms.json",
-    "final_edges": "src/bachelor_s_project_i_lms/graph/ai-engineering/checkpoints/final_edges.json"
+    "final_edges": "src/bachelor_s_project_i_lms/graph/ai-engineering/checkpoints/final_edges.json",
+    "tree": "src/bachelor_s_project_i_lms/graph/ai-engineering/checkpoints/tree.json"
   },
   "counts": {
     "atoms_in": 123,
@@ -14,7 +16,17 @@
     "edges_after_dedupe": 181,
     "topics": 10,
     "stored_atoms": 117,
-    "stored_edges": 181
+    "stored_edges": 181,
+    "n_topics": 10,
+    "n_sections": 30,
+    "n_prerequisite_edges": 181,
+    "n_related_edges": 110,
+    "n_contrast_edges": 4,
+    "n_misconceptions": 308,
+    "n_source_chunks": 173,
+    "n_foundational": 17,
+    "n_terminal": 25,
+    "max_learning_stage": 25
   },
   "gate": {
     "errors": [
@@ -46,18 +58,33 @@
     "version": 2,
     "n_nodes": 117,
     "n_edges": 181,
-    "n_topics": 10
+    "n_topics": 10,
+    "n_atoms": 117,
+    "n_sections": 30,
+    "n_prerequisite_edges": 181,
+    "n_related_edges": 110,
+    "n_contrast_edges": 4,
+    "n_misconceptions": 308,
+    "n_source_chunks": 173,
+    "n_foundational": 17,
+    "n_terminal": 25,
+    "max_learning_stage": 25
   },
   "simulated_store_stats": {
     "versions": 2,
     "topics": 11,
+    "sections": 30,
     "atoms": 123,
-    "edges": 186
+    "misconceptions": 326,
+    "chunks": 187,
+    "edges": 186,
+    "related": 110,
+    "contrasts": 4
   },
   "node_id_sample": [
     "n_1183b9f27878372a2a68ad7f",
     "n_7616bea4e1dc740346ca17f5",
     "n_259aac36402a94697268c3f6"
   ],
-  "cypher_statements_executed": 26
+  "cypher_statements_executed": 68
 }

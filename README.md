@@ -28,9 +28,41 @@ book chunks stored in a pgvector database.
 
 - **PostgreSQL + pgvector** — `book_chunks` (the retrieval source) and the tutor
   runtime tables.
-- **Neo4j** — the generated knowledge graph: `(:GraphVersion)`, `(:Topic)`,
-  `(:Atom)` nodes and `[:HAS_TOPIC]`, `[:IN_TOPIC]`, `[:PREREQUISITE_OF]`
-  relationships; one frozen `:GraphVersion` per built graph.
+- **Neo4j** — the generated knowledge graph: one frozen `(:GraphVersion)` per
+  build, plus the full typed ontology described below.
+
+### Knowledge-graph model
+
+The graph is not a flat bag of atoms: it keeps the course hierarchy, typed
+relationships, provenance and analytics.
+
+| Nodes | Meaning |
+| --- | --- |
+| `(:Course)` | the course; owns one or more graph versions |
+| `(:GraphVersion)` | one frozen build (course, kind, schema version, counts) |
+| `(:Topic)` | a syllabus chapter, with order / atom count / time / difficulty |
+| `(:Section)` | an intermediate heading between chapter and atom |
+| `(:Atom)` | an atomic learning unit (objective, type, difficulty, time) |
+| `(:Misconception)` | a common misconception attached to atoms |
+| `(:SourceChunk)` | a `book_chunks` passage the atom is grounded in |
+
+| Relationships | Meaning |
+| --- | --- |
+| `(:Course)-[:HAS_VERSION]->(:GraphVersion)` | version history |
+| `(:Course)-[:HAS_TOPIC]->(:Topic)` | course chapters |
+| `(:Topic)-[:HAS_SECTION]->(:Section)`, `(:Section)-[:HAS_SECTION]->(:Section)` | hierarchy |
+| `(:Atom)-[:PART_OF]->(:Topic)/(:Section)`, `(:Atom)-[:IN_TOPIC]->(:Topic)` | membership |
+| `(:Atom)-[:PREREQUISITE_OF {confidence, weight, rationale, origin}]->(:Atom)` | directed learning order |
+| `(:Atom)-[:RELATED_TO {score, reason, symmetric}]->(:Atom)` | atoms grounded in the same passage |
+| `(:Atom)-[:CONTRASTS_WITH {score, reason}]->(:Atom)` | confusable concepts in one chapter |
+| `(:Atom)-[:HAS_MISCONCEPTION]->(:Misconception)` | misconceptions |
+| `(:Atom)-[:GROUNDED_IN {page}]->(:SourceChunk)` | traceability into `book_chunks` |
+
+Atoms also carry graph analytics (`in_degree`, `out_degree`, `learning_stage`,
+`is_foundational`, `is_terminal`, `related_degree`, `chunk_count`), so a query
+can find entry points, terminal outcomes and the learning order without
+recomputing the DAG. The builder is `graph/knowledge_graph.py`; the store is
+`graph/neo4j_store.py`.
 
 ## Setup
 

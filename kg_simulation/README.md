@@ -24,22 +24,31 @@ row-building steps used the project's own pure functions
 3. Assign stable `node_id = sha256(normalized objective + sorted source_ref)[:24]`.
 4. Deduplicate atoms by `node_id` and rewire edges through the `temp_id -> node_id` map.
 5. Deduplicate edges per `(from_id, to_id)` pair (highest confidence, manual first).
-6. Execute the real `neo4j_store.store_graph` transaction against the in-memory store:
-   constraints -> `GraphVersion` (draft) -> `Topic` + `HAS_TOPIC` -> `Atom` + `IN_TOPIC`
-   -> `PREREQUISITE_OF` -> edge-count check -> status `frozen`.
-7. Save the resulting graph state and a runnable Cypher reproduction.
+6. Build the full typed ontology with `knowledge_graph.build_knowledge_graph`:
+   course/chapter/section/atom hierarchy, prerequisite DAG, `RELATED_TO` from
+   shared provenance, `CONTRASTS_WITH` for confusable siblings, misconceptions
+   and `SourceChunk` provenance, plus per-atom graph analytics.
+7. Execute the real `neo4j_store.store_graph(..., kg=...)` transaction against the
+   in-memory store: constraints/indexes -> `GraphVersion` (draft) -> `Topic` +
+   `HAS_TOPIC` -> `Atom` + `IN_TOPIC` -> `PREREQUISITE_OF` -> edge-count check ->
+   `Course`/`Section`/`Misconception`/`SourceChunk` + `PART_OF`/`RELATED_TO`/
+   `CONTRASTS_WITH`/`GROUNDED_IN`/`HAS_MISCONCEPTION` -> status `frozen`.
+8. Save the resulting graph state and a runnable Cypher reproduction.
 
 ## Results
 
-| Course | Version | Atoms in -> stored | Edges in -> stored | Topics | Gate |
-| --- | --- | --- | --- | --- | --- |
-| `pattern-lecture-2` | 1 | 6 -> 6 | 5 -> 5 | 1 | 0 errors |
-| `ai-engineering` | 2 | 123 -> 117 | 185 -> 181 | 10 | 9 errors (duplicate ids), 1 warning |
-| `computer-network` | 3 | 137 -> 137 | 220 -> 220 | 8 | 0 errors |
+| Course | Version | Atoms in -> stored | Prereq edges | Topics | Sections | Related | Contrasts | Gate |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `pattern-lecture-2` | 1 | 6 -> 6 | 5 | 1 | 0 | 0 | 0 | 0 errors |
+| `ai-engineering` | 2 | 123 -> 117 | 181 | 10 | 30 | 110 | 4 | 9 errors (duplicate ids), 1 warning |
+| `computer-network` | 3 | 137 -> 137 | 220 | 8 | 20 | 46 | 1 | 0 errors |
 
-Final simulated database: **3 graph versions, 19 topics, 260 atoms, 406 edges**, all
-versions `frozen`. Invariants verified: no dangling edges, no self-loops, no parallel
-edges, every atom linked `IN_TOPIC` to an existing `Topic`.
+Final simulated database: **3 courses, 3 graph versions, 19 topics, 50 sections,
+260 atoms, 406 prerequisite edges, 156 related edges, 5 contrast edges, 846
+misconceptions and 510 source chunks**, all versions `frozen`. Invariants
+verified: no dangling edges, no self-loops, no parallel edges, every atom linked
+`IN_TOPIC`/`PART_OF` to an existing `Topic`/`Section`, and every `GROUNDED_IN`
+target exists.
 
 ### Findings
 

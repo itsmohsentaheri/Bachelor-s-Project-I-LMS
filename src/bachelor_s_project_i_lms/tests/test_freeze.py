@@ -271,8 +271,9 @@ def test_publish_stores_in_neo4j_then_freezes():
     atoms = [atom("a"), atom("b", title="Beta")]
     out = publish(session, atoms, [edge("a", "b")], version=1, notes="x")
     assert out["n_nodes"] == 2 and out["n_edges"] == 1
-    # constraints ensured before the write transaction
-    assert all("CREATE CONSTRAINT" in q for q, _ in session.runs)
+    # constraints and indexes ensured before the write transaction
+    assert any("CREATE CONSTRAINT" in q for q, _ in session.runs)
+    assert any("CREATE INDEX" in q for q, _ in session.runs)
     queries = [q for q, _ in session.tx.calls]
     assert "MATCH (g:GraphVersion" in queries[0]  # existing-version check first
     assert any("MERGE (g:GraphVersion" in q for q in queries)

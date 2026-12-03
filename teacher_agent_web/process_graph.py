@@ -245,22 +245,31 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     from bachelor_s_project_i_lms.graph import neo4j_store
 
     unique_atoms, id_map = freeze.dedupe_atoms(atoms)
+    edges = freeze.dedupe_temp_edges(edges, id_map)
+    tree = json.loads(tree_path.read_text(encoding="utf-8")) if tree_path.exists() else None
     with neo4j_store.open_session() as session:
         version = neo4j_store.next_version(session)
         node_rows, _ = freeze.build_node_rows(unique_atoms, version)
         edge_rows = freeze.build_edge_rows(edges, id_map, version)
-        # merged duplicates can alias edges: drop resulting self-loops and
-        # keep the best edge per pair (the review phase's merge rules)
-        edge_rows = freeze.dedupe_edges(
-            [e for e in edge_rows if e["from_id"] != e["to_id"]]
+        # Build the full typed ontology (course/chapter/section hierarchy,
+        # RELATED_TO / CONTRASTS_WITH, misconceptions, provenance) so the store
+        # receives a complete knowledge graph, not just prerequisite edges.
+        from bachelor_s_project_i_lms.graph.knowledge_graph import build_knowledge_graph
+
+        kg = build_knowledge_graph(
+            unique_atoms, edges, tree, version,
+            course=course_name, kind=kind, id_map=id_map,
         )
         published = neo4j_store.store_graph(
             session, node_rows, edge_rows, version,
-            course=course_name, kind=kind,
+            course=course_name, kind=kind, kg=kg,
         )
     print(f"= stored in Neo4j: graph version {version} "
           f"({published['n_nodes']} atoms, {published['n_edges']} edges, "
-          f"{published['n_topics']} topics)", flush=True)
+          f"{published['n_topics']} topics, "
+          f"{published.get('n_sections', 0)} sections, "
+          f"{published.get('n_related_edges', 0)} related, "
+          f"{published.get('n_contrast_edges', 0)} contrasts)", flush=True)
 
     _stage("Writing CSV")
     review.export_nodes_csv(atoms, edges, csv_path)

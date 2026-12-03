@@ -2,9 +2,11 @@
   "course": "pattern-lecture-2",
   "graph_version": 1,
   "status": "frozen",
+  "schema_version": "2.0",
   "source": {
     "atoms": "src/bachelor_s_project_i_lms/graph/pattern-lecture-2/checkpoints/atoms.json",
-    "final_edges": "src/bachelor_s_project_i_lms/graph/pattern-lecture-2/checkpoints/final_edges.json"
+    "final_edges": "src/bachelor_s_project_i_lms/graph/pattern-lecture-2/checkpoints/final_edges.json",
+    "tree": "src/bachelor_s_project_i_lms/graph/pattern-lecture-2/checkpoints/tree.json"
   },
   "counts": {
     "atoms_in": 6,
@@ -14,7 +16,17 @@
     "edges_after_dedupe": 5,
     "topics": 1,
     "stored_atoms": 6,
-    "stored_edges": 5
+    "stored_edges": 5,
+    "n_topics": 1,
+    "n_sections": 0,
+    "n_prerequisite_edges": 5,
+    "n_related_edges": 0,
+    "n_contrast_edges": 0,
+    "n_misconceptions": 18,
+    "n_source_chunks": 14,
+    "n_foundational": 1,
+    "n_terminal": 3,
+    "max_learning_stage": 2
   },
   "gate": {
     "errors": [],
@@ -33,18 +45,33 @@
     "version": 1,
     "n_nodes": 6,
     "n_edges": 5,
-    "n_topics": 1
+    "n_topics": 1,
+    "n_atoms": 6,
+    "n_sections": 0,
+    "n_prerequisite_edges": 5,
+    "n_related_edges": 0,
+    "n_contrast_edges": 0,
+    "n_misconceptions": 18,
+    "n_source_chunks": 14,
+    "n_foundational": 1,
+    "n_terminal": 3,
+    "max_learning_stage": 2
   },
   "simulated_store_stats": {
     "versions": 1,
     "topics": 1,
+    "sections": 0,
     "atoms": 6,
-    "edges": 5
+    "misconceptions": 18,
+    "chunks": 14,
+    "edges": 5,
+    "related": 0,
+    "contrasts": 0
   },
   "node_id_sample": [
     "n_afdd9006abec032d83bf8b42",
     "n_f39a595a5a4b46d00ed252f0",
     "n_e2ccbf2d7b9bb33d9bae9ee2"
   ],
-  "cypher_statements_executed": 13
+  "cypher_statements_executed": 34
 }

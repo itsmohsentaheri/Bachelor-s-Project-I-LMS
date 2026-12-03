@@ -7,7 +7,7 @@ The web app accepts PDF textbooks or lecture notes. After upload, choose the doc
 Two stores are involved:
 
 - **PostgreSQL + pgvector** (`book_chunks`) — the retrieval source the graph is grounded in. Read-only during processing.
-- **Neo4j** — where the generated knowledge graph is stored: one `(:GraphVersion)` per build (frozen, with course name and document kind), one `(:Topic)` per syllabus chapter, one `(:Atom)` per learning atom, and `[:PREREQUISITE_OF]` prerequisite edges with confidence. Atoms keep their `source_ref` chunk ids, so every atom stays traceable back into `book_chunks`.
+- **Neo4j** — where the generated knowledge graph is stored: one `(:GraphVersion)` per build (frozen, with course name and document kind), the full course hierarchy `(:Course)-[:HAS_TOPIC]->(:Topic)-[:HAS_SECTION]->(:Section)-[:PART_OF]<- (:Atom)`, typed relationships `[:PREREQUISITE_OF]`, `[:RELATED_TO]`, `[:CONTRASTS_WITH]`, `[:HAS_MISCONCEPTION]` and `[:GROUNDED_IN]`, plus `(:Misconception)` and `(:SourceChunk)` nodes. Atoms keep their `source_ref` chunk ids (now first-class `GROUNDED_IN` edges), so every atom stays traceable back into `book_chunks`.
 
 Set the Neo4j connection in the repository root's `.env`:
 
@@ -24,7 +24,7 @@ All four have local defaults (`bolt://localhost:7687`, `neo4j`, `password`, `neo
 docker run --name neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/change-me neo4j:5
 ```
 
-Uniqueness constraints (`Atom(node_id, graph_version)`, `Topic(graph_version, title)`, `GraphVersion(version)`) are created automatically on the first store. The pipeline's Phase 8 `freeze.py` publishes through the same store, so the CLI pipeline and the web app write the same graph model.
+Uniqueness constraints (`Course(course_id)`, `GraphVersion(version)`, `Topic(graph_version, title)`, `Section(graph_version, section_id)`, `Atom(node_id, graph_version)`, `Misconception(graph_version, misconception_id)`, `SourceChunk(chunk_id)`) and lookup indexes are created automatically on the first store. The pipeline's Phase 8 `freeze.py` publishes through the same store, so the CLI pipeline and the web app write the same graph model.
 
 ## Run locally
 

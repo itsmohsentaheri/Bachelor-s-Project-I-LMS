@@ -36,7 +36,7 @@ from bachelor_s_project_i_lms.graph.atom_meta import ATOMS_PATH, load_atoms
 from bachelor_s_project_i_lms.graph.decompose import CHECKPOINT_PATH
 from bachelor_s_project_i_lms.graph.validate import FINAL_EDGES_PATH, _sccs
 
-from bachelor_s_project_i_lms.graph.paths import CHECKPOINTS
+from bachelor_s_project_i_lms.graph.paths import CHECKPOINTS, DATASET
 REVIEWED_ATOMS_PATH = CHECKPOINTS / "reviewed_atoms.json"
 REVIEWED_EDGES_PATH = CHECKPOINTS / "reviewed_edges.json"
 REPORT_PATH = CHECKPOINTS / "freeze_report.json"
@@ -110,6 +110,27 @@ def dedupe_edges(edge_rows: list[dict]) -> list[dict]:
     return list(best.values())
 
 
+def dedupe_temp_edges(edges: list[dict], id_map: dict[str, str]) -> list[dict]:
+    """Temp-level twin of ``dedupe_edges``: drop self-loops created by merged
+    duplicates and keep the best edge per (from_id, to_id) pair.
+
+    Keeps the prerequisite edges the rich builder sees identical to the rows
+    that are actually stored, so graph analytics and the stored DAG agree.
+    """
+    origin_rank = {"manual": 3, "cross_branch": 2, "local": 1}
+    best: dict[tuple[str, str], dict] = {}
+    for e in edges:
+        u, v = id_map[e["from_temp_id"]], id_map[e["to_temp_id"]]
+        if u == v:
+            continue
+        pair = (u, v)
+        current = best.get(pair)
+        if current is None or (e["confidence"], origin_rank.get(e.get("origin"), 0)) > (
+                current["confidence"], origin_rank.get(current.get("origin"), 0)):
+            best[pair] = e
+    return list(best.values())
+
+
 # ----------------------------- row building -----------------------------
 
 def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[list[dict], dict[str, str]]:
@@ -148,6 +169,7 @@ def build_edge_rows(edges: list[dict], id_map: dict[str, str],
         "from_id": id_map[e["from_temp_id"]],
         "to_id": id_map[e["to_temp_id"]],
         "confidence": float(e["confidence"]),
+        "weight": float(e["confidence"]),
         "rationale": e.get("rationale", ""),
         "origin": e.get("origin", "local"),
     } for e in edges]
@@ -273,17 +295,26 @@ def check_staleness(reviewed_atoms: list[dict], reviewed_edges: list[dict],
 # ----------------------------- publish -----------------------------
 
 def publish(session, atoms: list[dict], edges: list[dict], version: int = GRAPH_VERSION,
-             course: str = "", kind: str = "", notes: str = "") -> dict:
+             course: str = "", kind: str = "", notes: str = "",
+             tree: Optional[list[dict]] = None) -> dict:
     """Insert and freeze one version in Neo4j.
 
     ``session`` is a Neo4j driver session; the whole publish runs in one
     transaction (see ``neo4j_store.store_graph``), so a half-published version
-    can never exist.
+    can never exist. When ``tree`` is supplied, the full typed ontology
+    (Course/Topic/Section/Atom hierarchy, RELATED_TO/CONTRASTS_WITH,
+    misconceptions and provenance) is stored alongside the prerequisite edges.
     """
     node_rows, id_map = build_node_rows(atoms, version)
     edge_rows = build_edge_rows(edges, id_map, version)
+    kg = None
+    if tree is not None:
+        from bachelor_s_project_i_lms.graph.knowledge_graph import build_knowledge_graph
+
+        kg = build_knowledge_graph(atoms, edges, tree, version,
+                                   course=course, kind=kind, id_map=id_map)
     out = neo4j_store.store_graph(session, node_rows, edge_rows, version,
-                                  course=course, kind=kind, notes=notes)
+                                  course=course, kind=kind, notes=notes, kg=kg)
     out["id_map"] = id_map
     return out
 
@@ -320,8 +351,11 @@ def run(
     report_path: Path = REPORT_PATH,
     chunk_ids: Optional[set[str]] = None,
     check_db: bool = True,
+    course: str = "",
+    kind: str = "",
 ) -> dict:
     """Verify, gate and publish ``graph_v1`` (or dry-run the checks)."""
+    course = course or DATASET
     if not reviewed_atoms_path.exists() or not reviewed_edges_path.exists():
         raise RuntimeError("missing reviewed_atoms/reviewed_edges — run Phase 7 first")
     reviewed_atoms = json.loads(reviewed_atoms_path.read_text(encoding="utf-8"))
@@ -374,12 +408,14 @@ def run(
 
     notes = json.dumps({"source": "phase8", "inputs": report["inputs"]}, ensure_ascii=False)
     if session is not None:
-        published = publish(session, reviewed_atoms, reviewed_edges, version, notes=notes)
+        published = publish(session, reviewed_atoms, reviewed_edges, version,
+                            course=course, kind=kind, notes=notes, tree=tree)
     else:
         with neo4j_store.open_session() as neo_session:
-            published = publish(neo_session, reviewed_atoms, reviewed_edges, version, notes=notes)
+            published = publish(neo_session, reviewed_atoms, reviewed_edges, version,
+                                course=course, kind=kind, notes=notes, tree=tree)
 
-    report["published"] = {"n_nodes": published["n_nodes"], "n_edges": published["n_edges"]}
+    report["published"] = {k: published[k] for k in published if k != "id_map"}
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"= published graph_version {version} in Neo4j: {published['n_nodes']} nodes, "
           f"{published['n_edges']} edges, status=frozen")
@@ -389,4 +425,12 @@ def run(
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Gate and publish the reviewed graph to Neo4j")
+    parser.add_argument("--version", type=int, default=GRAPH_VERSION)
+    parser.add_argument("--course", default="", help="course name (default: LMS_DATASET)")
+    parser.add_argument("--kind", default="", choices=["", "textbook", "lecture_notes"])
+    parser.add_argument("--dry-run", action="store_true", help="run the gate, publish nothing")
+    args = parser.parse_args()
+    run(version=args.version, dry_run=args.dry_run, course=args.course, kind=args.kind)

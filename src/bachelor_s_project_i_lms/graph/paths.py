@@ -22,7 +22,11 @@ DATASET: str = os.environ.get("LMS_DATASET", "ai-engineering")
 CHECKPOINTS: Path = _GRAPH_DIR / DATASET / "checkpoints"
 
 # Course .md that declares the root chapters the graph is built from.
-COURSE_FILE: Path = _BASE_DIR / "courses" / "ai_engineering.md"
+_COURSE_FILES = {
+    "ai-engineering": "ai_engineering.md",
+    "computer-network": "computer_networks.md",
+}
+COURSE_FILE: Path = _BASE_DIR / "courses" / _COURSE_FILES.get(DATASET, "ai_engineering.md")
 
 # --- artifact paths -------------------------------------------------------
 TREE_PATH: Path = CHECKPOINTS / "tree.json"                 # decompose output

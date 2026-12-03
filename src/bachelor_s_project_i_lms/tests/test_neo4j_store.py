@@ -42,11 +42,16 @@ class _FakeSession:
         if "coalesce(max(g.version)" in query:
             return _Result(_Record({"next": 4}))
         if "count { MATCH" in query:
-            return _Result(_Record({"versions": 3, "topics": 6, "atoms": 40, "edges": 51}))
+            return _Result(_Record({
+                "versions": 3, "topics": 6, "sections": 0, "atoms": 40,
+                "misconceptions": 0, "chunks": 0, "edges": 51,
+                "related": 0, "contrasts": 0,
+            }))
         return _Result(None)
 
     def execute_write(self, work, *args):
-        def run_with_edge_count(tx, node_rows, edge_rows, version, course, kind, notes):
+        def run_with_edge_count(tx, node_rows, edge_rows, version, course, kind,
+                                notes, kg=None):
             original_run = tx.run
 
             def run(query, **params):
@@ -55,7 +60,7 @@ class _FakeSession:
                 return original_run(query, **params)
 
             tx.run = run
-            return work(tx, node_rows, edge_rows, version, course, kind, notes)
+            return work(tx, node_rows, edge_rows, version, course, kind, notes, kg)
 
         return run_with_edge_count(self.tx, *args)
 
@@ -93,11 +98,16 @@ def test_ensure_constraints_is_idempotent_cypher():
     session = _FakeSession()
     neo4j_store.ensure_constraints(session)
     queries = [q for q, _ in session.runs]
-    assert len(queries) == 3
+    assert len(queries) == len(neo4j_store.CONSTRAINTS + neo4j_store.EXTRA_CONSTRAINTS
+                             + neo4j_store.INDEXES)
     assert all("IF NOT EXISTS" in q for q in queries)
     assert any("REQUIRE g.version IS UNIQUE" in q for q in queries)
     assert any("REQUIRE (a.node_id, a.graph_version) IS UNIQUE" in q for q in queries)
     assert any("REQUIRE (t.graph_version, t.title) IS UNIQUE" in q for q in queries)
+    assert any("REQUIRE c.course_id IS UNIQUE" in q for q in queries)
+    assert any("REQUIRE (s.graph_version, s.section_id) IS UNIQUE" in q for q in queries)
+    assert any("REQUIRE (c.graph_version, c.chunk_id) IS UNIQUE" in q for q in queries)
+    assert any(q.startswith("CREATE INDEX") for q in queries)
 
 
 # ----------------------------- reading -----------------------------
@@ -112,7 +122,9 @@ def test_next_version_and_status_of():
 def test_graph_stats_counts_every_label():
     session = _FakeSession()
     stats = neo4j_store.graph_stats(session)
-    assert stats == {"versions": 3, "topics": 6, "atoms": 40, "edges": 51}
+    assert stats == {"versions": 3, "topics": 6, "sections": 0, "atoms": 40,
+                     "misconceptions": 0, "chunks": 0, "edges": 51,
+                     "related": 0, "contrasts": 0}
 
 
 # ----------------------------- writing -----------------------------
@@ -184,7 +196,7 @@ def test_store_graph_rejects_edge_count_mismatch():
     class _DroppingSession(_FakeSession):
         # simulates a server where an edge silently did not attach
         def execute_write(self, work, *args):
-            def run(tx, node_rows, edge_rows, version, course, kind, notes):
+            def run(tx, node_rows, edge_rows, version, course, kind, notes, kg=None):
                 original_run = tx.run
 
                 def run_with_drop(query, **params):
@@ -193,7 +205,7 @@ def test_store_graph_rejects_edge_count_mismatch():
                     return original_run(query, **params)
 
                 tx.run = run_with_drop
-                return work(tx, node_rows, edge_rows, version, course, kind, notes)
+                return work(tx, node_rows, edge_rows, version, course, kind, notes, kg)
 
             return run(self.tx, *args)
 

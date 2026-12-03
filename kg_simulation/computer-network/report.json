@@ -2,9 +2,11 @@
   "course": "computer-network",
   "graph_version": 3,
   "status": "frozen",
+  "schema_version": "2.0",
   "source": {
     "atoms": "src/bachelor_s_project_i_lms/graph/computer-network/checkpoints/atoms.json",
-    "final_edges": "src/bachelor_s_project_i_lms/graph/computer-network/checkpoints/final_edges.json"
+    "final_edges": "src/bachelor_s_project_i_lms/graph/computer-network/checkpoints/final_edges.json",
+    "tree": "src/bachelor_s_project_i_lms/graph/computer-network/checkpoints/tree.json"
   },
   "counts": {
     "atoms_in": 137,
@@ -14,7 +16,17 @@
     "edges_after_dedupe": 220,
     "topics": 8,
     "stored_atoms": 137,
-    "stored_edges": 220
+    "stored_edges": 220,
+    "n_topics": 8,
+    "n_sections": 20,
+    "n_prerequisite_edges": 220,
+    "n_related_edges": 46,
+    "n_contrast_edges": 1,
+    "n_misconceptions": 520,
+    "n_source_chunks": 323,
+    "n_foundational": 3,
+    "n_terminal": 28,
+    "max_learning_stage": 20
   },
   "gate": {
     "errors": [],
@@ -34,18 +46,33 @@
     "version": 3,
     "n_nodes": 137,
     "n_edges": 220,
-    "n_topics": 8
+    "n_topics": 8,
+    "n_atoms": 137,
+    "n_sections": 20,
+    "n_prerequisite_edges": 220,
+    "n_related_edges": 46,
+    "n_contrast_edges": 1,
+    "n_misconceptions": 520,
+    "n_source_chunks": 323,
+    "n_foundational": 3,
+    "n_terminal": 28,
+    "max_learning_stage": 20
   },
   "simulated_store_stats": {
     "versions": 3,
     "topics": 19,
+    "sections": 50,
     "atoms": 260,
-    "edges": 406
+    "misconceptions": 846,
+    "chunks": 510,
+    "edges": 406,
+    "related": 156,
+    "contrasts": 5
   },
   "node_id_sample": [
     "n_e6646345f61ab9368e6cf1dd",
     "n_2f02b90f89938dc3d4d286f1",
     "n_47676bb8dcb5dc99bbb39ebe"
   ],
-  "cypher_statements_executed": 39
+  "cypher_statements_executed": 102
 }
