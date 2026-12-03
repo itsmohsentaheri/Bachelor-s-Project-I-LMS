@@ -4,4 +4,4 @@
 
 **Work:** The extractor follows the textbook table of contents for a textbook, or derives headings from lecture notes. It produces 6–10 numbered roots and an objective, then checks that the generated Markdown parses correctly.
 
-**Output:** `course.md` in the request's temporary work directory. Extraction response caches live under `llm_cache/syllabus_extract/` in that same work directory. The whole directory is removed after the HTTP response.
+**Output:** `course.md` in the upload's persistent `.graph_jobs/<fingerprint>/graph_work/` directory. Extraction response caches live under `llm_cache/syllabus_extract/` in that same directory so retries can reuse the completed outline.

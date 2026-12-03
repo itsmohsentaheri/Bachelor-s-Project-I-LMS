@@ -1,4 +1,4 @@
-"""Unified LLM call layer with retry, error logging, and JSON schema parsing via OpenRouter."""
+"""Unified LLM call layer using Cloudflare's OpenAI-compatible API."""
 
 import json
 import logging
@@ -12,13 +12,14 @@ from knowledge_graph.db.events import log_event
 # بارگذاری متغیرهای محیطی
 load_dotenv()
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-LLM_MODEL = os.getenv("LLM_MODEL")
-BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
-# Explicit cap is required: without it OpenRouter reserves the model's full output
-# ceiling (131k tokens) against the account balance and rejects with 402 on low credit.
-# GLM reasoning models spend completion tokens on chain-of-thought before the JSON,
-# so this must comfortably cover reasoning + a full edge list (~200-800 tokens).
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+CLOUDFLARE_AUTH_TOKEN = os.getenv("CLOUDFLARE_AUTH_TOKEN", "")
+LLM_MODEL = os.getenv("LLM_MODEL", "@cf/openai/gpt-oss-20b")
+BASE_URL = os.getenv("BASE_URL") or (
+    f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1"
+    if CLOUDFLARE_ACCOUNT_ID else ""
+)
+# Keep a finite output cap so a long response cannot consume the full context.
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
 DEFAULT_PROMPT_VERSION = "v1"
 
@@ -29,16 +30,24 @@ T = TypeVar("T", bound=BaseModel)
 GenerateFn = Callable[[list[dict], Optional[str]], tuple[str, dict]]
 
 
-def _openrouter_generate(messages: list[dict], system: Optional[str]) -> tuple[str, dict]:
-    """ارسال درخواست به OpenRouter با استفاده از کلاینت استاندارد OpenAI."""
+def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[str, dict]:
+    """Send a chat completion to Cloudflare Workers AI."""
     from openai import OpenAI
 
-    api_key = os.getenv("OPENROUTER_API_KEY", OPENROUTER_API_KEY)
+    api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN", CLOUDFLARE_AUTH_TOKEN) or os.getenv("OPENROUTER_API_KEY", "")
     if not api_key:
-        raise RuntimeError("OPENROUTER_API_KEY is not set in environment or .env file.")
+        raise RuntimeError("CLOUDFLARE_AUTH_TOKEN is not set in environment or .env file.")
+
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", CLOUDFLARE_ACCOUNT_ID).strip()
+    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+        raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID.")
+
+    base_url = os.getenv("BASE_URL", BASE_URL) or f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+    if "<ACCOUNT_ID>" in base_url or "your-account-id" in base_url:
+        base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
 
     client = OpenAI(
-        base_url=BASE_URL,
+        base_url=base_url,
         api_key=api_key,
     )
 
@@ -47,7 +56,7 @@ def _openrouter_generate(messages: list[dict], system: Optional[str]) -> tuple[s
         formatted_messages.append({"role": "system", "content": system})
     formatted_messages.extend(messages)
 
-    model = os.getenv("LLM_MODEL", LLM_MODEL)
+    model = os.getenv("LLM_MODEL", LLM_MODEL) or "@cf/openai/gpt-oss-20b"
     response = client.chat.completions.create(
         model=model,
         messages=formatted_messages,
@@ -91,7 +100,7 @@ def call_llm(
     """
     فراخوانی مدل، اعتبارسنجی خروجی بر اساس Pydantic و لاگ کردن رخدادها در events.
     """
-    gen = generate or _openrouter_generate
+    gen = generate or _cloudflare_generate
     model_name = os.getenv("LLM_MODEL", LLM_MODEL)
     history_messages = list(messages)
     last_error: Optional[Exception] = None

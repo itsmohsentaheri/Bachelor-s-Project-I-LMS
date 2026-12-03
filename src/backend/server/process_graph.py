@@ -43,22 +43,25 @@ def _progress(stage: str, percent: float, message: str) -> None:
 def _preflight() -> None:
     """Prepare PostgreSQL chunk storage and verify dependencies before LLM calls."""
     _stage("Checking storage")
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ModuleNotFoundError:
+        pass
     url = os.environ.get("DATABASE_URL", "").strip()
-    if not url:
-        # The graph modules call load_dotenv() only at import time, which is after
-        # this check: load the project's .env here so a URL that lives only in the
-        # file (not the shell) is still seen. The child runs with cwd = project root.
-        try:
-            from dotenv import load_dotenv
-            load_dotenv()
-            url = os.environ.get("DATABASE_URL", "").strip()
-        except ModuleNotFoundError:
-            pass
     if not url:
         _die("Checking database", "DATABASE_URL is not set. Set it to the PostgreSQL URL and restart the server.")
         raise SystemExit(2)
     if not url.startswith(("postgresql://", "postgres://")):
         _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL.")
+        raise SystemExit(2)
+
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+        _die("Checking Cloudflare", "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env.")
+        raise SystemExit(2)
+    if not os.environ.get("CLOUDFLARE_AUTH_TOKEN", "").strip():
+        _die("Checking Cloudflare", "CLOUDFLARE_AUTH_TOKEN is not set in .env.")
         raise SystemExit(2)
 
     try:
@@ -186,14 +189,21 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
         raise ValueError("No readable text was found in the PDF. Scanned PDFs need OCR before upload.")
 
     _stage("Embedding and storing PDF chunks")
-    _progress("Embedding and storing PDF chunks", 20, f"Loading the embedding model for {len(chunks)} chunks. The first run may download the model.")
-    vector_search._model = vector_search._get_model()
-    batch_count = (len(chunks) + 31) // 32
+    chunk_ids = [chunk["chunk_id"] for chunk in chunks]
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         register_vector(conn)
         with conn.cursor() as cursor:
-            for batch_index, start in enumerate(range(0, len(chunks), 32), start=1):
-                batch = chunks[start : start + 32]
+            cursor.execute("SELECT chunk_id FROM book_chunks WHERE chunk_id = ANY(%s)", (chunk_ids,))
+            existing = {row[0] for row in cursor.fetchall()}
+            remaining = [chunk for chunk in chunks if chunk["chunk_id"] not in existing]
+            if remaining:
+                _progress("Embedding and storing PDF chunks", 20, f"Loading the embedding model for {len(remaining)} remaining chunks. The first run may download the model.")
+                vector_search._model = vector_search._get_model()
+            else:
+                _progress("Embedding and storing PDF chunks", 40, f"All {len(chunks)} PDF chunks are already saved.")
+            batch_count = max(1, (len(remaining) + 31) // 32)
+            for batch_index, start in enumerate(range(0, len(remaining), 32), start=1):
+                batch = remaining[start : start + 32]
                 embeddings = vector_search._model.encode(
                     [chunk["content"] for chunk in batch],
                     batch_size=32,
@@ -223,19 +233,31 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
                 )
                 _progress(
                     "Embedding and storing PDF chunks",
-                    20 + (20 * batch_index / batch_count),
-                    f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to PostgreSQL.",
+                    20 + (20 * (len(existing) + min(start + len(batch), len(remaining))) / max(len(chunks), 1)),
+                    f"Embedded and saved chunks {len(existing) + min(start + len(batch), len(remaining))} of {len(chunks)} to PostgreSQL.",
                 )
     print(f"= PostgreSQL stored {len(chunks)} chunks for this PDF", flush=True)
 
     workdir = csv_path.parent / f"{csv_path.stem}_work"
     workdir.mkdir(parents=True, exist_ok=True)
     course_file = workdir / "course.md"
+    completed_dir = workdir / "completed"
+    completed_dir.mkdir(parents=True, exist_ok=True)
+
+    def stage_complete(stage: str) -> bool:
+        return (completed_dir / f"{stage}.done").is_file()
+
+    def mark_stage_complete(stage: str) -> None:
+        (completed_dir / f"{stage}.done").write_text("done\n", encoding="utf-8")
     # Redirect the syllabus LLM cache too (module global, read at call time):
     # without this every upload writes cache files into the repo's courses/cache/.
     syllabus_extract.CACHE_DIR = workdir / "llm_cache" / "syllabus_extract"
     _stage("Extracting course outline")
-    syllabus_extract.extract_syllabus(pdf_path, kind, course_name, out_path=course_file)
+    if not stage_complete("outline") or not course_file.exists():
+        syllabus_extract.extract_syllabus(pdf_path, kind, course_name, out_path=course_file)
+        mark_stage_complete("outline")
+    else:
+        _progress("Extracting course outline", 50, "Reusing the saved course outline.")
 
     from knowledge_graph.stages.stage_03_decomposition import decompose
     from knowledge_graph.stages.stage_04_prerequisites import prereqs
@@ -251,11 +273,10 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     cross_path = checkpoints / "cross_edges.json"
     final_edges_path = checkpoints / "final_edges.json"
 
-    # Per-request isolation: every stage's run() takes explicit checkpoint paths
+    # Per-upload isolation: every stage's run() takes explicit checkpoint paths
     # (tree, edges, atoms, cross edges, final edges, report), so nothing is written
-    # into the repository's own committed checkpoints. What still needs patching
-    # are the values the stages read as module globals: the course file and the
-    # LLM cache directories (a temp dir per request).
+    # into the repository's shared checkpoints. Patch the values the stages read
+    # as module globals to this upload's persistent course file and LLM caches.
     decompose.COURSE_FILE = course_file
     decompose.CACHE_DIR = cache / "decompose"
     atom_meta.CACHE_DIR = cache / "atom_meta"
@@ -304,36 +325,56 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
             f"Analyzing topic at depth {depth}: {title}.",
         )
 
-    decompose.run(
-        resume=False,
-        tree_path=tree_path,
-        progress_callback=report_graph_chapter,
-        topic_callback=report_graph_topic,
-    )
+    if not stage_complete("tree"):
+        decompose.run(
+            resume=True,
+            tree_path=tree_path,
+            progress_callback=report_graph_chapter,
+            topic_callback=report_graph_topic,
+        )
+        mark_stage_complete("tree")
+    else:
+        _progress("Creating learning graph", 72, "Reusing the saved learning graph tree.")
     _stage("Finding prerequisites")
-    prereqs.run(tree_path=tree_path, edges_path=edges_path)
+    if not stage_complete("prerequisites") or not edges_path.exists():
+        prereqs.run(tree_path=tree_path, edges_path=edges_path)
+        mark_stage_complete("prerequisites")
+    else:
+        _progress("Finding prerequisites", 77, "Reusing saved prerequisite relationships.")
     _stage("Adding topic details")
-    atom_meta.run(
-        fetch=lambda query: db_fetch(query),
-        tree_path=tree_path,
-        atoms_path=atoms_path,
-    )
+    if not stage_complete("metadata") or not atoms_path.exists():
+        atom_meta.run(
+            fetch=lambda query: db_fetch(query),
+            tree_path=tree_path,
+            atoms_path=atoms_path,
+        )
+        mark_stage_complete("metadata")
+    else:
+        _progress("Adding topic details", 86, "Reusing saved topic details.")
     _stage("Connecting related topics")
-    cross_branch.run(
-        embed_fn=vector_search.embed,
-        atoms_path=atoms_path,
-        edges_path=cross_path,
-    )
+    if not stage_complete("cross_branch") or not cross_path.exists():
+        cross_branch.run(
+            embed_fn=vector_search.embed,
+            atoms_path=atoms_path,
+            edges_path=cross_path,
+        )
+        mark_stage_complete("cross_branch")
+    else:
+        _progress("Connecting related topics", 92, "Reusing saved cross-topic relationships.")
     _stage("Checking graph")
-    validate.run(
-        embed_fn=vector_search.embed,
-        tree_path=tree_path,
-        atoms_path=atoms_path,
-        local_path=edges_path,
-        cross_path=cross_path,
-        final_path=final_edges_path,
-        report_path=checkpoints / "validation_report.json",
-    )
+    if not stage_complete("validation") or not final_edges_path.exists():
+        validate.run(
+            embed_fn=vector_search.embed,
+            tree_path=tree_path,
+            atoms_path=atoms_path,
+            local_path=edges_path,
+            cross_path=cross_path,
+            final_path=final_edges_path,
+            report_path=checkpoints / "validation_report.json",
+        )
+        mark_stage_complete("validation")
+    else:
+        _progress("Checking graph", 96, "Reusing the validated graph.")
 
     atoms = json.loads(atoms_path.read_text(encoding="utf-8"))
     edges = json.loads(final_edges_path.read_text(encoding="utf-8"))
@@ -345,26 +386,31 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     _stage("Storing graph in Neo4j")
     from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
-    unique_atoms, id_map = freeze.dedupe_atoms(atoms)
-    with neo4j_store.open_session() as session:
-        version = neo4j_store.next_version(session)
-        node_rows, _ = freeze.build_node_rows(unique_atoms, version)
-        edge_rows = freeze.build_edge_rows(edges, id_map, version)
-        # merged duplicates can alias edges: drop resulting self-loops and
-        # keep the best edge per pair (the review phase's merge rules)
-        edge_rows = freeze.dedupe_edges(
-            [e for e in edge_rows if e["from_id"] != e["to_id"]]
-        )
-        published = neo4j_store.store_graph(
-            session, node_rows, edge_rows, version,
-            course=course_name, kind=kind,
-        )
-    print(f"= stored in Neo4j: graph version {version} "
-          f"({published['n_nodes']} atoms, {published['n_edges']} edges, "
-          f"{published['n_topics']} topics)", flush=True)
+    if not stage_complete("neo4j"):
+        unique_atoms, id_map = freeze.dedupe_atoms(atoms)
+        with neo4j_store.open_session() as session:
+            version = neo4j_store.next_version(session)
+            node_rows, _ = freeze.build_node_rows(unique_atoms, version)
+            edge_rows = freeze.build_edge_rows(edges, id_map, version)
+            # merged duplicates can alias edges: drop resulting self-loops and
+            # keep the best edge per pair (the review phase's merge rules)
+            edge_rows = freeze.dedupe_edges(
+                [e for e in edge_rows if e["from_id"] != e["to_id"]]
+            )
+            published = neo4j_store.store_graph(
+                session, node_rows, edge_rows, version,
+                course=course_name, kind=kind,
+            )
+        mark_stage_complete("neo4j")
+        print(f"= stored in Neo4j: graph version {version} "
+              f"({published['n_nodes']} atoms, {published['n_edges']} edges, "
+              f"{published['n_topics']} topics)", flush=True)
+    else:
+        _progress("Storing graph in Neo4j", 99, "This graph was already stored in Neo4j.")
 
     _stage("Writing CSV")
     review.export_nodes_csv(atoms, edges, csv_path)
+    mark_stage_complete("csv")
 
 
 def _stage(value: str) -> None:
@@ -395,8 +441,8 @@ def main() -> None:
             message = f"Python dependency is missing: {exc.name}. Install the project dependencies with uv sync."
         elif isinstance(exc, ValueError):
             message = str(exc)
-        elif "OPENROUTER_API_KEY" in str(exc):
-            message = "The server is missing its OPENROUTER_API_KEY configuration."
+        elif "CLOUDFLARE_AUTH_TOKEN" in str(exc):
+            message = "The server is missing its CLOUDFLARE_AUTH_TOKEN configuration."
         elif type(exc).__name__ == "GraphStoreError":
             # neo4j_store.GraphStoreError without importing it here: the graph
             # was rejected (duplicate ids, dangling edge, existing version).

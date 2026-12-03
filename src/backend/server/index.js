@@ -34,15 +34,19 @@ function updateJob(id, update) {
   jobs.set(id, { ...previous, ...update, stageStartedAt, updatedAt: now });
 }
 
-// Uploaded chunks and ordinary LMS data are stored in PostgreSQL; generated
-// knowledge graphs are stored in Neo4j, so the server needs
-// DATABASE_URL (plus OPENROUTER_API_KEY) before it can process anything — and
-// a reachable Neo4j server (NEO4J_URI / NEO4J_USERNAME / NEO4J_PASSWORD /
-// NEO4J_DATABASE in the project .env, local defaults bolt://localhost:7687 /
-// neo4j / password / neo4j). Warn loudly at startup instead of failing on
-// every upload.
-for (const name of ['DATABASE_URL', 'OPENROUTER_API_KEY']) {
-  if (!process.env[name]) console.warn(`[config] ${name} is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.`);
+// Python loads the project .env for processing; Node checks it too so valid
+// file-based config does not produce a misleading startup warning.
+function configured(name) {
+  if (process.env[name]) return true;
+  try {
+    const contents = fsSync.readFileSync(path.join(project, '.env'), 'utf8');
+    const match = contents.match(new RegExp(`^\\s*${name}\\s*=\\s*(.*?)\\s*$`, 'm'));
+    const value = match?.[1]?.replace(/^['\"]|['\"]$/g, '').trim();
+    return Boolean(value) && value !== 'your-account-id' && value !== '<ACCOUNT_ID>';
+  } catch { return false; }
+}
+for (const name of ['DATABASE_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AUTH_TOKEN']) {
+  if (!configured(name)) console.warn(`[config] ${name} is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.`);
 }
 
 // Locate a Python interpreter: PYTHON wins, then the project's own virtualenv
@@ -145,9 +149,24 @@ async function processUpload(req, res, url) {
     return json(res, 400, { error: 'The uploaded PDF is empty.' });
   }
 
-  const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'course-outline-'));
+  // Keep each upload's source, caches, and checkpoints on disk so a retry can
+  // continue from the last completed stage. The content hash prevents a file
+  // with the same name and size but different contents from reusing a run.
+  const fileName = decodeURIComponent(String(req.headers['x-file-name'] || 'upload.pdf')).slice(0, 255);
+  const fileMetadata = {
+    name: fileName,
+    size,
+    lastModified: String(req.headers['x-file-last-modified'] || ''),
+    type: String(req.headers['x-file-type'] || ''),
+    kind,
+    courseName: name
+  };
+  const contentHash = crypto.createHash('sha256').update(Buffer.concat(chunks)).digest('hex');
+  const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ ...fileMetadata, contentHash })).digest('hex');
+  const workdir = path.join(project, '.graph_jobs', fingerprint);
   const input = path.join(workdir, 'upload.pdf');
   const output = path.join(workdir, 'graph.csv');
+  let resumeState = null;
   try {
     if (!fsSync.existsSync(processor)) {
       updateJob(jobId, { status: 'failed', stage: 'Starting processor', error: 'The graph processor file is missing from this deployment.' });
@@ -157,8 +176,19 @@ async function processUpload(req, res, url) {
       updateJob(jobId, { status: 'failed', stage: 'Starting processor', error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
       return json(res, 500, { error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
     }
-    await fs.writeFile(input, Buffer.concat(chunks), { flag: 'wx' });
-    updateJob(jobId, { percent: 5, stage: 'Starting processor', message: 'PDF received. Checking storage and starting the graph processor.' });
+    await fs.mkdir(workdir, { recursive: true });
+    const manifestPath = path.join(workdir, 'job.json');
+    try { resumeState = JSON.parse(await fs.readFile(manifestPath, 'utf8')); } catch { resumeState = null; }
+    const canResume = resumeState?.fingerprint === fingerprint && fsSync.existsSync(input);
+    if (!canResume) await fs.writeFile(input, Buffer.concat(chunks));
+    const manifest = { fingerprint, metadata: fileMetadata, contentHash, progress: canResume ? resumeState.progress : null, updatedAt: new Date().toISOString() };
+    await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+    updateJob(jobId, {
+      resumed: Boolean(canResume),
+      percent: canResume ? Math.max(5, Number(resumeState?.progress?.percent) || 5) : 5,
+      stage: canResume ? (resumeState?.progress?.stage || 'Resuming previous run') : 'Starting processor',
+      message: canResume ? `This file matches the previous upload. Resuming from ${resumeState?.progress?.stage || 'the last saved checkpoint'}.` : 'PDF received. Checking storage and starting the graph processor.'
+    });
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const python = findPython();
     const result = await new Promise((resolve, reject) => {
@@ -175,11 +205,13 @@ async function processUpload(req, res, url) {
         for (const line of lines) {
           try {
             const event = JSON.parse(line);
-            if (event.event === 'progress') updateJob(jobId, {
-              stage: event.stage,
-              percent: Math.max(5, Math.min(99, Math.round(event.percent))),
-              message: event.message || event.stage
-            });
+            if (event.event === 'progress') {
+              const progress = { stage: event.stage, percent: Math.max(Number(jobs.get(jobId)?.percent) || 0, 5, Math.min(99, Math.round(event.percent))), message: event.message || event.stage };
+              updateJob(jobId, progress);
+              manifest.progress = progress;
+              manifest.updatedAt = new Date().toISOString();
+              try { fsSync.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)); } catch { /* a progress write must not stop graph processing */ }
+            }
           } catch { /* non-JSON output is retained for failure diagnostics */ }
         }
       });
@@ -224,6 +256,9 @@ async function processUpload(req, res, url) {
     });
     res.end(contents);
     updateJob(jobId, { status: 'complete', stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' });
+    manifest.progress = { stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' };
+    manifest.updatedAt = new Date().toISOString();
+    await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
   } catch (error) {
     console.error('Course processing error:', error);
     if (!res.headersSent) {
@@ -233,9 +268,7 @@ async function processUpload(req, res, url) {
       updateJob(jobId, { status: 'failed', stage: 'Starting processor', error: errorText, message: errorText });
       json(res, 500, { error: errorText, stage: 'Starting processor' });
     }
-  } finally {
-    await fs.rm(workdir, { recursive: true, force: true }).catch(() => {});
-  }
+  } finally { /* persistent workdir holds resumable checkpoints for the next upload */ }
 }
 
 const server = http.createServer(async (req, res) => {

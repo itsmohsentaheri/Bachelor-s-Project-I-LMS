@@ -34,6 +34,7 @@ async function watchProgress(jobId, isActive) {
       if (response.ok) {
         const state = await response.json();
         showProgress(state);
+        if (state.resumed) notice.textContent = 'This file matches a previous upload. Resuming from its saved progress.';
         if (state.status === 'complete' || state.status === 'failed') return;
       }
     } catch { /* the upload request will report a server disconnect */ }
@@ -186,6 +187,8 @@ processButton.addEventListener('click', async () => {
       request.responseType = 'blob';
       request.setRequestHeader('Content-Type', 'application/pdf');
       request.setRequestHeader('X-File-Name', encodeURIComponent(item.file.name));
+      request.setRequestHeader('X-File-Last-Modified', String(item.file.lastModified || ''));
+      request.setRequestHeader('X-File-Type', item.file.type || 'application/pdf');
       request.setRequestHeader('X-Job-Id', jobId);
       request.upload.addEventListener('progress', event => {
         if (event.lengthComputable) showProgress({ stage: 'Uploading PDF', percent: 5 * event.loaded / event.total, message: `Uploading PDF: ${formatSize(event.loaded)} of ${formatSize(event.total)}.` });
