@@ -1,0 +1,10 @@
+{
+  "name": "bachelor-lms-server",
+  "version": "1.0.0",
+  "description": "Teacher Agent web app: upload a PDF, get its learning graph as CSV.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "private": true
+}

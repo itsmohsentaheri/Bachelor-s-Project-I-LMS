@@ -4,7 +4,7 @@ Reproduces the deterministic tail of the pipeline against real checkpoint data
 without PostgreSQL, embeddings, an LLM, or a live Neo4j server. Run with the
 project virtualenv from the repo root:
 
-    .venv/bin/python kg_simulation/simulate_kg.py
+    .venv/bin/python src/agent/gen_graph/simulate_kg.py
 """
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "src")
-from bachelor_s_project_i_lms.graph import freeze, neo4j_store  # noqa: E402
+sys.path.insert(0, "src/agent/gen_graph")
+sys.path.insert(0, "src/data")
+from knowledge_graph.graph import freeze, neo4j_store  # noqa: E402
 
-ROOT = Path("src/bachelor_s_project_i_lms/graph")
-OUT = Path("kg_simulation")
+ROOT = Path("src/data/graph_runs")
+OUT = Path("src/data/neo4j_simulation")
 COURSES = ["pattern-lecture-2", "ai-engineering", "computer-network"]
 
 

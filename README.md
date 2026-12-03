@@ -1,48 +1,26 @@
 # Bachelor's Project I — LMS
 
-An LLM-powered learning-management backend: turn a course PDF (textbook or lecture
-notes) into a prerequisite **knowledge graph** of atomic learning units, grounded in
-book chunks stored in a pgvector database.
+An LLM-powered learning-management project that builds a prerequisite knowledge graph from course material grounded in textbook chunks stored in PostgreSQL with pgvector.
 
 ## Layout
 
-| Path | What it is |
-| --- | --- |
-| `src/bachelor_s_project_i_lms/` | The Python package — the graph-building pipeline |
-| `teacher_agent_web/` | Teacher Agent web app: upload a course PDF, get the learning graph (CSV + Neo4j). See [its README](teacher_agent_web/README.md) |
-| `src/bachelor_s_project_i_lms/scripts/chunk.ipynb` | Book ingestion notebook: chunk + embed a book PDF into the `book_chunks` table |
+- `src/frontend/` contains the browser interface.
+- `src/backend/server/` contains the Node.js web server, its Python processing helpers, and server setup instructions.
+- `src/agent/gen_graph/knowledge_graph/` contains the Python graph pipeline package.
+- `src/agent/gen_graph/simulate_kg.py` replays saved graph checkpoints against an in-memory Neo4j simulation.
+- `src/data/courses/` contains course outlines; `src/data/prompts/` contains LLM prompt templates.
+- `src/data/graph_runs/` contains saved graph checkpoints and review artifacts.
+- `src/data/neo4j_simulation/` contains offline simulation outputs.
 
-### The package
-
-- `graph/` — the pipeline: syllabus extraction, topic decomposition, prerequisite
-  edges, atom metadata, cross-chapter edges, validation, review, freeze. The frozen
-  graph is published to Neo4j (`neo4j_store.py`).
-- `db/` — PostgreSQL: the `book_chunks` vector store (`vector_search.py`), ORM
-  session/models, the append-only event log, and `schema.sql` (the tutor runtime
-  tables: items, learners, node_state, events).
-- `llm/` — the OpenRouter client with Pydantic-validated outputs.
-- `courses/` — course outline `.md` files (the pipeline's input contract).
-- `tests/` — pytest suite (`pytest.ini` sets `pythonpath = src`).
+The pipeline package is organized into `graph/` (pipeline stages and Neo4j publishing), `db/` (PostgreSQL and vector search), `llm/` (LLM client and schemas), and `tests/`. The ingestion notebook is in `src/agent/gen_graph/knowledge_graph/scripts/chunk.ipynb`.
 
 ## Storage
 
-- **PostgreSQL + pgvector** — `book_chunks` (the retrieval source) and the tutor
-  runtime tables.
-- **Neo4j** — the generated knowledge graph: `(:GraphVersion)`, `(:Topic)`,
-  `(:Atom)` nodes and `[:HAS_TOPIC]`, `[:IN_TOPIC]`, `[:PREREQUISITE_OF]`
-  relationships; one frozen `:GraphVersion` per built graph.
+- PostgreSQL with pgvector stores source `book_chunks` used for retrieval.
+- Neo4j stores versioned graphs with topic, atom, and prerequisite relationships.
 
 ## Setup
 
-```bash
-uv sync                                # Python dependencies
-uv pip install sentence-transformers   # embedding stack used by the pipeline
-pytest                                 # test suite
-```
+Install Python dependencies from the repository root with `uv sync`; the embedding stack can be installed with `uv pip install sentence-transformers`. Configure `DATABASE_URL`, `OPENROUTER_API_KEY`, and the `NEO4J_*` values in the root `.env` file.
 
-Set in the repo root `.env`: `DATABASE_URL` (the pgvector database the ingestion
-notebook fills), `OPENROUTER_API_KEY` (LLM calls) and the `NEO4J_*` variables
-(`NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, `NEO4J_DATABASE`).
-
-For the web app (upload a course PDF, download the graph CSV, graph stored in
-Neo4j), see [teacher_agent_web/README.md](teacher_agent_web/README.md).
+For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
