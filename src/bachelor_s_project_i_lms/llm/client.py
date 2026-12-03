@@ -14,7 +14,7 @@ load_dotenv()
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL")
-OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 # Explicit cap is required: without it OpenRouter reserves the model's full output
 # ceiling (131k tokens) against the account balance and rejects with 402 on low credit.
 # GLM reasoning models spend completion tokens on chain-of-thought before the JSON,
@@ -38,7 +38,7 @@ def _openrouter_generate(messages: list[dict], system: Optional[str]) -> tuple[s
         raise RuntimeError("OPENROUTER_API_KEY is not set in environment or .env file.")
 
     client = OpenAI(
-        base_url=OPENROUTER_BASE_URL,
+        base_url=BASE_URL,
         api_key=api_key,
     )
 

@@ -1,0 +1,13 @@
+{
+  "roots": [
+    "Introduction and Table of Contents",
+    "Linear Regression Definition",
+    "Least Squares Objective Function",
+    "Closed Form Solution",
+    "Gradient Descent Method",
+    "Model Complexity and Overfitting",
+    "Locally Weighted Linear Regression",
+    "Probabilistic Interpretation of Least Squares",
+    "Lecture Summary Overview"
+  ]
+}

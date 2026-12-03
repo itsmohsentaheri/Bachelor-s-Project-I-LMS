@@ -17,8 +17,8 @@ from bachelor_s_project_i_lms.llm.schemas import DecomposeOutput
 MAX_DEPTH = 4
 TOP_K_CHUNKS = 8
 COURSE_FILE = Path(__file__).resolve().parent.parent / "courses" / "ai_engineering.md"
-CHECKPOINT_PATH = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "tree.json"
-CACHE_DIR = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "llm_cache"
+CHECKPOINT_PATH = Path(__file__).resolve().parent / "ai-engineering" / "checkpoints" / "tree.json"
+CACHE_DIR = Path(__file__).resolve().parent / "ai-engineering" / "checkpoints" / "llm_cache"
 
 
 def _norm(title: str) -> str:
@@ -167,11 +167,11 @@ def iter_atoms(tree: list[dict]):
 
 # ----------------------------- entry point -----------------------------
 
-def run(generate=None, resume: bool = True) -> list[dict]:
+def run(generate=None, resume: bool = True, tree_path: Path = CHECKPOINT_PATH) -> list[dict]:
     """Build the full topic tree for all roots. Safe to interrupt: results are cached."""
     roots = load_roots(COURSE_FILE)
     tree: list[dict] = []
-    done = {n["temp_id"] for n in (load_checkpoint() or [])} if resume else set()
+    done = {n["temp_id"] for n in (load_checkpoint(tree_path) or [])} if resume else set()
 
     for r in roots:
         root_node = _new_node(r, summary="", parent_tid=None, depth=0, root=r)
@@ -180,7 +180,7 @@ def run(generate=None, resume: bool = True) -> list[dict]:
             continue
         expand(root_node, generate=generate)
         tree.append(root_node)
-        save_checkpoint(tree)  # save after every root so a crash loses at most one chapter
+        save_checkpoint(tree, tree_path)  # save after every root so a crash loses at most one chapter
     return tree
 
 

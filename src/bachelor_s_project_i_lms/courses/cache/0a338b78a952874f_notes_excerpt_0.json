@@ -1,0 +1,22 @@
+{
+  "headings": [
+    "Introduction",
+    "Linear Regression",
+    "Objective Function",
+    "Closed Form Solution",
+    "Gradient Descent Method",
+    "Model Complexity",
+    "Locally Weighted Linear Regression",
+    "Probabilistic Interpretation of Least Squared Method",
+    "Lecture Summary",
+    "Table of Contents",
+    "Regression",
+    "What is Regression",
+    "What is Linear Regression",
+    "Some Examples",
+    "Linear Regression Definition",
+    "Least Squared Method",
+    "Parameter Estimation by Gradient Descent",
+    "Implementation of Gradient Descent"
+  ]
+}

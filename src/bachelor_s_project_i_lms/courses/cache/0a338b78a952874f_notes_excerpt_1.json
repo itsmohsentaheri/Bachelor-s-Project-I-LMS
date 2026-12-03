@@ -1,0 +1,20 @@
+{
+  "headings": [
+    "Introduction",
+    "Linear Regression",
+    "Objective Function",
+    "Closed Form Solution",
+    "Gradient Descent Method",
+    "Model Complexity",
+    "Locally Weighted Linear Regression",
+    "Probabilistic Interpretation of Least Squared Method",
+    "Lecture Summary",
+    "Parameter Estimation by Gradient Descent",
+    "Implementation of Gradient Descent",
+    "Stochastic and Batch Gradient Descent",
+    "Overfitting and Underfitting",
+    "Gaussian Noise",
+    "Independently Identically Distributed",
+    "Likelihood Function"
+  ]
+}
