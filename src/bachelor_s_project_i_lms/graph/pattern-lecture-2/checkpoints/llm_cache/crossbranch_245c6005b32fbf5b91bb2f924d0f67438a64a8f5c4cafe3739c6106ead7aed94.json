@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding how leaderboards aggregate benchmark performance and how compute constraints influence benchmark selection is not required to identify scalability bottlenecks such as memory or decoding constraints in foundation model applications."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowledge of scalability bottlenecks in foundation model applications is not necessary to explain how public leaderboards aggregate model performance or how compute constraints affect benchmark selection."
+  }
+}

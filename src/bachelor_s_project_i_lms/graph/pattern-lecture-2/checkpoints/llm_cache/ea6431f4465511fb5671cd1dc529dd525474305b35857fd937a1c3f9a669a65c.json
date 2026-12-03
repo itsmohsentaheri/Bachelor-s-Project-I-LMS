@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "Build vs. Buy Decision Axes",
+      "summary": "The seven evaluation axes used to compare hosting a model in-house versus using a model API, including data privacy, data lineage, performance, functionality, control, and cost.",
+      "is_atomic": true
+    },
+    {
+      "title": "Cost and Time Trade-offs",
+      "summary": "Comparing the effort and expense of adapting an existing model versus building one from scratch, including data requirements, time to market, and the risk of provider price changes.",
+      "is_atomic": true
+    },
+    {
+      "title": "Strategic and Risk Factors",
+      "summary": "Deciding whether to keep AI in-house due to existential business threats versus outsourcing, and evaluating vendor viability and technology longevity.",
+      "is_atomic": true
+    }
+  ]
+}

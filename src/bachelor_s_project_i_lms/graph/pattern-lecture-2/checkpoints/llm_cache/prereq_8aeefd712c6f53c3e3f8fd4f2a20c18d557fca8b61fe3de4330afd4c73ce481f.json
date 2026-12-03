@@ -1,0 +1,28 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Leniency Bias",
+      "dependent": "Degenerate Feedback Loops",
+      "confidence": 0.7,
+      "rationale": "Leniency bias introduces systematically positive feedback into the dataset, which can be amplified by feedback loops that attract users who reinforce those preferences."
+    },
+    {
+      "prerequisite": "Randomness Bias",
+      "dependent": "Degenerate Feedback Loops",
+      "confidence": 0.6,
+      "rationale": "Random feedback introduces noise into the system, which can be amplified by feedback loops that attract users who reinforce those preferences."
+    },
+    {
+      "prerequisite": "Position Bias",
+      "dependent": "Degenerate Feedback Loops",
+      "confidence": 0.6,
+      "rationale": "Position bias influences user perception and clicking behavior, which can be amplified by feedback loops that attract users who reinforce those preferences."
+    },
+    {
+      "prerequisite": "Degenerate Feedback Loops",
+      "dependent": "Model-Driven Bias Amplification",
+      "confidence": 0.8,
+      "rationale": "Degenerate feedback loops alter product focus and amplify existing biases, which can lead to models being trained on datasets that include previous model outputs, further amplifying existing dataset biases."
+    }
+  ]
+}

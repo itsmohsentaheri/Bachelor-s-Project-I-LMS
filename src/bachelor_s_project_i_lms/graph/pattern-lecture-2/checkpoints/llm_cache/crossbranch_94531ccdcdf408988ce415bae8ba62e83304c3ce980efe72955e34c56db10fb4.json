@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding how a model router and gateway operate is not required to select between general-purpose and domain-specific foundation models based on application requirements."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Selecting between general-purpose and domain-specific models is not required to understand how a model router selects specialized models or how a gateway provides a unified interface."
+  }
+}

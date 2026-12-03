@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Building a custom leaderboard by selecting public benchmarks does not require first mastering the design of a full custom evaluation pipeline with guidelines, rubrics, and iteration; leaderboard construction is a narrower task that can be understood independently."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Designing a custom evaluation pipeline does not depend on knowing how to build a custom leaderboard, since pipeline design covers broader steps such as rubric creation and method selection that are not predicated on leaderboard construction."
+  }
+}

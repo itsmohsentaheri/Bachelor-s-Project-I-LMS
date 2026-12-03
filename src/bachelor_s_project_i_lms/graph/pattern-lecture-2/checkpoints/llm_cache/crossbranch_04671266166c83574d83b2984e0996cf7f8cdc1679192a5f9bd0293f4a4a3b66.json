@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Adapter-based finetuning is a specific technique within the broader category of adapting foundation models, so mastering it is not required to understand the general concept of adaptation."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding that foundation models are adapted via fine-tuning provides the necessary context to grasp the specific mechanism of adapter-based finetuning."
+  }
+}

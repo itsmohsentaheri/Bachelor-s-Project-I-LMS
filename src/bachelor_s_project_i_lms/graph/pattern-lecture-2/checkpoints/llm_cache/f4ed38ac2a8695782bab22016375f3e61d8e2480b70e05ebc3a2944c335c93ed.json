@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "Foundation Models vs Traditional ML Models",
+      "summary": "Comparing the characteristics, strengths, and weaknesses of foundation models versus traditional machine learning models in application development.",
+      "is_atomic": true
+    },
+    {
+      "title": "Hybrid System Architecture",
+      "summary": "Designing real-world systems that integrate both traditional ML models and foundation models to handle different tasks within a single pipeline.",
+      "is_atomic": true
+    },
+    {
+      "title": "Adapting Foundation Models",
+      "summary": "Techniques for customizing foundation models to specific application needs, including prompt engineering and fine-tuning approaches.",
+      "is_atomic": true
+    }
+  ]
+}

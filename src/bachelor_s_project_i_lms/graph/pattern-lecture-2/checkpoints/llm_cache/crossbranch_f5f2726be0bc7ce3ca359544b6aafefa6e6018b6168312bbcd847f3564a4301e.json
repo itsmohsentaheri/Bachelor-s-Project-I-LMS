@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how to compare hosting models in-house versus using an API does not require first knowing the differences between foundation models and traditional ML models; the build-vs-buy decision can be analyzed independently of model taxonomy."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Comparing foundation models to traditional ML models does not require mastering the seven build-vs-buy evaluation axes, as the former concerns model characteristics while the latter concerns deployment and hosting trade-offs."
+  }
+}

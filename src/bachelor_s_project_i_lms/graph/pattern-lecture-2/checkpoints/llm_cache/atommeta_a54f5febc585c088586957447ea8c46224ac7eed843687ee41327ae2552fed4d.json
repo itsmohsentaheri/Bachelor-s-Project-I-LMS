@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can distinguish between gibberish outputs and coherent but potentially inaccurate outputs by applying domain knowledge to verify plausibility.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "coherent_means_accurate",
+      "description": "Believing that fluent and well-structured text is always factually correct."
+    },
+    {
+      "id": "gibberish_only_issue",
+      "description": "Assuming that obvious gibberish is the primary risk, while overlooking subtle hallucinations in coherent outputs."
+    },
+    {
+      "id": "ai_can_always_judge",
+      "description": "Thinking AI evaluation tools can reliably detect all inaccuracies without human domain expertise."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p187_287",
+    "chunk_p188_288",
+    "chunk_p191_294"
+  ]
+}

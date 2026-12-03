@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding pre-training does not require knowing why models use tokens instead of words or characters; pre-training can be described conceptually without tokenizer details."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Explaining tokenization as a processing unit does not depend on mastering the pre-training phase; tokenization is a separate architectural concept that can be understood independently."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Position bias concerns how option presentation affects user perception, which is unrelated to the need for hiring annotators to fact-check data errors."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Fact-checking annotations addresses data quality processes and does not provide foundational knowledge required to understand how presentation position influences user perception."
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can identify conversational feedback signals derived from user actions such as regeneration, conversation length, and dialogue diversity.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "regeneration_always_negative",
+      "description": "Believing that regeneration always indicates user dissatisfaction with the first response."
+    },
+    {
+      "id": "long_conversation_always_positive",
+      "description": "Assuming that a longer conversation length always signals user satisfaction regardless of application type."
+    },
+    {
+      "id": "diversity_ignores_repetition",
+      "description": "Thinking dialogue diversity can be assessed without considering whether the bot is repeating the same lines."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p503_766",
+    "chunk_p504_767"
+  ]
+}

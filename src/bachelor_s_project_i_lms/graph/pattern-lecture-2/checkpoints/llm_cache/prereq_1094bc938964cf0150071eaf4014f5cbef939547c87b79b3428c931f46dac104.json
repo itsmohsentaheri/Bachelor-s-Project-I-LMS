@@ -1,0 +1,22 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Context Construction",
+      "dependent": "Context Augmentation",
+      "confidence": 0.9,
+      "rationale": "Context Augmentation relies on the foundational process of Context Construction to gather and provide external data via APIs and web search."
+    },
+    {
+      "prerequisite": "Context Construction",
+      "dependent": "Restricting Model Knowledge to Context",
+      "confidence": 0.85,
+      "rationale": "Restricting model knowledge requires first establishing what context is provided through Context Construction before applying constraints to exclude external knowledge."
+    },
+    {
+      "prerequisite": "Context Construction",
+      "dependent": "In-Context Learning",
+      "confidence": 0.8,
+      "rationale": "In-Context Learning depends on Context Construction to deliver the prompt examples and context that activate model capabilities."
+    }
+  ]
+}

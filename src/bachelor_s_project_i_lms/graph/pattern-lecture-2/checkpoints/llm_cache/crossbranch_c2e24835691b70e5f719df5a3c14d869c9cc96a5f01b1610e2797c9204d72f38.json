@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Building a custom leaderboard requires selecting benchmarks and defining evaluation criteria, not necessarily knowing how to assess dataset quality via downstream model performance."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Assessing dataset quality through downstream model performance does not depend on the ability to construct a custom leaderboard for specific applications."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding synthetic data generation is not required to explain benchmark contamination or transparency needs."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowledge of benchmark contamination is not required to explain how foundation models generate synthetic instruction data."
+  }
+}

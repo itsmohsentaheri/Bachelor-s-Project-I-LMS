@@ -23,9 +23,7 @@ from bachelor_s_project_i_lms.graph.decompose import CHECKPOINT_PATH, _norm, loa
 from bachelor_s_project_i_lms.graph.prereq_prompts import LOCAL_PREREQ_SYSTEM, build_local_prereq_messages
 from bachelor_s_project_i_lms.llm.client import call_llm
 from bachelor_s_project_i_lms.llm.schemas import LocalPrereqOutput
-
-EDGES_PATH = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "edges.json"
-CACHE_DIR = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "llm_cache"  # shared with decompose
+from bachelor_s_project_i_lms.graph.paths import CACHE_DIR, EDGES_PATH
 
 
 # ----------------------------- LLM + cache -----------------------------

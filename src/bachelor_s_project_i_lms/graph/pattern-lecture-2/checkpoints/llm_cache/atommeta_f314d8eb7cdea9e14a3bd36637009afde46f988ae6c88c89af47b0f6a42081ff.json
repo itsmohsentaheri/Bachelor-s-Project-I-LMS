@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can identify types of data duplication and apply filtering heuristics to build a high-quality training corpus.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "exact_match_only",
+      "description": "Believing that only exact document matches count as duplicates, ignoring near-duplicates at paragraph, sentence, or token levels."
+    },
+    {
+      "id": "order_irrelevant",
+      "description": "Assuming that two lists with the same items in different order are not duplicates."
+    },
+    {
+      "id": "dedup_before_filter",
+      "description": "Thinking that deduplication must always happen before filtering out low-quality data, regardless of which step is more time-consuming."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p424_654",
+    "chunk_p423_653",
+    "chunk_p421_650"
+  ]
+}

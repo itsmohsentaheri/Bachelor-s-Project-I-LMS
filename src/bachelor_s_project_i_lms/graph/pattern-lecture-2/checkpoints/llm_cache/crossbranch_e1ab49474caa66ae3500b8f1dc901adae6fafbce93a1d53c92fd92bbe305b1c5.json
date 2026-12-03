@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Context construction focuses on gathering information for a model query, which is a foundational step that does not require understanding how agents autonomously use tools to solve complex tasks."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Understanding how context is constructed via retrieval and RAG pipelines is necessary before learning how the agentic pattern extends RAG to enable autonomous tool use and action."
+  }
+}

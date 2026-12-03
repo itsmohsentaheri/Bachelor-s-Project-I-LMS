@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding data contamination and benchmark transparency is not required to learn how to assess dataset quality using downstream model performance tasks."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowing how to evaluate downstream model performance is not necessary to understand how data contamination occurs or why transparency in benchmark selection matters."
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Defining Evaluation Criteria",
+      "dependent": "Tying Evaluation Metrics to Business Metrics",
+      "confidence": 0.8,
+      "rationale": "Specific evaluation dimensions and standards must be established before they can be aligned with business goals."
+    },
+    {
+      "prerequisite": "Defining Evaluation Criteria",
+      "dependent": "Validating and Refining Rubrics",
+      "confidence": 0.9,
+      "rationale": "Evaluation criteria must be defined before rubrics can be tested for ambiguity and consistency."
+    },
+    {
+      "prerequisite": "Tying Evaluation Metrics to Business Metrics",
+      "dependent": "Validating and Refining Rubrics",
+      "confidence": 0.7,
+      "rationale": "Business alignment should be validated alongside technical consistency during rubric refinement."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can select a foundation model based on its multilingual capabilities and language support requirements for a target application.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "all_models_support_all_languages",
+      "description": "Assuming that every foundation model supports all languages equally well."
+    },
+    {
+      "id": "multilingual_means_fluent",
+      "description": "Believing that multilingual training data guarantees high fluency in every supported language."
+    },
+    {
+      "id": "language_support_is_static",
+      "description": "Thinking that a model's language capabilities cannot be improved through fine-tuning or post-training."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p8_8",
+    "chunk_p79_115",
+    "chunk_p529_802"
+  ]
+}

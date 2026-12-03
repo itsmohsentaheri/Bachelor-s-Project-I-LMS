@@ -26,7 +26,7 @@ from typing import Optional
 from bachelor_s_project_i_lms.graph.atom_meta import load_atoms
 from bachelor_s_project_i_lms.graph.validate import _sccs, break_cycles
 
-CHECKPOINTS = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints"
+from bachelor_s_project_i_lms.graph.paths import CHECKPOINTS
 NODES_CSV = CHECKPOINTS / "nodes.csv"
 GRAPH_MMD = CHECKPOINTS / "graph.mmd"
 EDITS_PATH = CHECKPOINTS / "review_edits.json"

@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can remove extraneous formatting tokens, PII, sensitive data, copyrighted data, toxic content, and low-quality examples from a dataset using heuristics such as keyword filtering, length checks, and source-based filtering.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "practical",
+  "common_misconceptions": [
+    {
+      "id": "cleaning_is_only_about_removing_html",
+      "description": "Believing data cleaning only involves removing HTML tags rather than also filtering PII, toxic content, and low-quality examples."
+    },
+    {
+      "id": "order_does_not_matter",
+      "description": "Assuming the order of cleaning and filtering steps does not affect compute time and efficiency."
+    },
+    {
+      "id": "modify_in_place_is_safe",
+      "description": "Thinking it is safe to change data in place without keeping a copy of the original dataset."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p425_655",
+    "chunk_p416_641",
+    "chunk_p421_650"
+  ]
+}

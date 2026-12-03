@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Assessing dataset quality via downstream model performance does not require prior mastery of generation-specific criteria such as fluency, coherence, or safety."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Identifying criteria for evaluating generated text is not necessary to understand how to measure dataset quality through downstream task performance."
+  }
+}

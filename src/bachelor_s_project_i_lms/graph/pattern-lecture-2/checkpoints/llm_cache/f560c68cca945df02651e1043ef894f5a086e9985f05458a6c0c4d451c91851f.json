@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "Defining Evaluation Criteria",
+      "summary": "Establishing the specific dimensions and standards used to assess model outputs before creating scoring rubrics.",
+      "is_atomic": true
+    },
+    {
+      "title": "Creating Scoring Rubrics with Examples",
+      "summary": "Developing detailed scoring guides with concrete examples for each score level to ensure consistent evaluation by human scorers and AI judges.",
+      "is_atomic": true
+    },
+    {
+      "title": "Tying Evaluation Metrics to Business Metrics",
+      "summary": "Aligning technical evaluation criteria with the business goals and outcomes the application is designed to achieve.",
+      "is_atomic": true
+    },
+    {
+      "title": "Validating and Refining Rubrics",
+      "summary": "Testing rubrics with human scorers to identify ambiguity and iterating until scoring is consistent and unambiguous.",
+      "is_atomic": true
+    }
+  ]
+}

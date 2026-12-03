@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Understanding how to route queries to specialized models does not require first understanding what foundation models are or their core characteristics."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "A learner must understand what foundation models are and their capabilities before they can meaningfully understand how a router selects among specialized models or how a gateway interfaces with them."
+  }
+}

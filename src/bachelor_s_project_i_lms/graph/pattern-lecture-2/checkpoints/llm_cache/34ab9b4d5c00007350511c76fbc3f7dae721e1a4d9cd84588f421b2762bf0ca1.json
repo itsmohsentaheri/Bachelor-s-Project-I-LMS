@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "General-Purpose Intelligence",
+      "summary": "The broad capabilities of foundation models that allow them to perform a wide variety of tasks without task-specific training.",
+      "is_atomic": true
+    },
+    {
+      "title": "Adaptation vs. Task-Specific Models",
+      "summary": "The trade-offs between adapting an existing foundation model and building a model from scratch, including data requirements, cost, and time to market.",
+      "is_atomic": true
+    },
+    {
+      "title": "Evaluation Criteria",
+      "summary": "Methods for evaluating foundation models, including domain-specific capabilities, generation capabilities, fluency, coherence, and faithfulness.",
+      "is_atomic": true
+    },
+    {
+      "title": "Limitations and Safety",
+      "summary": "The constraints of foundation models, including challenges in evaluating factual consistency, safety, and discovering the boundaries of model capabilities.",
+      "is_atomic": true
+    }
+  ]
+}

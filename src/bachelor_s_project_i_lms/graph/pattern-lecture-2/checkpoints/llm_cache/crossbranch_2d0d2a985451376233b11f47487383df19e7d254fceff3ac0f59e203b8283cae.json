@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Designing an evaluation pipeline requires knowing how to create scoring rubrics, but not necessarily how to validate and refine them with human scorers."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.6,
+    "rationale": "Validating and refining a rubric can be performed independently of outlining the full steps of an evaluation pipeline."
+  }
+}

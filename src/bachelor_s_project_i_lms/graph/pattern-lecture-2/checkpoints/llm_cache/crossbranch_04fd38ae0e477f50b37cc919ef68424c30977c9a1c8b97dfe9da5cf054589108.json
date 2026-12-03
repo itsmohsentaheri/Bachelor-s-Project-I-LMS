@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Defining and distinguishing inference performance metrics such as latency and throughput does not require prior knowledge of benchmark correlation coefficients or aggregation methods."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Interpreting benchmark correlation coefficients and equal-weight aggregation can be understood without first mastering specific inference performance metrics like TTFT or MFU."
+  }
+}

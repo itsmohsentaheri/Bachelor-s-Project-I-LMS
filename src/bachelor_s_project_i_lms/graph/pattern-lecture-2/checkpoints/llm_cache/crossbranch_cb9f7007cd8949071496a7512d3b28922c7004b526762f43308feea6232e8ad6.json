@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Describing structural patterns for integrating foundation models into applications does not require identifying model weights as learned parameters; architectural design can be understood at a higher level without knowledge of internal model parameters."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Identifying model weights as learned parameters is a self-contained concept about model internals and does not depend on understanding end-user application architecture or system design patterns."
+  }
+}

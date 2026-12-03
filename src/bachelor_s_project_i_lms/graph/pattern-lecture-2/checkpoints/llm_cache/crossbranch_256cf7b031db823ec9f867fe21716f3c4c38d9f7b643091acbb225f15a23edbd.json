@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding why evaluating advanced foundation models is difficult does not require first knowing the basic definition and characteristics of foundation models."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "A learner must first understand what foundation models are and their core capabilities before they can meaningfully grasp why assessing their high-level reasoning becomes more difficult as they become more intelligent."
+  }
+}

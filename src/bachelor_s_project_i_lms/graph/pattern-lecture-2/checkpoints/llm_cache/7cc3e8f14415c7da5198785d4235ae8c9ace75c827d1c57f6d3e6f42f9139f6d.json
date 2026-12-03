@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "Creating Evaluation Guidelines",
+      "summary": "Defining evaluation criteria, creating scoring rubrics with examples, and tying evaluation metrics to business metrics.",
+      "is_atomic": true
+    },
+    {
+      "title": "Evaluating All System Components",
+      "summary": "Assessing individual components within an AI system, including domain-specific capability, generation capability, instruction-following capability, cost, and latency.",
+      "is_atomic": true
+    },
+    {
+      "title": "Defining Evaluation Methods and Data",
+      "summary": "Selecting evaluation methods, annotating evaluation data, and determining the size and scope of evaluation sets.",
+      "is_atomic": true
+    },
+    {
+      "title": "Evaluating and Iterating the Pipeline",
+      "summary": "Assessing the reliability of the evaluation pipeline itself and iterating on its design based on results.",
+      "is_atomic": true
+    }
+  ]
+}

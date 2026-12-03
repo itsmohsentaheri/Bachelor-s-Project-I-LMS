@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can explain how model-level optimization techniques such as quantization and pruning reduce model size or improve architecture efficiency.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "optimization_preserves_quality",
+      "description": "Believing that model optimization never changes model behavior or causes quality degradation."
+    },
+    {
+      "id": "developer_implements_optimization",
+      "description": "Assuming most application developers implement inference optimization techniques themselves rather than using model APIs with built-in optimization."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p429_661",
+    "chunk_p472_723"
+  ]
+}

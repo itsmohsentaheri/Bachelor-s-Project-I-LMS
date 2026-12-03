@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can describe traditional data synthesis techniques, including rule-based methods and simulation approaches, for generating synthetic data without AI models.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "ai_required_for_synthesis",
+      "description": "Believing that synthetic data generation always requires AI models or machine learning."
+    },
+    {
+      "id": "rule_based_is_simple",
+      "description": "Assuming rule-based synthesis is trivial and does not require domain expertise to define effective rules."
+    },
+    {
+      "id": "simulation_equals_real",
+      "description": "Thinking that simulated data perfectly replicates real-world distributions without validation."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p523_791"
+  ]
+}

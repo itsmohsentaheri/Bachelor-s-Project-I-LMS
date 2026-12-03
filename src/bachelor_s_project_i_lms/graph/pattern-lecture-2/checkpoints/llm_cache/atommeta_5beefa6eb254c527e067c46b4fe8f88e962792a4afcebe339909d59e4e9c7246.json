@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can explain how to restrict a model's knowledge to only its context for scenarios like roleplaying or simulations.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "external_knowledge_access",
+      "description": "Believing the model can only use context when it actually retains access to its training data unless explicitly restricted."
+    },
+    {
+      "id": "context_construction_confusion",
+      "description": "Confusing context construction (gathering context) with restricting the model to only that context."
+    },
+    {
+      "id": "universal_restriction",
+      "description": "Assuming restricting knowledge to context applies to all model interactions rather than specific scenarios like roleplaying."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p248_384"
+  ]
+}

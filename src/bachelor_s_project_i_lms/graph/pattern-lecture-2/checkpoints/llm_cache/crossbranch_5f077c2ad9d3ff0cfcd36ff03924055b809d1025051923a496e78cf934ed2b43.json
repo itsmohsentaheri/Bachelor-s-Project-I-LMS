@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding request batching strategies is not required to identify prompt engineering tools or explain their associated risks."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowledge of prompt engineering tools is not necessary to understand how dynamic or continuous batching controls latency and improves throughput."
+  }
+}

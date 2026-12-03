@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.7,
+    "rationale": "Understanding how traditional ML models and foundation models are integrated into a single architecture is necessary to identify and evaluate all the distinct system components described in B."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Evaluating system components does not require prior knowledge of how those components are architecturally integrated."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Designing an evaluation pipeline is a broader process that requires knowing what criteria to evaluate against, so pipeline design does not precede defining criteria."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "A learner must first define evaluation criteria before they can meaningfully design a pipeline that implements scoring rubrics and methods based on those criteria."
+  }
+}

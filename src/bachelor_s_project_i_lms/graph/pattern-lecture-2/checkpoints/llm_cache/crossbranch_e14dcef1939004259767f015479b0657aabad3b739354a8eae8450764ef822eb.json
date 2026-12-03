@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding specific foundation model metrics like perplexity is not required to assess the reliability of an evaluation pipeline or iterate on its design, which focuses on pipeline structure rather than metric specifics."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Assessing and iterating on an evaluation pipeline is not necessary to explain how text perplexity and language modeling metrics measure foundation model performance, as these are distinct conceptual topics."
+  }
+}

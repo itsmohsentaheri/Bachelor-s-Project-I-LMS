@@ -1,0 +1,16 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Evaluation Criteria (compound (has subtopics))",
+      "dependent": "Evaluation Pipeline Design (compound (has subtopics))",
+      "confidence": 0.9,
+      "rationale": "Defining evaluation criteria is necessary before designing an evaluation pipeline, as the pipeline must measure specific criteria such as domain-specific capability, cost, and latency."
+    },
+    {
+      "prerequisite": "Evaluation Criteria (compound (has subtopics))",
+      "dependent": "Model Selection (compound (has subtopics))",
+      "confidence": 0.85,
+      "rationale": "Selecting foundation models requires predefined evaluation criteria to compare models on capabilities, cost, and latency using public benchmarks."
+    }
+  ]
+}

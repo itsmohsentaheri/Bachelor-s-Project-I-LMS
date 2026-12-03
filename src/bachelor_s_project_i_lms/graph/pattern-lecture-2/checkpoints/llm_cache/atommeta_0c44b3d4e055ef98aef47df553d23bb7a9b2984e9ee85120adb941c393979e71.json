@@ -1,0 +1,19 @@
+{
+  "learning_objective": "The learner can update annotation guidelines and re-annotate data when annotations are unhelpful or incorrect.",
+  "estimated_time_min": 5,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "guidelines_are_static",
+      "description": "Believing annotation guidelines never need to change once created."
+    },
+    {
+      "id": "incorrect_annotations_are_acceptable",
+      "description": "Assuming factually incorrect annotations do not require re-annotation or fact-checking."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p402_619"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Summarizing the author's closing reflections does not require knowing where to place feedback requests in a user journey."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Identifying optimal feedback collection points does not depend on reading the author's personal reflections on writing and gratitude."
+  }
+}

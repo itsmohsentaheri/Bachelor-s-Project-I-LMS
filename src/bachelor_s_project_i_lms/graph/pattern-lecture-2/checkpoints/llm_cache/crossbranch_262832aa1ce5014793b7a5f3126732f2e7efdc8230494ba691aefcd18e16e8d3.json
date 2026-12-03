@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding why language models use tokens is not required to explain the reasons for synthesizing data, such as increasing quantity or improving privacy."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing why data is synthesized does not enable or block a learner's ability to explain why language models use tokens as processing units."
+  }
+}

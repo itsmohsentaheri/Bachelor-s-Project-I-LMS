@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Updating annotation guidelines and re-annotating data does not require prior mastery of selecting evaluation methods or curating evaluation datasets, as these are distinct tasks within dataset engineering."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting appropriate evaluation methods and curating evaluation datasets can be done meaningfully without first knowing how to update annotation guidelines or re-annotate data."
+  }
+}

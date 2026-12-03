@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding data contamination in benchmarks is not required to explain how user feedback loops amplify biases in a deployed system."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Degenerate feedback loops from user feedback are unrelated to the causes of benchmark contamination or the need for transparency in evaluation."
+  }
+}

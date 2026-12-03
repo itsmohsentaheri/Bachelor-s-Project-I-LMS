@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "To fact-check annotations, a learner must first understand how to curate and create annotated evaluation data, as provided by Atom A."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "The ability to fact-check annotations is a quality-control step that does not enable a learner to curate annotated evaluation data."
+  }
+}

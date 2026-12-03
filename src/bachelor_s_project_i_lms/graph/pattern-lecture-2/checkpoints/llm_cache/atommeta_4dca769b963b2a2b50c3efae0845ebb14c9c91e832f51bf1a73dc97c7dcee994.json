@@ -1,0 +1,19 @@
+{
+  "learning_objective": "The learner can create an evaluation guideline that defines what an application should and shouldn't do, including out-of-scope inputs and appropriate responses.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "practical",
+  "common_misconceptions": [
+    {
+      "id": "ambiguous_guideline",
+      "description": "Believing that an ambiguous evaluation guideline is sufficient because it allows for flexible scoring."
+    },
+    {
+      "id": "ignore_out_of_scope",
+      "description": "Assuming that defining only what the application should do is enough, without specifying out-of-scope inputs and responses."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p226_353"
+  ]
+}

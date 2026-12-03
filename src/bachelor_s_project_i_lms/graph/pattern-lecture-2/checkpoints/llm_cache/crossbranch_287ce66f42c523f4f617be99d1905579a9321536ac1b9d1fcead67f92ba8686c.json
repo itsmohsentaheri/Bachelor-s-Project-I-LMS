@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Foundation model evaluation metrics focus narrowly on language modeling performance, whereas evaluating all system components requires broader system-level knowledge that does not depend on mastering perplexity or language modeling metrics first."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Evaluating all system components is a broader system-level skill that does not require prior mastery of specific foundation model metrics such as text perplexity."
+  }
+}

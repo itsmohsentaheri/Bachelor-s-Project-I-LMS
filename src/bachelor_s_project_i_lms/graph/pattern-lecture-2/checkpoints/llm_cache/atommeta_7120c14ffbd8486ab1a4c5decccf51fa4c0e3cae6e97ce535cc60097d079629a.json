@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can define and distinguish between latency, TTFT, TPOT, throughput, goodput, utilization, MFU, and MBU as key inference performance metrics.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "latency_vs_tpot",
+      "description": "Confusing overall latency with per-token output time (TPOT), ignoring that latency includes time to first token."
+    },
+    {
+      "id": "throughput_vs_goodput",
+      "description": "Assuming throughput equals goodput, failing to account for requests that do not meet service level objectives."
+    },
+    {
+      "id": "mfu_vs_mbu",
+      "description": "Mixing up model FLOPs utilization (MFU) with memory bandwidth utilization (MBU) when diagnosing bottlenecks."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p527_798",
+    "chunk_p526_797",
+    "chunk_p439_677"
+  ]
+}

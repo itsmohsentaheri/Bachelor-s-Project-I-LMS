@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting a model architecture does not require first identifying configuration parameters; one can choose an architecture based on task and constraints without knowing its specific hyperparameters."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Identifying configuration parameters is a definitional skill that does not depend on the ability to select an appropriate model architecture."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding data quality is not dependent on knowing how to compare in-house hosting versus model APIs across evaluation axes."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "While data quality impacts model performance, it is not strictly required to understand the decision axes for choosing between hosting a model in-house or using an API."
+  }
+}

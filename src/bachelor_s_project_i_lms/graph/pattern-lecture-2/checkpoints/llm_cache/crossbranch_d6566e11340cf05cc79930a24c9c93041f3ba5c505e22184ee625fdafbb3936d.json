@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding how foundation models are adapted via prompt engineering does not require mastering prompt engineering best practices; one can grasp the concept of adaptation without knowing how to write effective prompts."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Meaningfully applying prompt engineering best practices requires understanding what foundation models are and how they are adapted to solve real-world problems."
+  }
+}

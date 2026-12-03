@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Defining and distinguishing inference performance metrics such as latency and throughput does not require prior knowledge of calculating model memory footprint or understanding memory bottlenecks."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Calculating a model's memory footprint based on parameters and precision is independent of knowing specific inference performance metrics like TTFT or MFU."
+  }
+}

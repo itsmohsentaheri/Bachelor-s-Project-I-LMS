@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Describing how traditional ML and foundation models are integrated into an architecture pipeline does not require the ability to select between general-purpose and domain-specific foundation models based on domain requirements."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Selecting between general-purpose and domain-specific foundation models does not require first understanding how traditional ML models and foundation models are integrated into a single AI engineering architecture pipeline."
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "edges": [
+    {
+      "prerequisite": "RAG Fundamentals",
+      "dependent": "Agentic Pattern",
+      "confidence": 0.95,
+      "rationale": "Agents extend RAG by enabling models to autonomously use tools and take actions to solve complex tasks beyond simple information retrieval, so understanding RAG is required before understanding how agents build upon it."
+    },
+    {
+      "prerequisite": "Memory Systems",
+      "dependent": "RAG Fundamentals",
+      "confidence": 0.8,
+      "rationale": "Memory systems manage and organize information that exceeds the model's maximum context length, supporting RAG workflows, so memory concepts are needed to understand how RAG retrieves and augments context beyond context window limits."
+    },
+    {
+      "prerequisite": "Memory Systems",
+      "dependent": "Agentic Pattern",
+      "confidence": 0.8,
+      "rationale": "Memory systems support agent workflows by managing information exceeding context length, so memory is needed to understand how agents maintain state and context across autonomous tool use and actions."
+    },
+    {
+      "prerequisite": "Agentic Pattern",
+      "dependent": "Agent Security and Risks",
+      "confidence": 0.9,
+      "rationale": "Tool use exposes agents to security risks requiring defensive mechanisms, especially as increased automation can lead to catastrophic failures, so understanding agents and their tool use is required before understanding the associated security risks."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Deciding whether to host a model in-house or use an API does not require knowing how to calculate model memory footprints or manage memory bottlenecks."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Calculating memory footprints and understanding memory constraints is not required to meaningfully compare hosting versus API options across privacy, cost, and control axes."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "A learner must first understand how to curate and annotate evaluation data before they can meaningfully update guidelines and re-annotate that data."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Updating annotation guidelines is a refinement activity that depends on having an initial annotation process, not a prerequisite for establishing one."
+  }
+}

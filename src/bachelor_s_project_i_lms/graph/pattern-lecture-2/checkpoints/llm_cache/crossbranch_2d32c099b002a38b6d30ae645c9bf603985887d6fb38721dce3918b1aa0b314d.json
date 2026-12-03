@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Designing API endpoints for model inference does not require prior knowledge of how foundation models are adapted via prompt engineering or fine-tuning."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding how foundation models are adapted to solve real-world problems provides the necessary context for designing meaningful inference endpoints and request/response schemas."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Difficulty of Assessing High-Level Reasoning",
+      "dependent": "Evaluating Coherent vs. Gibberish Outputs",
+      "confidence": 0.7,
+      "rationale": "Understanding why high-level reasoning is hard to assess provides the context for why coherent but potentially inaccurate outputs are difficult to verify."
+    },
+    {
+      "prerequisite": "Evaluating Coherent vs. Gibberish Outputs",
+      "dependent": "Evaluation Cost and Verification Overhead",
+      "confidence": 0.8,
+      "rationale": "The challenge of distinguishing plausible but inaccurate outputs necessitates the significant human effort required for verification."
+    }
+  ]
+}

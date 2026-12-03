@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain how data quantity is determined by factors such as model size, training phase, budget, and scaling laws, and can estimate dataset size requirements for different training scenarios.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "more_data_always_better",
+      "description": "Believing that more data always leads to better model performance regardless of data quality or diversity."
+    },
+    {
+      "id": "fixed_data_amount",
+      "description": "Assuming there is a single fixed amount of data needed for all models and tasks rather than it varying by situation."
+    },
+    {
+      "id": "quantity_over_quality",
+      "description": "Thinking that data quantity is more important than data quality and coverage for successful model training."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p396_612",
+    "chunk_p391_603",
+    "chunk_p401_617"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding finetuning frameworks and compute provisioning is not required to understand how exact or semantic caching reduces latency in AI application responses."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowledge of caching mechanisms for latency reduction is not required to list finetuning frameworks or explain compute provisioning options."
+  }
+}

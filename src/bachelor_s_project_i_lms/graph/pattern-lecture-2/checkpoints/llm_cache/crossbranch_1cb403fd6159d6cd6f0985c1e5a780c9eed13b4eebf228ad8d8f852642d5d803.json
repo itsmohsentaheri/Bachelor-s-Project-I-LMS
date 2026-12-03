@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how feedback loops amplify bias is not required to curate annotated examples for system evaluation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Knowing how to annotate evaluation data is not necessary to explain how acting on user feedback can create degenerate feedback loops."
+  }
+}

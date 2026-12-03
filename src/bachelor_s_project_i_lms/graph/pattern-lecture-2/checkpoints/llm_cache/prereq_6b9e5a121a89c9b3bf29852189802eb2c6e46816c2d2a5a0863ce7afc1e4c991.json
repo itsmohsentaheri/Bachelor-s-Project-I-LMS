@@ -1,0 +1,22 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Foundation Models vs Traditional ML Models",
+      "dependent": "Hybrid System Architecture",
+      "confidence": 0.9,
+      "rationale": "Understanding the characteristics, strengths, and weaknesses of both model types is necessary before designing systems that integrate them."
+    },
+    {
+      "prerequisite": "Foundation Models vs Traditional ML Models",
+      "dependent": "Adapting Foundation Models",
+      "confidence": 0.8,
+      "rationale": "Knowing how foundation models differ from traditional ML models provides context for why adaptation techniques like fine-tuning are needed."
+    },
+    {
+      "prerequisite": "Adapting Foundation Models",
+      "dependent": "Hybrid System Architecture",
+      "confidence": 0.85,
+      "rationale": "Techniques for customizing foundation models are required to effectively integrate them into hybrid pipelines alongside traditional models."
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Inference Performance Metrics",
+      "dependent": "AI Accelerators",
+      "confidence": 0.7,
+      "rationale": "Understanding metrics like latency and throughput is necessary to evaluate hardware accelerator performance."
+    },
+    {
+      "prerequisite": "Inference Performance Metrics",
+      "dependent": "Model Optimization",
+      "confidence": 0.7,
+      "rationale": "Metrics such as latency and throughput are needed to assess the impact of optimization techniques."
+    },
+    {
+      "prerequisite": "Inference Performance Metrics",
+      "dependent": "Inference Service Optimization",
+      "confidence": 0.7,
+      "rationale": "Service-level strategies are evaluated using performance metrics like latency and throughput."
+    },
+    {
+      "prerequisite": "Model Optimization",
+      "dependent": "AI Accelerators",
+      "confidence": 0.6,
+      "rationale": "Optimized models are often deployed on specialized hardware accelerators for efficient execution."
+    },
+    {
+      "prerequisite": "Model Optimization",
+      "dependent": "Inference Service Optimization",
+      "confidence": 0.6,
+      "rationale": "Optimized models serve as the foundation for service-level strategies like batching and caching."
+    },
+    {
+      "prerequisite": "AI Accelerators",
+      "dependent": "Inference Service Optimization",
+      "confidence": 0.6,
+      "rationale": "Service-level optimization strategies often depend on the underlying hardware accelerator capabilities."
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Reasons for Synthesizing Data",
+      "dependent": "Traditional Data Synthesis Techniques",
+      "confidence": 0.6,
+      "rationale": "Understanding the motivations for synthetic data provides context for why traditional techniques are used."
+    },
+    {
+      "prerequisite": "Reasons for Synthesizing Data",
+      "dependent": "AI-Powered Data Synthesis",
+      "confidence": 0.6,
+      "rationale": "Understanding the motivations for synthetic data provides context for why AI-powered techniques are used."
+    },
+    {
+      "prerequisite": "Reasons for Synthesizing Data",
+      "dependent": "Data Verification Methods",
+      "confidence": 0.6,
+      "rationale": "Understanding the motivations for synthetic data provides context for why verification is necessary."
+    },
+    {
+      "prerequisite": "Traditional Data Synthesis Techniques",
+      "dependent": "AI-Powered Data Synthesis",
+      "confidence": 0.7,
+      "rationale": "Traditional techniques provide a baseline for understanding the evolution and limitations of AI-powered synthesis."
+    },
+    {
+      "prerequisite": "AI-Powered Data Synthesis",
+      "dependent": "Data Verification Methods",
+      "confidence": 0.8,
+      "rationale": "AI-generated data has specific quality control issues (e.g., model collapse) that necessitate specialized verification methods."
+    }
+  ]
+}

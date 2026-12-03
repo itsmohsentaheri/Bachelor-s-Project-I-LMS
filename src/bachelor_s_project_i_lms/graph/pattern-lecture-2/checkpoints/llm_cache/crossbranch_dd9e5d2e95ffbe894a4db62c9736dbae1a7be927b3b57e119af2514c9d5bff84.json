@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Selecting a model architecture is not required to understand how to construct context using retrieval, RAG, or web search for a model query."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Defining context construction and identifying context-gathering tools does not require first mastering model architecture selection based on task requirements and constraints."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding foundation model limitations and safety risks is not required to explain why consistent annotations prevent model confusion during training."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Annotation consistency is a dataset engineering concern and is not needed before identifying limitations, safety risks, or capability boundaries of foundation models."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Writing effective prompts does not require first creating evaluation guidelines; one can apply prompt best practices independently of defining application scope and responses."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Creating evaluation guidelines does not require mastering prompt engineering best practices; defining what an application should and shouldn't do is independent of how prompts are crafted."
+  }
+}

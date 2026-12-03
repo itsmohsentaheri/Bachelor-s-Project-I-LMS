@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can explain why evaluating foundation models becomes more difficult as their intelligence increases, using the analogy of judging first-grade versus PhD-level work.",
+  "estimated_time_min": 5,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "evaluation_linearity",
+      "description": "Believing that evaluating more intelligent models is simply a matter of using harder versions of the same tests."
+    },
+    {
+      "id": "expert_availability",
+      "description": "Assuming that qualified human evaluators are readily available to validate high-level model reasoning."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p8_8",
+    "chunk_p525_794"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Selecting between general-purpose and domain-specific foundation models is not required to design REST or gRPC endpoints for model inference, as API endpoint design focuses on schemas, authentication, and gateway integration rather than model selection criteria."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Designing API endpoints for model inference does not require first mastering how to select between general-purpose and domain-specific foundation models, since endpoint design can be performed independently of the model selection decision."
+  }
+}

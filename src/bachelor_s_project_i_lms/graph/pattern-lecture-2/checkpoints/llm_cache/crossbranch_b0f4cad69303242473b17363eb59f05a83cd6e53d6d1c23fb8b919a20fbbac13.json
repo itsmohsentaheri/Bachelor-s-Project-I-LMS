@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Estimating training costs and understanding transparency disclosures are not required to calculate a model's memory footprint or explain memory bottlenecks for inference and finetuning."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing how to calculate memory footprint and manage model loading is not necessary to estimate training financial costs or explain how limited disclosure affects transparency."
+  }
+}

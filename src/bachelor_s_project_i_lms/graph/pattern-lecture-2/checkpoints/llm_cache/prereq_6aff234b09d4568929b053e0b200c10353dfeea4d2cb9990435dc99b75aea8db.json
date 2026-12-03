@@ -1,0 +1,28 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Defining Evaluation Criteria",
+      "dependent": "Creating Scoring Rubrics with Examples",
+      "confidence": 0.95,
+      "rationale": "Scoring rubrics must be built around the specific evaluation criteria that define what constitutes sufficient information and correct behavior."
+    },
+    {
+      "prerequisite": "Defining Evaluation Criteria",
+      "dependent": "Defining Evaluation Methods and Data",
+      "confidence": 0.9,
+      "rationale": "The choice of evaluation methods (e.g., toxicity classifiers, semantic similarity) depends on the criteria being measured."
+    },
+    {
+      "prerequisite": "Defining Out-of-Scope Inputs and Responses",
+      "dependent": "Defining Evaluation Methods and Data",
+      "confidence": 0.85,
+      "rationale": "Evaluation datasets must include out-of-scope examples, and methods must be selected to detect them, based on the defined out-of-scope inputs and responses."
+    },
+    {
+      "prerequisite": "Defining Evaluation Criteria",
+      "dependent": "Defining Out-of-Scope Inputs and Responses",
+      "confidence": 0.6,
+      "rationale": "Determining what is out-of-scope relies on first establishing the criteria for what constitutes a valid, in-scope response."
+    }
+  ]
+}

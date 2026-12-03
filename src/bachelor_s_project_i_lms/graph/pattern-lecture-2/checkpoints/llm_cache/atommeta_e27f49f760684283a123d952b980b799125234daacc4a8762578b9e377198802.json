@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain how adapter-based finetuning works by inserting small trainable modules into transformer layers while keeping original model parameters frozen, reducing memory requirements and enabling finetuning on mid-tier GPUs.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "adapter_replaces_base_weights",
+      "description": "Adapter-based finetuning replaces or modifies the original model weights rather than keeping them frozen and only training the adapter modules."
+    },
+    {
+      "id": "adapter_no_latency_impact",
+      "description": "Adding adapter modules does not affect inference latency because they are small and only used during training."
+    },
+    {
+      "id": "adapter_requires_full_memory",
+      "description": "Adapter-based finetuning requires the same amount of GPU memory as full finetuning since it still loads the entire base model."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p359_550",
+    "chunk_p383_588",
+    "chunk_p19_22"
+  ]
+}

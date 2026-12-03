@@ -1,0 +1,24 @@
+{
+  "subtopics": [
+    {
+      "title": "Data-Centric Benchmarks",
+      "summary": "Benchmarks that evaluate dataset quality by training a standardized model on candidate datasets and measuring downstream task performance, such as CLIP dataset competitions and DataPerf.",
+      "is_atomic": true
+    },
+    {
+      "title": "Downstream Model Performance Evaluation",
+      "summary": "Assessing dataset quality through the resulting model's performance on standardized downstream tasks rather than intrinsic dataset statistics alone.",
+      "is_atomic": true
+    },
+    {
+      "title": "Evaluation Pipeline Design",
+      "summary": "Structured process for building evaluation systems, including creating guidelines, defining scoring rubrics, selecting evaluation methods and data, and iterating on the pipeline.",
+      "is_atomic": true
+    },
+    {
+      "title": "Challenges in Foundation Model Evaluation",
+      "summary": "Difficulties in evaluating foundation models, including lack of standardization, quality control issues, scalability bottlenecks, and the distinction between comparative and absolute performance.",
+      "is_atomic": true
+    }
+  ]
+}

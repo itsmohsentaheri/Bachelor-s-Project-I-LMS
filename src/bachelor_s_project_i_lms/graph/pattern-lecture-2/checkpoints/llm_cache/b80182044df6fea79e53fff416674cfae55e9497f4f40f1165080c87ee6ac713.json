@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "Model Loading and Memory Management",
+      "summary": "Loading foundation models into GPU memory, managing weights, KV cache, and memory constraints during serving.",
+      "is_atomic": false
+    },
+    {
+      "title": "Request Batching Strategies",
+      "summary": "Techniques for batching inference requests, including continuous batching and dynamic batching to improve throughput.",
+      "is_atomic": false
+    },
+    {
+      "title": "API Endpoint Design",
+      "summary": "Designing REST or gRPC endpoints for model inference, including request/response schemas and authentication.",
+      "is_atomic": false
+    }
+  ]
+}

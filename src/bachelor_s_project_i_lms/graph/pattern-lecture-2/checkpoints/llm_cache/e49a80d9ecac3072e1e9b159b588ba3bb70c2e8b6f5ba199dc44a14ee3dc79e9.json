@@ -1,0 +1,29 @@
+{
+  "subtopics": [
+    {
+      "title": "Data Quality",
+      "summary": "Ensuring raw data is free from errors, biases, and noise, as poor data quality can lead to model hallucinations and increased biases.",
+      "is_atomic": true
+    },
+    {
+      "title": "Data Coverage",
+      "summary": "Ensuring the dataset captures diverse usage patterns and the right mix of data characteristics required for different training phases.",
+      "is_atomic": true
+    },
+    {
+      "title": "Data Quantity",
+      "summary": "Determining the volume of data needed for training, considering scaling laws and resource availability.",
+      "is_atomic": true
+    },
+    {
+      "title": "Data Filtering and Deduplication",
+      "summary": "The process of removing duplicates and filtering raw data to build a high-quality training corpus.",
+      "is_atomic": true
+    },
+    {
+      "title": "Data Compliance",
+      "summary": "Managing legal and regulatory requirements associated with using large volumes of data for model training.",
+      "is_atomic": true
+    }
+  ]
+}

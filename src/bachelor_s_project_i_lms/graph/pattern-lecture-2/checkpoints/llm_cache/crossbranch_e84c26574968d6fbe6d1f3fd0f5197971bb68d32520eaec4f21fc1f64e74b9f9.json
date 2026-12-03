@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Deciding between in-house hosting and an API does not require knowing how to evaluate model performance on downstream tasks; the two concepts address different concerns."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Assessing dataset quality via downstream model performance does not depend on first understanding the build-versus-buy hosting decision axes."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Selecting between general-purpose and domain-specific models depends on application requirements, not on understanding why evaluating high-reasoning models is difficult."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Explaining evaluation difficulty via the first-grade versus PhD analogy does not require knowing how to select models for specific domains."
+  }
+}

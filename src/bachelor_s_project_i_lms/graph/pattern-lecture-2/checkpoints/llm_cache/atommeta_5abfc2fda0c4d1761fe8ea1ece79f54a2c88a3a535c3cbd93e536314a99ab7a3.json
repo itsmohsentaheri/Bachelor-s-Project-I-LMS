@@ -1,0 +1,21 @@
+{
+  "learning_objective": "The learner can explain how service-level inference optimization techniques such as caching, batching, and request routing improve efficiency without changing the model itself.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "service_changes_model",
+      "description": "Believing that service-level optimization requires modifying the model architecture or weights."
+    },
+    {
+      "id": "caching_only",
+      "description": "Assuming inference service optimization is only about caching and ignores batching or routing."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p450_691",
+    "chunk_p472_723",
+    "chunk_p526_797"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "Understanding what a prompt is and its components is necessary before learning how to construct and gather context to include within that prompt."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining a prompt and its components does not require prior knowledge of context construction tools like RAG or web search."
+  }
+}

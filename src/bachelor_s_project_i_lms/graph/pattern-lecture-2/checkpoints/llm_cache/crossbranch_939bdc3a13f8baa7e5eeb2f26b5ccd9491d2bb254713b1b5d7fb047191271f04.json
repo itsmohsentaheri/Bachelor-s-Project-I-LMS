@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Selecting a model size based on requirements and trade-offs does not require first identifying configuration parameters; one can understand size selection without knowing specific hyperparameters or settings."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Identifying configuration parameters as hyperparameters and settings is a definitional task that does not depend on the ability to select a model size based on application requirements and resource constraints."
+  }
+}

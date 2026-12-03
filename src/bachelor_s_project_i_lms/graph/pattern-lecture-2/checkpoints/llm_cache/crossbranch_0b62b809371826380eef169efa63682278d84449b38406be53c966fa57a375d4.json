@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Validating and refining a rubric is a focused task that does not require first mastering the full end-to-end design of an evaluation pipeline."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "Designing a custom evaluation pipeline includes defining scoring rubrics, and understanding how to validate and refine those rubrics is necessary to ensure they are consistent and unambiguous before they can be meaningfully used in the pipeline."
+  }
+}

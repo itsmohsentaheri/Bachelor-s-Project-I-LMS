@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Data quality dimensions are not required to understand generation evaluation criteria such as fluency, coherence, and safety."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Generation capability evaluation does not require prior mastery of general data quality dimensions."
+  }
+}

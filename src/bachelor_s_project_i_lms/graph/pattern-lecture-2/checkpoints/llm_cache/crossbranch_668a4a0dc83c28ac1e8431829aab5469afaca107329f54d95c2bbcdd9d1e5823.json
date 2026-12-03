@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding finetuning frameworks and compute provisioning is not required to define and distinguish inference performance metrics such as latency and throughput."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowledge of inference performance metrics is not required to list finetuning frameworks or explain how compute provisioning options affect finetuning."
+  }
+}

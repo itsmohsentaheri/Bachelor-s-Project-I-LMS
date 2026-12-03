@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding how memory systems manage information overflow is not required to explain how in-context learning adapts models through prompts without retraining."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "In-context learning is not required to understand how memory systems manage persistence beyond a model's context length using short-term and long-term mechanisms."
+  }
+}

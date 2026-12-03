@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can select appropriate evaluation methods and data for different criteria, such as toxicity classifiers, semantic similarity, AI judges, and mixed methods for the same criterion.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "single_method_for_all_criteria",
+      "description": "Believing one evaluation method can effectively measure all different criteria like toxicity and factual consistency."
+    },
+    {
+      "id": "single_eval_set_suffices",
+      "description": "Assuming a single evaluation set representing overall production data is sufficient without slicing for specific user tiers or traffic sources."
+    },
+    {
+      "id": "ai_judge_no_rubric",
+      "description": "Thinking AI judges can succeed without unambiguous scoring rubrics and examples."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p228_357",
+    "chunk_p229_360",
+    "chunk_p230_361"
+  ]
+}

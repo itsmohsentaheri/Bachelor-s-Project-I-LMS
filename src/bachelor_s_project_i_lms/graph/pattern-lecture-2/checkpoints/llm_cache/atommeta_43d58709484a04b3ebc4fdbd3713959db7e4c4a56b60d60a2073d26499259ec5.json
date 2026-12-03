@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can create an unambiguous scoring rubric with examples for each score level and validate it with humans to ensure consistent evaluation.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "practical",
+  "common_misconceptions": [
+    {
+      "id": "rubric_without_examples",
+      "description": "Believing that defining score levels without concrete examples is sufficient for consistent human or AI scoring."
+    },
+    {
+      "id": "no_human_validation",
+      "description": "Assuming a rubric is clear and ready to use without testing it with other people to check for ambiguity."
+    },
+    {
+      "id": "ignore_business_metrics",
+      "description": "Creating scoring rubrics in isolation without tying evaluation metrics to the specific business goal the application serves."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p227_355",
+    "chunk_p228_357",
+    "chunk_p525_794"
+  ]
+}

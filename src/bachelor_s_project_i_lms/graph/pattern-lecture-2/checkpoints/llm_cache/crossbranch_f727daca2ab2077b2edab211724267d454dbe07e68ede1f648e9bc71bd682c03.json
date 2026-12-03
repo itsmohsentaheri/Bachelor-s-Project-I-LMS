@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Identifying scalability bottlenecks in foundation model applications is not required to curate annotated examples for evaluating system components."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Curating annotated evaluation data is not required to understand scalability bottlenecks such as computational, memory, and decoding constraints."
+  }
+}

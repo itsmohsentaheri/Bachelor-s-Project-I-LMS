@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding optimization techniques like caching and batching is not required to identify scalability bottlenecks such as memory or decoding constraints."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Identifying scalability bottlenecks is not required to explain how service-level optimization techniques improve inference efficiency."
+  }
+}

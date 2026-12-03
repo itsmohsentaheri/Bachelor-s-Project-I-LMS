@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Describing how traditional ML models and foundation models are integrated into a pipeline does not require first identifying configuration parameters, as architectural integration can be understood conceptually without knowing specific hyperparameters or runtime settings."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Identifying configuration parameters as hyperparameters and settings is a general concept that can be learned independently of understanding how traditional ML models and foundation models are integrated into a single architecture pipeline."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can validate a scoring rubric with human scorers and refine it until scoring is consistent and unambiguous.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "practical",
+  "common_misconceptions": [
+    {
+      "id": "rubric_is_final_on_first_draft",
+      "description": "Believing that a rubric created once is sufficient without needing human validation or refinement."
+    },
+    {
+      "id": "unambiguous_means_no_examples",
+      "description": "Thinking that defining criteria alone makes a rubric unambiguous without providing concrete examples for each score."
+    },
+    {
+      "id": "human_scorers_always_agree",
+      "description": "Assuming that human scorers will naturally interpret a rubric the same way without testing for consistency."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p227_355"
+  ]
+}

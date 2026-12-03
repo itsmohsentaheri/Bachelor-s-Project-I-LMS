@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can select appropriate evaluation methods for different criteria and curate evaluation datasets including out-of-scope examples.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "one_method_fits_all",
+      "description": "Believing a single evaluation method can be used for all criteria such as toxicity, relevance, and factual consistency."
+    },
+    {
+      "id": "production_data_only",
+      "description": "Assuming that only production data distribution is needed for evaluation without considering out-of-scope examples or data slices."
+    },
+    {
+      "id": "rubric_not_needed",
+      "description": "Thinking that specialized scorers and AI judges can succeed without an unambiguous scoring rubric and examples."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p228_357",
+    "chunk_p229_360"
+  ]
+}

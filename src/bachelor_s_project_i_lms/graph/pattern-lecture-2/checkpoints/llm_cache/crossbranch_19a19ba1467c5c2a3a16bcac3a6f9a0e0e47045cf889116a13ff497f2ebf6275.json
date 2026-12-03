@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "In-context learning is a specific prompting technique that relies on the pre-existing broad capabilities of foundation models, so it is not required to understand what general-purpose intelligence is."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Understanding that foundation models possess broad, general capabilities is necessary to meaningfully grasp how in-context learning leverages those capabilities to adapt to new tasks via prompts."
+  }
+}

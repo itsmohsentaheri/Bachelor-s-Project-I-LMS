@@ -60,10 +60,10 @@ class GraphStoreError(RuntimeError):
 def settings() -> dict:
     """Connection settings from the environment, with local-dev defaults."""
     return {
-        "uri": (os.getenv("NEO4J_URI") or DEFAULT_URI).strip(),
-        "username": (os.getenv("NEO4J_USERNAME") or DEFAULT_USERNAME).strip(),
-        "password": os.getenv("NEO4J_PASSWORD") or DEFAULT_PASSWORD,
-        "database": (os.getenv("NEO4J_DATABASE") or DEFAULT_DATABASE).strip(),
+        "uri": os.getenv("NEO4J_URI"),
+        "username": os.getenv("NEO4J_USERNAME"),
+        "password": os.getenv("NEO4J_PASSWORD"),
+        "database": os.getenv("NEO4J_DATABASE"),
     }
 
 

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Restricting model knowledge to context is a specific application technique that does not require prior understanding of foundation model limitations to be meaningfully learned."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding general limitations and safety risks of foundation models is not strictly necessary before learning how to restrict a model's knowledge to its context for roleplaying or simulations."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Creating scoring rubrics for evaluation is not required to understand how text perplexity and language modeling metrics measure foundation model performance."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Knowing foundation model evaluation metrics is not necessary to create and validate an unambiguous scoring rubric with examples."
+  }
+}

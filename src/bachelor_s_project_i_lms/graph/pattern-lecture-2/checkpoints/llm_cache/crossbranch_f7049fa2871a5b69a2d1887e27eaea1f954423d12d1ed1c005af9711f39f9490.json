@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Selecting evaluation methods and curating datasets is not required to understand how to assess dataset quality through downstream model performance, as the latter focuses on extrinsic evaluation metrics rather than dataset construction."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding downstream model performance evaluation does not enable a learner to select appropriate evaluation methods or curate evaluation datasets, as these are distinct skills focused on dataset design rather than model assessment."
+  }
+}

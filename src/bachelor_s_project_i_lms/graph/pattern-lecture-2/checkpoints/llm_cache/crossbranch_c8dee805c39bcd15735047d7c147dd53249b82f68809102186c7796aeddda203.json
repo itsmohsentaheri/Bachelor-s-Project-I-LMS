@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Adapter-based finetuning is a specific technique that does not need to be understood before one can calculate a model's memory footprint or explain memory bottlenecks."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.9,
+    "rationale": "Understanding how to calculate memory footprints and why memory is a bottleneck is necessary to meaningfully grasp why adapter-based finetuning reduces memory requirements and enables training on mid-tier GPUs."
+  }
+}

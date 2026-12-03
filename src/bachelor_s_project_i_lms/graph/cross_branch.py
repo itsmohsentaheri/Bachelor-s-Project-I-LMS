@@ -34,9 +34,7 @@ from bachelor_s_project_i_lms.graph.cross_branch_prompts import (
 )
 from bachelor_s_project_i_lms.llm.client import call_llm
 from bachelor_s_project_i_lms.llm.schemas import CrossBranchPairVerdict
-
-CROSS_EDGES_PATH = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "cross_edges.json"
-CACHE_DIR = Path(__file__).resolve().parent / "checkpoints" / "llm_cache"  # shared with decompose
+from bachelor_s_project_i_lms.graph.paths import CACHE_DIR, CROSS_EDGES_PATH
 
 CONFIDENCE_THRESHOLD = 0.7
 TOP_K = 8  # similar candidates per atom from other roots

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Understanding how traditional ML and foundation models are integrated into an architecture is not required to explain how the agentic pattern extends RAG with autonomous tool use and actions."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Knowing how agents autonomously use tools is not necessary to describe the integration of traditional ML models and foundation models into a single AI engineering pipeline."
+  }
+}

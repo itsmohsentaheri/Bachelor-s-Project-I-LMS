@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding leaderboard aggregation and compute-constrained benchmark selection does not require prior mastery of specific inference performance metrics like latency, TTFT, or MFU."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining and distinguishing inference performance metrics does not depend on knowing how public leaderboards aggregate benchmark results or how compute constraints influence benchmark selection."
+  }
+}

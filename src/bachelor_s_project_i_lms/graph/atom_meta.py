@@ -30,8 +30,7 @@ from bachelor_s_project_i_lms.graph.atom_meta_prompts import ATOM_META_SYSTEM, b
 from bachelor_s_project_i_lms.llm.client import call_llm
 from bachelor_s_project_i_lms.llm.schemas import AtomMetadata
 
-ATOMS_PATH = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "atoms.json"
-CACHE_DIR = Path(__file__).resolve().parent / "pattern-lecture-2" / "checkpoints" / "llm_cache"  # shared with decompose
+from bachelor_s_project_i_lms.graph.paths import ATOMS_PATH, CACHE_DIR
 
 
 # ----------------------------- LLM + cache -----------------------------

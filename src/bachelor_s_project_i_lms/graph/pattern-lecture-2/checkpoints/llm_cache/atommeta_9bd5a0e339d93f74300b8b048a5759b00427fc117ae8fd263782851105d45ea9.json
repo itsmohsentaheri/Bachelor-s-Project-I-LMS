@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can explain how an option's presentation position influences user perception and identify mitigation strategies such as randomly varying suggestion positions.",
+  "estimated_time_min": 5,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "click_means_quality",
+      "description": "Believing that clicking on the first suggestion necessarily means it is a good suggestion."
+    },
+    {
+      "id": "human_ai_bias_same",
+      "description": "Assuming AI position bias is the same as human position bias, when AI often favors the first position while humans may favor the last (recency bias)."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p515_781",
+    "chunk_p169_256"
+  ]
+}

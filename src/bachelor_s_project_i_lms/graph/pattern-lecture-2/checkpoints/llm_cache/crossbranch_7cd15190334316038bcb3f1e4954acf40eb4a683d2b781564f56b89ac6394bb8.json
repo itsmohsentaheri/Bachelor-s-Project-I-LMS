@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding how synthetic data is generated is not required to understand why validating model outputs is costly and labor-intensive."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowledge of evaluation costs is not necessary to explain how foundation models generate synthetic instruction data or identify its limitations."
+  }
+}

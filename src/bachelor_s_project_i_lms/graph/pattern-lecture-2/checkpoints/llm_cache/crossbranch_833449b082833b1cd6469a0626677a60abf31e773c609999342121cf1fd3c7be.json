@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding how data-centric benchmarks evaluate dataset quality is not required to curate annotated examples for system evaluation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "The ability to annotate evaluation data is not necessary to explain how data-centric benchmarks measure dataset quality using standardized models."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Building a custom leaderboard requires selecting benchmarks based on application needs, which does not depend on first mastering the broader selection of evaluation methods and data for foundation model outputs."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Selecting appropriate evaluation methods and data for assessing outputs can be done independently of the specific skill of constructing a custom leaderboard from public benchmarks."
+  }
+}

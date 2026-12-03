@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding why evaluating foundation models becomes harder as intelligence increases is not required to identify scalability bottlenecks such as computational, memory, or decoding constraints."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Knowing scalability bottlenecks in foundation model applications is not necessary to explain the difficulty of assessing high-level reasoning using the first-grade versus PhD-level analogy."
+  }
+}

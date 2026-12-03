@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Summarizing the author's closing reflections does not require the ability to write effective prompts using best practices."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Reading the author's epilogue reflections is not necessary to meaningfully understand or apply prompt engineering best practices."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can explain how to assess dataset quality by measuring a model's performance on standardized downstream tasks rather than relying solely on intrinsic dataset statistics.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "intrinsic_stats_sufficiency",
+      "description": "Believing that intrinsic dataset statistics alone are sufficient to determine dataset quality for downstream applications."
+    },
+    {
+      "id": "lm_perf_equals_downstream_perf",
+      "description": "Assuming that high language modeling performance guarantees high performance on all downstream tasks."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p142_210",
+    "chunk_p525_794"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain why public benchmarks can filter out bad models but cannot identify the best model for a specific application.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "leaderboard_guarantees_best_fit",
+      "description": "Believing that a model ranking high on a public leaderboard will always perform best for a specific application."
+    },
+    {
+      "id": "public_benchmarks_are_uncontaminated",
+      "description": "Assuming public benchmark data is not included in the training data of many models."
+    },
+    {
+      "id": "public_scores_always_available",
+      "description": "Thinking that every model has a publicly available score on every benchmark."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p233_366",
+    "chunk_p224_350",
+    "chunk_p219_343"
+  ]
+}

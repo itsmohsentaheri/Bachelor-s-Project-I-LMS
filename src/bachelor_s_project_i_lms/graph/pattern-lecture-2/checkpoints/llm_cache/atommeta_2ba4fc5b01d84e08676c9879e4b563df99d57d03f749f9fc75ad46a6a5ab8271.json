@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can outline the steps to design a custom evaluation pipeline, including creating guidelines, defining scoring rubrics, selecting evaluation methods and data, and iterating on the pipeline.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "public_benchmarks_sufficiency",
+      "description": "Believing that public benchmarks alone are sufficient to find the best model for a specific application."
+    },
+    {
+      "id": "one_time_setup",
+      "description": "Assuming an evaluation pipeline is a one-time setup rather than an iterative process."
+    },
+    {
+      "id": "metrics_business_alignment",
+      "description": "Thinking evaluation metrics can be defined independently of business metrics and application goals."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p224_350",
+    "chunk_p525_794",
+    "chunk_p532_808"
+  ]
+}

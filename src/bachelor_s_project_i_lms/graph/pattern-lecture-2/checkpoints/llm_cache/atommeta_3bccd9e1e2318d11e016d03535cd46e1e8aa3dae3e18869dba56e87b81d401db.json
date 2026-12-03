@@ -1,0 +1,24 @@
+{
+  "learning_objective": "The learner can explain why obtaining suitable data for finetuning is more challenging than the finetuning process itself and identify key data preparation considerations such as quality, diversity, and budget constraints.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "finetuning_is_hardest_part",
+      "description": "Believing that the technical process of finetuning a model is more difficult than acquiring and preparing the data required for it."
+    },
+    {
+      "id": "data_quantity_over_quality",
+      "description": "Assuming that having a large volume of data is more important than ensuring the data has the necessary quality and diversity for the target task."
+    },
+    {
+      "id": "unlimited_data_budget",
+      "description": "Thinking that data acquisition can be done without considering financial constraints, such as annotation costs and the trade-off between data and compute budgets."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p19_22",
+    "chunk_p401_617"
+  ]
+}

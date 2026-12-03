@@ -1,0 +1,19 @@
+{
+  "learning_objective": "The learner can identify configuration parameters as hyperparameters and settings that define model architecture and runtime behavior.",
+  "estimated_time_min": 5,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "parameters_are_only_weights",
+      "description": "Believing configuration parameters refer only to trainable model weights rather than architectural settings."
+    },
+    {
+      "id": "runtime_settings_are_fixed",
+      "description": "Assuming runtime behavior settings cannot be adjusted after model initialization."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p10_10"
+  ]
+}

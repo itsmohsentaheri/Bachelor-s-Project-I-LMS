@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.8,
+    "rationale": "Selecting appropriate evaluation methods and data (A) is a core component of designing an evaluation pipeline (B), so understanding A is necessary before meaningfully outlining the full pipeline design in B."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Designing an end-to-end evaluation pipeline (B) is a broader activity that depends on knowing how to select methods and data (A), not the other way around."
+  }
+}

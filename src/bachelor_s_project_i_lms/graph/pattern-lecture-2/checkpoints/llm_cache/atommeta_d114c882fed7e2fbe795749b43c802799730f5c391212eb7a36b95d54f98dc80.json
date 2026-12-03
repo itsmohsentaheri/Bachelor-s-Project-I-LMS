@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can compare the characteristics, strengths, and weaknesses of foundation models versus traditional machine learning models in application development.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "foundation_models_always_better",
+      "description": "Believing foundation models are always superior to traditional ML models for every task."
+    },
+    {
+      "id": "traditional_ml_obsolete",
+      "description": "Assuming traditional ML models are obsolete and no longer necessary in modern AI systems."
+    },
+    {
+      "id": "no_data_needed_for_foundation",
+      "description": "Thinking foundation models require no task-specific data or adaptation to be effective."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p26_31",
+    "chunk_p36_47",
+    "chunk_p15_16"
+  ]
+}

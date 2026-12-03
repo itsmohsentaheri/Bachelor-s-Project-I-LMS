@@ -1,0 +1,21 @@
+{
+  "learning_objective": "The learner can explain the reasons for synthesizing data, including increasing data quantity, improving coverage and quality, mitigating privacy concerns, and enabling model distillation.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "synthetic_replaces_human_data",
+      "description": "Believing that synthetic data completely replaces human-generated data rather than complementing it."
+    },
+    {
+      "id": "synthesis_only_for_quantity",
+      "description": "Assuming data synthesis is only used to increase quantity, ignoring its role in improving coverage, quality, privacy, and model distillation."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p405_623",
+    "chunk_p405_624",
+    "chunk_p206_319"
+  ]
+}

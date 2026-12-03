@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Selecting model size depends on application requirements, resource constraints, and performance trade-offs, not on knowing how to evaluate foundation model outputs."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Selecting appropriate evaluation methods and data for foundation model outputs does not require first knowing how to choose a model size."
+  }
+}

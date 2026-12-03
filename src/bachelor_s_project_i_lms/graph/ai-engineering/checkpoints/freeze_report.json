@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "dry_run": true,
+  "dry_run": false,
   "errors": [],
   "warnings": [],
   "stats": {
@@ -19,5 +19,9 @@
     "review_edits.json": "99b85d71672541f164a73cbf80b31df67d84ecbd9468dc58a4c7be1d2ee686b0",
     "reviewed_atoms.json": "427c1ac5aebc04d5f6775cd6c039d5d7357d705302ab15fde5a61452202ada4c",
     "reviewed_edges.json": "927fe6bbdc3287a992945afaca75fdbe0d7da66043f73365541782a515896173"
+  },
+  "published": {
+    "n_nodes": 115,
+    "n_edges": 179
   }
 }

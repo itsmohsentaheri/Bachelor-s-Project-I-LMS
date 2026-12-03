@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Deciding whether to finetune based on resources does not require understanding how to infer user preferences from natural language feedback signals."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Identifying natural language feedback signals does not require first knowing how to decide between finetuning and prompt-based methods."
+  }
+}

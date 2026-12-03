@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Understanding evaluation metrics such as perplexity requires prior knowledge of what foundation models are and how they function, so metrics cannot be a prerequisite for the basics."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.95,
+    "rationale": "A learner must first define foundation models and their core characteristics before they can meaningfully understand how metrics like perplexity measure their performance."
+  }
+}

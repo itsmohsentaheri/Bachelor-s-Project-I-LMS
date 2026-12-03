@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Collecting user feedback and evaluating AI applications does not require prior knowledge of the specific challenges in evaluating foundation models."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding the key challenges in foundation model evaluation is necessary to meaningfully describe methods for collecting feedback and evaluating AI applications built on those models."
+  }
+}

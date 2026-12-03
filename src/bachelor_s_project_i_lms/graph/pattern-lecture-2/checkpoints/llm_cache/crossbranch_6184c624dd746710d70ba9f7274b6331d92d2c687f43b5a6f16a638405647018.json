@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding memory systems for context overflow is not required to learn how dynamic or continuous batching controls latency and throughput in request processing."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Request batching strategies are unrelated to the mechanisms by which memory systems manage information persistence beyond a model's context length."
+  }
+}

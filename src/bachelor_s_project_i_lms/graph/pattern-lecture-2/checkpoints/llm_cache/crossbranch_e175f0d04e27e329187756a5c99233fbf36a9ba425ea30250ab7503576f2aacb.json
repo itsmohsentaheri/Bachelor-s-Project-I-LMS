@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Prompt engineering best practices focus on crafting and testing prompts, which is not required to outline the steps of designing a custom evaluation pipeline."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Designing an evaluation pipeline is not required to write effective prompts using best practices such as detailed instructions and examples."
+  }
+}

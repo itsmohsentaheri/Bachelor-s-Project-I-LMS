@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding how to combine traditional ML models with foundation models does not require prior knowledge of how agentic patterns extend RAG with autonomous tool use."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Explaining how agentic patterns enable autonomous tool use does not depend on knowing how traditional ML models are integrated with foundation models."
+  }
+}

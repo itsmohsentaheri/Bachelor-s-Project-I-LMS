@@ -16,9 +16,7 @@ from bachelor_s_project_i_lms.llm.schemas import DecomposeOutput
 
 MAX_DEPTH = 4
 TOP_K_CHUNKS = 8
-COURSE_FILE = Path(__file__).resolve().parent.parent / "courses" / "ai_engineering.md"
-CHECKPOINT_PATH = Path(__file__).resolve().parent / "ai-engineering" / "checkpoints" / "tree.json"
-CACHE_DIR = Path(__file__).resolve().parent / "ai-engineering" / "checkpoints" / "llm_cache"
+from bachelor_s_project_i_lms.graph.paths import CACHE_DIR, COURSE_FILE, TREE_PATH as CHECKPOINT_PATH
 
 
 def _norm(title: str) -> str:

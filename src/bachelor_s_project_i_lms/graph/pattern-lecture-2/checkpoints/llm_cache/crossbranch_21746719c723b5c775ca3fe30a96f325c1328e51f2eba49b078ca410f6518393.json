@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how memory systems manage context overflow and persistence is not required to calculate a model's memory footprint or explain memory bottlenecks for inference and finetuning."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Calculating model memory footprint and understanding memory bottlenecks is not required to explain how short-term and long-term memory mechanisms manage information beyond a model's context length."
+  }
+}

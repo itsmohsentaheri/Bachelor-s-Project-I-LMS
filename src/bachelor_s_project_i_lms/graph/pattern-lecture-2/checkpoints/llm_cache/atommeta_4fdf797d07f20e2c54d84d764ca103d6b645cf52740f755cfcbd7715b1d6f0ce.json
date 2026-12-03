@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can manually inspect data to verify example quality, check annotation trustworthiness, and identify duplicate queries with different responses.",
+  "estimated_time_min": 10,
+  "difficulty_weight": 2,
+  "type": "practical",
+  "common_misconceptions": [
+    {
+      "id": "tools_replace_manual_inspection",
+      "description": "Believing that data exploration tools can fully replace manual data inspection."
+    },
+    {
+      "id": "annotations_are_always_trustworthy",
+      "description": "Assuming that given annotations are always correct without verifying them against personal annotation."
+    },
+    {
+      "id": "duplicate_queries_are_irrelevant",
+      "description": "Thinking that examples with the same query but different responses are not important to identify."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p423_652"
+  ]
+}

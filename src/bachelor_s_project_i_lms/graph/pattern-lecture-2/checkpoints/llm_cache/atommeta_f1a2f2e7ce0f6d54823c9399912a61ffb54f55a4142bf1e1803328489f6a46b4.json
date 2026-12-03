@@ -1,0 +1,23 @@
+{
+  "learning_objective": "The learner can list and define the seven IBM data quality dimensions: completeness, uniqueness, validity, timeliness, accuracy, consistency, and fitness for purpose.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "quality_equals_quantity",
+      "description": "Believing that having more data automatically means higher data quality."
+    },
+    {
+      "id": "dimensions_are_interchangeable",
+      "description": "Thinking that all data quality dimensions measure the same aspect of data."
+    },
+    {
+      "id": "universal_dimensions",
+      "description": "Assuming the same set of data quality dimensions applies equally to every use case without adaptation."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p392_604"
+  ]
+}

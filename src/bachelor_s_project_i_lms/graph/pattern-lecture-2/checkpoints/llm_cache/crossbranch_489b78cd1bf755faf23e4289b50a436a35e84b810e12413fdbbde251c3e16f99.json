@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Data preparation considerations are not required to understand how to update annotation guidelines and re-annotate data."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Guideline updates and re-annotation are not required to understand the challenges and considerations of obtaining suitable data for finetuning."
+  }
+}

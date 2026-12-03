@@ -1,0 +1,19 @@
+{
+  "learning_objective": "The learner can explain why hiring annotators to fact-check original annotations is necessary when errors are found in the data.",
+  "estimated_time_min": 5,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "initial_annotations_are_always_correct",
+      "description": "Believing that original annotations do not need verification because they were created by experts."
+    },
+    {
+      "id": "fact_checking_is_unnecessary",
+      "description": "Thinking that fact-checking annotations is an optional step rather than a required correction mechanism when errors are discovered."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p402_619"
+  ]
+}

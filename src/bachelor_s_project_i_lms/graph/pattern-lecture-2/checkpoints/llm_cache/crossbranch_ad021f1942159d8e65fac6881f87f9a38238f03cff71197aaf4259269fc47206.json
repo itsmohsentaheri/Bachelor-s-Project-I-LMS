@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding data contamination and benchmark transparency is not required to describe programmatic verification methods for synthetic data such as code execution and back-translation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Programmatic verification methods for synthetic data are not necessary to explain how data contamination occurs in public benchmarks or why transparency in benchmark selection matters."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining out-of-scope inputs and responses is an evaluation methodology task that does not require understanding prompt structure or components to be meaningfully learned."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Prompt fundamentals cover how to construct inputs to an AI system, which is not required before learning how to define out-of-scope topics and appropriate system responses in an evaluation context."
+  }
+}

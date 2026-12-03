@@ -1,0 +1,63 @@
+{
+  "course": "ai-engineering",
+  "graph_version": 2,
+  "status": "frozen",
+  "source": {
+    "atoms": "src/bachelor_s_project_i_lms/graph/ai-engineering/checkpoints/atoms.json",
+    "final_edges": "src/bachelor_s_project_i_lms/graph/ai-engineering/checkpoints/final_edges.json"
+  },
+  "counts": {
+    "atoms_in": 123,
+    "atoms_after_dedupe": 117,
+    "atoms_dropped_as_duplicates": 6,
+    "edges_in": 185,
+    "edges_after_dedupe": 181,
+    "topics": 10,
+    "stored_atoms": 117,
+    "stored_edges": 181
+  },
+  "gate": {
+    "errors": [
+      "duplicate node_id n_b3bcc2754d78010128900089 (2 atoms)",
+      "duplicate node_id n_2fe19b274947a4935089136d (2 atoms)",
+      "duplicate node_id n_d640af8a0be1d4bc03f14202 (2 atoms)",
+      "duplicate node_id n_00e4f60ae5d1fb2ed608f819 (2 atoms)",
+      "duplicate node_id n_ab866286e821c1cd95f6177a (2 atoms)",
+      "duplicate node_id n_649c6f41c0faf70db95662b8 (2 atoms)",
+      "duplicate temp_id t_61627ce3b1 (2 atoms)",
+      "duplicate temp_id t_4d85e04e09 (2 atoms)",
+      "duplicate temp_id t_9f0b8439d6 (2 atoms)"
+    ],
+    "warnings": [
+      "3 atoms still needs_review: ['t_73760060ff', 't_4aa1643f04', 't_8a23c7a967']"
+    ],
+    "stats": {
+      "n_atoms": 123,
+      "n_edges": 185,
+      "n_roots": 10,
+      "n_flagged": 3,
+      "edge_origins": {
+        "cross_branch": 64,
+        "local": 121
+      }
+    }
+  },
+  "published": {
+    "version": 2,
+    "n_nodes": 117,
+    "n_edges": 181,
+    "n_topics": 10
+  },
+  "simulated_store_stats": {
+    "versions": 2,
+    "topics": 11,
+    "atoms": 123,
+    "edges": 186
+  },
+  "node_id_sample": [
+    "n_1183b9f27878372a2a68ad7f",
+    "n_7616bea4e1dc740346ca17f5",
+    "n_259aac36402a94697268c3f6"
+  ],
+  "cypher_statements_executed": 26
+}

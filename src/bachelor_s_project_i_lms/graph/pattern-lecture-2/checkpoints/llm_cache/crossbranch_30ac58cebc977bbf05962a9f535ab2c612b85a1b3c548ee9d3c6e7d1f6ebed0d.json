@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Describing how traditional ML models combine with foundation models does not require understanding annotation consistency, as integration focuses on system architecture rather than data labeling quality."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding why annotations must be consistent is not necessary to describe how real-world systems combine traditional ML models with foundation models, since integration concerns model orchestration rather than dataset curation."
+  }
+}

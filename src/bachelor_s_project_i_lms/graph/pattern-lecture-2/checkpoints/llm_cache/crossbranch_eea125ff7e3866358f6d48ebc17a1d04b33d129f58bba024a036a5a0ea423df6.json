@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Defining evaluation criteria for AI-generated answers does not require prior knowledge of IBM's seven data quality dimensions, as they address different concerns (answer sufficiency vs. dataset quality)."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "While data quality dimensions can inform evaluation, mastering them is not strictly necessary to define criteria that check whether generated answers contain sufficient information against ground truth."
+  }
+}

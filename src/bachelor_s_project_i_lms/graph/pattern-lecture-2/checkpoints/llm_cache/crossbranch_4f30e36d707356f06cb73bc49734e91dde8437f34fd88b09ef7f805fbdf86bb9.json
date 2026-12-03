@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how to enhance context with metadata in RAG systems does not require first mastering the general concept of data quality and its impact on model performance."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Defining data quality and its impact on model performance is a general concept that does not require prior knowledge of augmenting document chunks with metadata for RAG retrieval accuracy."
+  }
+}

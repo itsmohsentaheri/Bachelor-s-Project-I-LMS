@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.95,
+    "rationale": "Adapter-based finetuning modifies model weights via trainable modules, whereas in-context learning adapts through prompts without retraining, so understanding adapters is not required to understand prompt-based adaptation."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "In-context learning is a distinct adaptation mechanism that does not require knowledge of adapter-based finetuning, and neither concept depends on the other for meaningful understanding."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Understanding data-centric benchmarks is not required to identify domain-specific benchmarks for capabilities like code generation or math."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Knowing domain-specific capability benchmarks is not required to understand how data-centric benchmarks evaluate dataset quality using a standardized model."
+  }
+}

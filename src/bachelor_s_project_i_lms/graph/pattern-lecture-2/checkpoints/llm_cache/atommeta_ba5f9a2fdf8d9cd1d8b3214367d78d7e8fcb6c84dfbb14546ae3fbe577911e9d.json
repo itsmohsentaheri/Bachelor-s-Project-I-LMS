@@ -1,0 +1,19 @@
+{
+  "learning_objective": "The learner can describe how real-world systems combine traditional ML models with foundation models.",
+  "estimated_time_min": 5,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "foundation_models_replace_traditional_ml",
+      "description": "Believing foundation models completely replace traditional ML models in all real-world systems."
+    },
+    {
+      "id": "no_ml_knowledge_needed",
+      "description": "Assuming no knowledge of how ML models operate is required when integrating foundation models with traditional ML."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p15_16"
+  ]
+}

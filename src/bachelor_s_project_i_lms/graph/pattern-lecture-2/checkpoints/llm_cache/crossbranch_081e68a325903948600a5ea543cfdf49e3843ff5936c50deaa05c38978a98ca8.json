@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Prompt attack defenses focus on input manipulation of LLMs, while agent security centers on risks from autonomous tool use; understanding the latter does not require first mastering prompt-specific defensive strategies."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Agent security risks concern tool use and automation, which are not necessary foundations for identifying prompt injection attacks or applying instruction hierarchy and defensive prompt engineering."
+  }
+}

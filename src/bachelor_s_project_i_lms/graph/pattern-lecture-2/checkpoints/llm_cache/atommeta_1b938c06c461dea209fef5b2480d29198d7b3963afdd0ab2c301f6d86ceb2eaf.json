@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain how Retrieval-Augmented Generation retrieves relevant information from external data sources to supplement model context and reduce hallucinations.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "rag_modifies_model_weights",
+      "description": "RAG modifies the underlying model weights to store new information."
+    },
+    {
+      "id": "rag_always_required",
+      "description": "RAG is always necessary regardless of the size of the knowledge base."
+    },
+    {
+      "id": "rag_requires_vector_databases",
+      "description": "RAG systems must use vector databases instead of simpler term-based solutions."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p193_297",
+    "chunk_p280_427",
+    "chunk_p330_503"
+  ]
+}

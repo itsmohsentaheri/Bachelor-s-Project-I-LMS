@@ -1,0 +1,25 @@
+{
+  "learning_objective": "The learner can explain how to tie evaluation metrics to business metrics by identifying which technical metrics correlate with desired business outcomes.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 3,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "metrics_are_goals",
+      "description": "Believing that metrics themselves are the goal rather than tools to identify when something is wrong or opportunities for improvement."
+    },
+    {
+      "id": "perfect_correlation_means_redundancy",
+      "description": "Assuming that if two metrics are perfectly correlated, you don't need both, without considering if they measure different aspects of the system."
+    },
+    {
+      "id": "evaluation_adds_no_cost",
+      "description": "Thinking that evaluation can be skipped to reduce latency and cost, ignoring that careful evaluation prevents larger business failures."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p491_748",
+    "chunk_p232_364",
+    "chunk_p525_794"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Evaluating all system components is a broad, high-level activity that does not require first understanding prompt fundamentals; one can assess cost, latency, and domain capability without defining prompts or their components."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Prompt fundamentals are not required to meaningfully evaluate all AI system components, since evaluation of cost, latency, and domain capability can be performed independently of prompt structure."
+  }
+}

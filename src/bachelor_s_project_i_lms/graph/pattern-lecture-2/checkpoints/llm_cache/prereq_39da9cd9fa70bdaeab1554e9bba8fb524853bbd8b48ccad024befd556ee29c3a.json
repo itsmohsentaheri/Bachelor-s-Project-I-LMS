@@ -1,0 +1,16 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Selecting Evaluation Methods",
+      "dependent": "Annotating Evaluation Data",
+      "confidence": 0.95,
+      "rationale": "The labeling process and required annotations depend on the selected evaluation methods and criteria."
+    },
+    {
+      "prerequisite": "Defining Evaluation Data",
+      "dependent": "Annotating Evaluation Data",
+      "confidence": 0.95,
+      "rationale": "Evaluation data must be defined and created before it can be annotated."
+    }
+  ]
+}

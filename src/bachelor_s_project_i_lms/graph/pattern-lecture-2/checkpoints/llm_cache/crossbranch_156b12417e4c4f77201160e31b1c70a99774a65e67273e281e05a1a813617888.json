@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Identifying evaluation challenges does not require the ability to create scoring rubrics; one can understand problems like standardization and scalability without knowing how to build rubrics."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.8,
+    "rationale": "Creating a scoring rubric can be done without first knowing foundation-model-specific evaluation challenges, as rubric design is a general evaluation skill."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding how agents autonomously use tools does not require first knowing how to augment document chunks with metadata for retrieval accuracy."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Improving RAG retrieval through contextual metadata is not required to understand the agentic pattern of autonomous tool use and action."
+  }
+}

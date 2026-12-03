@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Distinguishing coherent from gibberish outputs relies on domain knowledge and plausibility verification, not on understanding formal metrics like perplexity."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.7,
+    "rationale": "Explaining how perplexity and language modeling metrics measure performance does not require first distinguishing coherent from gibberish outputs."
+  }
+}

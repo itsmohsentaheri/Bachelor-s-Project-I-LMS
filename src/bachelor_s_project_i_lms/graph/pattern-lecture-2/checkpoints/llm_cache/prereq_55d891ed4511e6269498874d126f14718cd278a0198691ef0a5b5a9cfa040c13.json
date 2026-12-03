@@ -1,0 +1,34 @@
+{
+  "edges": [
+    {
+      "prerequisite": "Prompt Fundamentals",
+      "dependent": "Prompt Engineering Best Practices",
+      "confidence": 0.95,
+      "rationale": "Understanding what a prompt is and its key components is necessary before learning techniques for writing effective prompts."
+    },
+    {
+      "prerequisite": "Prompt Fundamentals",
+      "dependent": "Prompt Engineering Tools",
+      "confidence": 0.9,
+      "rationale": "Knowledge of prompt structure and components is required to understand how tools assist or automate prompt engineering."
+    },
+    {
+      "prerequisite": "Prompt Fundamentals",
+      "dependent": "Prompt Attacks and Defense",
+      "confidence": 0.9,
+      "rationale": "Understanding prompts and their components is necessary to understand how prompt attacks work and how to defend against them."
+    },
+    {
+      "prerequisite": "Prompt Engineering Best Practices",
+      "dependent": "Prompt Engineering Tools",
+      "confidence": 0.7,
+      "rationale": "Best practices for writing effective prompts inform how tools for structured outputs and prompt variation should be used."
+    },
+    {
+      "prerequisite": "Prompt Engineering Best Practices",
+      "dependent": "Prompt Attacks and Defense",
+      "confidence": 0.75,
+      "rationale": "Effective prompt writing techniques inform defensive strategies against prompt attacks in production systems."
+    }
+  ]
+}

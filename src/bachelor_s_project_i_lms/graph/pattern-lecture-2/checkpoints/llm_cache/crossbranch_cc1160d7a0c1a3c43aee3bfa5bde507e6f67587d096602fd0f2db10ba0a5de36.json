@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 1.0,
+    "rationale": "A and B are identical learning units with the same objective, so mastering one is not a prerequisite for understanding the other."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 1.0,
+    "rationale": "A and B are identical learning units with the same objective, so mastering one is not a prerequisite for understanding the other."
+  }
+}

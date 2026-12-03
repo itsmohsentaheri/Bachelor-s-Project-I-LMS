@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Identifying scalability bottlenecks does not require prior mastery of model-level optimization techniques like quantization and pruning."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding how quantization and pruning reduce model size and improve efficiency is necessary to meaningfully address computational and memory scalability bottlenecks."
+  }
+}

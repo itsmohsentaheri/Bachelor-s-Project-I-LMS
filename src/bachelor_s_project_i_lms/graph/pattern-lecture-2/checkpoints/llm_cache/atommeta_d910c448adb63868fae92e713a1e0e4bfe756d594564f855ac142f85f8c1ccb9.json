@@ -1,0 +1,20 @@
+{
+  "learning_objective": "The learner can explain why language models use tokens instead of words or characters as their processing unit.",
+  "estimated_time_min": 8,
+  "difficulty_weight": 2,
+  "type": "concept",
+  "common_misconceptions": [
+    {
+      "id": "token_equals_word",
+      "description": "Believing that a token always corresponds to a whole word rather than a subword or character."
+    },
+    {
+      "id": "tokenizer_universal",
+      "description": "Assuming all models share the same tokenizer, ignoring that switching models may require reindexing data."
+    }
+  ],
+  "source_chunk_ids": [
+    "chunk_p28_34",
+    "chunk_p292_449"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "edges": [
+    {
+      "prerequisite": "General-Purpose Intelligence",
+      "dependent": "Adaptation vs. Task-Specific Models",
+      "confidence": 0.9,
+      "rationale": "Understanding the broad capabilities of foundation models is necessary to evaluate the trade-offs between adapting an existing model versus building a task-specific one from scratch."
+    },
+    {
+      "prerequisite": "General-Purpose Intelligence",
+      "dependent": "Evaluation Criteria",
+      "confidence": 0.85,
+      "rationale": "To evaluate foundation models effectively, one must first understand the broad range of capabilities they possess across various tasks."
+    },
+    {
+      "prerequisite": "Evaluation Criteria",
+      "dependent": "Limitations and Safety",
+      "confidence": 0.9,
+      "rationale": "Identifying the constraints and safety boundaries of foundation models requires applying specific evaluation methods to assess factual consistency and capability limits."
+    }
+  ]
+}

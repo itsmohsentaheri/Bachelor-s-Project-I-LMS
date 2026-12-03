@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "Understanding the broader challenges of data preparation for finetuning does not require first mastering the specific concept of data quality, as data quality is a component within that broader process."
+  },
+  "b_before_a": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Meaningfully understanding data preparation considerations such as quality requires first knowing what data quality is and how it impacts model performance."
+  }
+}

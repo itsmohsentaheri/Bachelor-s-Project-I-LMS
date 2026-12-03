@@ -1,0 +1,19 @@
+{
+  "subtopics": [
+    {
+      "title": "Selecting Evaluation Methods",
+      "summary": "Choosing appropriate evaluation methods for different criteria, such as toxicity classifiers, semantic similarity, and AI judges, and the importance of unambiguous scoring rubrics.",
+      "is_atomic": true
+    },
+    {
+      "title": "Defining Evaluation Data",
+      "summary": "Creating multiple evaluation sets to represent different data slices, including production distribution and specific user tiers or traffic sources.",
+      "is_atomic": true
+    },
+    {
+      "title": "Annotating Evaluation Data",
+      "summary": "The process of labeling evaluation data to support the selected evaluation methods and criteria.",
+      "is_atomic": true
+    }
+  ]
+}

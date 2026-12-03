@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": true,
+    "confidence": 0.85,
+    "rationale": "Understanding how traditional ML models and foundation models are integrated into a single pipeline provides the necessary architectural context to meaningfully understand how a model router and gateway select and expose specialized models within that pipeline."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.9,
+    "rationale": "A model router and gateway are specific implementation components that do not need to be understood before grasping the broader concept of integrating traditional ML and foundation models into a unified architecture."
+  }
+}

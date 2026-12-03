@@ -1,0 +1,12 @@
+{
+  "a_before_b": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Comparing hosting models in-house versus using an API is not required to understand the trade-offs between adapting a foundation model and building a task-specific model from scratch."
+  },
+  "b_before_a": {
+    "is_prerequisite": false,
+    "confidence": 0.85,
+    "rationale": "Understanding adaptation versus task-specific models does not provide the necessary foundation to evaluate hosting a model in-house versus using a model API across privacy, lineage, performance, functionality, control, and cost."
+  }
+}
