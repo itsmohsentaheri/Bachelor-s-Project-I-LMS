@@ -6,7 +6,7 @@ Regressions the old (root, title) hash allowed:
 - self-loops in edges.json once both copies received sibling edges,
 - aliased edges (an edge asserted about copy A landing on copy B).
 """
-from knowledge_graph.graph.decompose import _new_node, _tid
+from knowledge_graph.stages.stage_03_decomposition.decompose import _new_node, _tid
 
 
 def test_same_title_different_parents_get_different_ids():

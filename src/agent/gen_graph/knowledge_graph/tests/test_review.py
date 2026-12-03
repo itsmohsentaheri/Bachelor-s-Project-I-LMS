@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from knowledge_graph.graph.review import (
+from knowledge_graph.stages.stage_08_review_publish.review import (
     apply_edits,
     export_mermaid,
     export_nodes_csv,

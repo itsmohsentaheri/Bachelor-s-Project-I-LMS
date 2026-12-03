@@ -11,11 +11,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-_GRAPH_DIR = Path(__file__).resolve().parent
-_BASE_DIR = _GRAPH_DIR.parent
-_PROJECT_ROOT = _GRAPH_DIR.parents[4]
+_PACKAGE_DIR = Path(__file__).resolve().parent
+_PROJECT_ROOT = _PACKAGE_DIR.parents[3]
 
-# Folder under graph/ that the pipeline operates on (read at import time).
+# Folder under src/data/graph_runs/ that the pipeline operates on (read at import time).
 # Defaults to the dataset whose chunks live in the configured book_chunks DB.
 DATASET: str = os.environ.get("LMS_DATASET", "ai-engineering")
 

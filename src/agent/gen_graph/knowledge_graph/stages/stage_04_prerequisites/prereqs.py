@@ -19,11 +19,11 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from knowledge_graph.graph.decompose import CHECKPOINT_PATH, _norm, load_checkpoint
-from prompts.prereq_prompts import LOCAL_PREREQ_SYSTEM, build_local_prereq_messages
+from knowledge_graph.stages.stage_03_decomposition.decompose import CHECKPOINT_PATH, _norm, load_checkpoint
+from .prereq_prompts import LOCAL_PREREQ_SYSTEM, build_local_prereq_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import LocalPrereqOutput
-from knowledge_graph.graph.paths import CACHE_DIR, EDGES_PATH
+from knowledge_graph.paths import CACHE_DIR, EDGES_PATH
 
 
 # ----------------------------- LLM + cache -----------------------------

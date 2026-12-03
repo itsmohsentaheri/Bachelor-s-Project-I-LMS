@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const root = __dirname;
@@ -21,9 +22,20 @@ const processor = path.join(root, 'process_graph.py');
 const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const publicFiles = new Map([['/', path.join('..', '..', 'frontend', 'index.html')], ['/index.html', path.join('..', '..', 'frontend', 'index.html')], ['/app.js', path.join('..', '..', 'frontend', 'app.js')], ['/styles.css', path.join('..', '..', 'frontend', 'styles.css')]]);
+const jobs = new Map();
 
-// The graph is built from the chunks in the user's pgvector database and the
-// generated knowledge graph is stored in Neo4j, so the server needs
+function updateJob(id, update) {
+  if (!id) return;
+  const previous = jobs.get(id) || {};
+  const now = Date.now();
+  const stageStartedAt = update.stage && update.stage !== previous.stage
+    ? now
+    : previous.stageStartedAt || now;
+  jobs.set(id, { ...previous, ...update, stageStartedAt, updatedAt: now });
+}
+
+// Uploaded chunks and ordinary LMS data are stored in PostgreSQL; generated
+// knowledge graphs are stored in Neo4j, so the server needs
 // DATABASE_URL (plus OPENROUTER_API_KEY) before it can process anything — and
 // a reachable Neo4j server (NEO4J_URI / NEO4J_USERNAME / NEO4J_PASSWORD /
 // NEO4J_DATABASE in the project .env, local defaults bolt://localhost:7687 /
@@ -67,14 +79,13 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-// One lightweight probe of the chunk store, so the UI can say "database ready"
-// instead of the user discovering a bad DATABASE_URL only after an upload.
+// Probe PostgreSQL and Neo4j so connection problems appear before an upload.
 function databaseStatus() {
   return new Promise(resolve => {
     const check = path.join(root, 'check_database.py');
     if (!fsSync.existsSync(check)) return resolve({ ok: false, error: 'check_database.py is missing from this deployment.' });
     const python = findPython();
-    const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), path.join(project, 'src', 'data'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+    const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const child = spawn(python, [check], { cwd: project, env, windowsHide: true });
     let out = '';
     child.stdout.on('data', d => { out += d; });
@@ -89,11 +100,25 @@ function databaseStatus() {
 }
 
 async function processUpload(req, res, url) {
+  const requestedJobId = req.headers['x-job-id'];
+  const jobId = typeof requestedJobId === 'string' && /^[\w-]{8,80}$/.test(requestedJobId)
+    ? requestedJobId
+    : crypto.randomUUID();
+  updateJob(jobId, { status: 'processing', stage: 'Receiving PDF', percent: 0, message: 'Sending PDF to the server.' });
   const kind = url.searchParams.get('kind');
   const name = (url.searchParams.get('name') || '').trim();
-  if (!['textbook', 'lecture_notes'].includes(kind)) return json(res, 400, { error: 'Choose textbook or lecture notes.' });
-  if (!name || name.length > 80) return json(res, 400, { error: 'Enter a course name up to 80 characters.' });
-  if (!/^application\/pdf(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Upload a PDF file.' });
+  if (!['textbook', 'lecture_notes'].includes(kind)) {
+    updateJob(jobId, { status: 'failed', stage: 'Validating upload', error: 'Choose textbook or lecture notes.' });
+    return json(res, 400, { error: 'Choose textbook or lecture notes.' });
+  }
+  if (!name || name.length > 80) {
+    updateJob(jobId, { status: 'failed', stage: 'Validating upload', error: 'Enter a course name up to 80 characters.' });
+    return json(res, 400, { error: 'Enter a course name up to 80 characters.' });
+  }
+  if (!/^application\/pdf(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+    updateJob(jobId, { status: 'failed', stage: 'Validating upload', error: 'Upload a PDF file.' });
+    return json(res, 415, { error: 'Upload a PDF file.' });
+  }
 
   const chunks = [];
   let size = 0;
@@ -101,46 +126,95 @@ async function processUpload(req, res, url) {
     for await (const chunk of req) {
       size += chunk.length;
       if (size > maxUpload) {
+        updateJob(jobId, { status: 'failed', stage: 'Receiving PDF', error: 'The PDF must be smaller than 20 MB.' });
         json(res, 413, { error: 'The PDF must be smaller than 20 MB.' });
         return;
       }
       chunks.push(chunk);
+      const expected = Number(req.headers['content-length']);
+      if (Number.isFinite(expected) && expected > 0) {
+        updateJob(jobId, { percent: Math.min(5, Math.round((size / expected) * 5)), message: `Uploading PDF (${Math.min(size, expected)} of ${expected} bytes).` });
+      }
     }
   } catch {
+    updateJob(jobId, { status: 'failed', stage: 'Receiving PDF', error: 'Could not receive the uploaded PDF.' });
     return json(res, 400, { error: 'Could not receive the uploaded PDF.' });
   }
-  if (!size) return json(res, 400, { error: 'The uploaded PDF is empty.' });
+  if (!size) {
+    updateJob(jobId, { status: 'failed', stage: 'Receiving PDF', error: 'The uploaded PDF is empty.' });
+    return json(res, 400, { error: 'The uploaded PDF is empty.' });
+  }
 
   const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'course-outline-'));
   const input = path.join(workdir, 'upload.pdf');
   const output = path.join(workdir, 'graph.csv');
   try {
-    if (!fsSync.existsSync(processor)) return json(res, 500, { error: 'The graph processor file is missing from this deployment.' });
-    if (!isProjectDirectory(project)) return json(res, 500, { error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
+    if (!fsSync.existsSync(processor)) {
+      updateJob(jobId, { status: 'failed', stage: 'Starting processor', error: 'The graph processor file is missing from this deployment.' });
+      return json(res, 500, { error: 'The graph processor file is missing from this deployment.' });
+    }
+    if (!isProjectDirectory(project)) {
+      updateJob(jobId, { status: 'failed', stage: 'Starting processor', error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
+      return json(res, 500, { error: 'The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.' });
+    }
     await fs.writeFile(input, Buffer.concat(chunks), { flag: 'wx' });
-    const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), path.join(project, 'src', 'data'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+    updateJob(jobId, { percent: 5, stage: 'Starting processor', message: 'PDF received. Checking storage and starting the graph processor.' });
+    const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const python = findPython();
     const result = await new Promise((resolve, reject) => {
       const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name], { cwd: project, env, windowsHide: true });
       let stderr = '';
-      child.stdout.resume();
+      let stdout = '';
+      child.stdout.setEncoding('utf8');
+      let stdoutBuffer = '';
+      child.stdout.on('data', data => {
+        stdout = (stdout + data).slice(-6000);
+        stdoutBuffer += data;
+        const lines = stdoutBuffer.split(/\r?\n/);
+        stdoutBuffer = lines.pop() || '';
+        for (const line of lines) {
+          try {
+            const event = JSON.parse(line);
+            if (event.event === 'progress') updateJob(jobId, {
+              stage: event.stage,
+              percent: Math.max(5, Math.min(99, Math.round(event.percent))),
+              message: event.message || event.stage
+            });
+          } catch { /* non-JSON output is retained for failure diagnostics */ }
+        }
+      });
       child.stderr.setEncoding('utf8');
       child.stderr.on('data', data => { stderr = (stderr + data).slice(-6000); });
       const timer = setTimeout(() => child.kill(), 45 * 60 * 1000);
       child.on('error', error => { clearTimeout(timer); reject(Object.assign(error, { processorCommand: python })); });
-      child.on('close', code => { clearTimeout(timer); resolve({ code, stderr }); });
+      child.on('close', code => {
+        clearTimeout(timer);
+        if (stdoutBuffer.trim()) {
+          try {
+            const event = JSON.parse(stdoutBuffer);
+            if (event.event === 'progress') updateJob(jobId, { stage: event.stage, percent: Math.max(5, Math.min(100, Math.round(event.percent))), message: event.message || event.stage });
+          } catch { /* ignore non-JSON output */ }
+        }
+        resolve({ code, stderr, stdout });
+      });
     });
     if (result.code !== 0) {
       const message = result.stderr.trim();
-      console.error('Course processing failed:', message);
+      console.error('Course processing failed:', [result.stdout.trim(), message].filter(Boolean).join('\n'));
       const structured = message.match(/GRAPH_ERROR:(\{[^\r\n]*\})/);
       let detail;
       try { detail = structured ? JSON.parse(structured[1]) : null; } catch { detail = null; }
-      if (result.code === null) return json(res, 500, { error: 'Graph generation timed out after 45 minutes. Try a smaller PDF.', stage: 'Processing' });
-      return json(res, 500, detail ? { error: detail.error, stage: detail.stage } : { error: 'The graph processor stopped unexpectedly. Check the server logs for details.', stage: 'Processing' });
+      const failure = result.code === null
+        ? { error: 'Graph generation timed out after 45 minutes. Try a smaller PDF.', stage: 'Processing' }
+        : detail ? { error: detail.error, stage: detail.stage } : { error: 'The graph processor stopped unexpectedly. Check the server logs for details.', stage: 'Processing' };
+      updateJob(jobId, { status: 'failed', stage: failure.stage, error: failure.error, message: failure.error });
+      return json(res, 500, failure);
     }
     const contents = await fs.readFile(output);
-    if (!contents.length) return json(res, 500, { error: 'The graph processor returned an empty CSV.' });
+    if (!contents.length) {
+      updateJob(jobId, { status: 'failed', stage: 'Writing CSV', error: 'The graph processor returned an empty CSV.' });
+      return json(res, 500, { error: 'The graph processor returned an empty CSV.' });
+    }
     const base = name.normalize('NFKD').replace(/[^\w -]/g, '').trim().replace(/[ -]+/g, '-') || 'course';
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
@@ -149,12 +223,14 @@ async function processUpload(req, res, url) {
       'Cache-Control': 'no-store'
     });
     res.end(contents);
+    updateJob(jobId, { status: 'complete', stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' });
   } catch (error) {
     console.error('Course processing error:', error);
     if (!res.headersSent) {
       const errorText = error && ['ENOENT', 'EACCES'].includes(error.code)
         ? `Python was not found (${error.processorCommand || process.env.PYTHON || 'python'}). Install Python 3.12 and project dependencies, or set PYTHON to the Python executable path.`
         : 'Could not start graph processing. Check the server logs and project configuration.';
+      updateJob(jobId, { status: 'failed', stage: 'Starting processor', error: errorText, message: errorText });
       json(res, 500, { error: errorText, stage: 'Starting processor' });
     }
   } finally {
@@ -172,6 +248,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Use GET to check the database.' });
     const status = await databaseStatus();
     return json(res, status.ok ? 200 : 503, status.ok ? { ok: true } : { ok: false, error: status.error });
+  }
+  if (url.pathname === '/api/progress') {
+    if (req.method !== 'GET') return json(res, 405, { error: 'Use GET to check processing progress.' });
+    const id = url.searchParams.get('id') || '';
+    const progress = jobs.get(id);
+    if (!progress) return json(res, 404, { error: 'Processing job was not found.' });
+    for (const [key, value] of jobs) if (Date.now() - value.updatedAt > 60 * 60 * 1000) jobs.delete(key);
+    return json(res, 200, { ...progress, elapsedSeconds: Math.floor((Date.now() - progress.stageStartedAt) / 1000) });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end('Method not allowed');
   let pathname;

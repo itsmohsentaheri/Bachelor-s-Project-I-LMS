@@ -7,16 +7,15 @@ An LLM-powered learning-management project that builds a prerequisite knowledge 
 - `src/frontend/` contains the browser interface.
 - `src/backend/server/` contains the Node.js web server, its Python processing helpers, and server setup instructions.
 - `src/agent/gen_graph/knowledge_graph/` contains the Python graph pipeline package.
-- `src/agent/gen_graph/simulate_kg.py` replays saved graph checkpoints against an in-memory Neo4j simulation.
-- `src/data/courses/` contains course outlines; `src/data/prompts/` contains LLM prompt templates.
+- `src/data/courses/` contains course outlines. Each LLM prompt template is stored beside its stage implementation.
 - `src/data/graph_runs/` contains saved graph checkpoints and review artifacts.
 - `src/data/neo4j_simulation/` contains offline simulation outputs.
 
-The pipeline package is organized into `graph/` (pipeline stages and Neo4j publishing), `db/` (PostgreSQL and vector search), `llm/` (LLM client and schemas), and `tests/`. The ingestion notebook is in `src/agent/gen_graph/knowledge_graph/scripts/chunk.ipynb`.
+The pipeline package contains nine numbered stage directories in `stages/`; each has its code and a `README.md`. Stage 0 chunks each uploaded PDF, then the backend stores its chunks and embeddings in PostgreSQL. Shared PostgreSQL code is in `db/`, LLM support is in `llm/`, and automated checks are in `tests/`.
 
 ## Storage
 
-- PostgreSQL with pgvector stores source `book_chunks` used for retrieval.
+- PostgreSQL stores ordinary LMS data and uploaded PDF chunks with pgvector embeddings used for retrieval.
 - Neo4j stores versioned graphs with topic, atom, and prerequisite relationships.
 
 ## Setup

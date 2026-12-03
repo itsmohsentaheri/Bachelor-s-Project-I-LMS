@@ -33,6 +33,15 @@ h1 { margin: 0; font-size: 27px; letter-spacing: -.7px; font-weight: 650; }
 .process-controls input, .process-controls select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #e2e5ea; border-radius: 6px; background: #fff; color: #333944; font: inherit; }
 .process-controls button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: #4267d5; color: #fff; cursor: pointer; font-size: 12px; }
 .process-controls button:disabled { opacity: .5; cursor: not-allowed; }
+.processing-progress { margin-top: 14px; padding: 13px 14px; border: 1px solid #e3e7ef; border-radius: 7px; background: #fafbfe; }
+.processing-progress[hidden] { display: none; }
+.progress-heading { display: flex; justify-content: space-between; gap: 12px; color: #3d4655; font-size: 11px; }
+.progress-heading span { color: #667085; font-variant-numeric: tabular-nums; }
+.processing-progress progress { display: block; width: 100%; height: 8px; margin-top: 10px; overflow: hidden; border: 0; border-radius: 99px; background: #e9edf5; color: #4267d5; }
+.processing-progress progress::-webkit-progress-bar { border-radius: 99px; background: #e9edf5; }
+.processing-progress progress::-webkit-progress-value { border-radius: 99px; background: #4267d5; transition: width .3s ease; }
+.processing-progress progress::-moz-progress-bar { border-radius: 99px; background: #4267d5; }
+.processing-progress p { margin: 8px 0 0; color: #737b88; font-size: 10px; line-height: 1.5; }
 .files-section { margin-top: 34px; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 h2 { margin: 0; font-size: 14px; font-weight: 630; }

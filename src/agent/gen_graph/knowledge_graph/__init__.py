@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from bachelor-s-project-i-lms!")
+"""Knowledge graph generation pipeline package."""

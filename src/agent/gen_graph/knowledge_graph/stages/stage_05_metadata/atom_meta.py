@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from knowledge_graph.graph.decompose import (
+from knowledge_graph.stages.stage_03_decomposition.decompose import (
     CHECKPOINT_PATH,
     _norm,
     fetch_chunks,
@@ -26,11 +26,11 @@ from knowledge_graph.graph.decompose import (
     load_checkpoint,
     save_checkpoint,
 )
-from prompts.atom_meta_prompts import ATOM_META_SYSTEM, build_atom_meta_messages
+from .atom_meta_prompts import ATOM_META_SYSTEM, build_atom_meta_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import AtomMetadata
 
-from knowledge_graph.graph.paths import ATOMS_PATH, CACHE_DIR
+from knowledge_graph.paths import ATOMS_PATH, CACHE_DIR
 
 
 # ----------------------------- LLM + cache -----------------------------

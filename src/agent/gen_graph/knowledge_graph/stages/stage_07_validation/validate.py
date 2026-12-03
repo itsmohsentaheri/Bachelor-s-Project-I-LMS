@@ -26,12 +26,12 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Callable, Optional
 
-from knowledge_graph.graph.atom_meta import load_atoms
-from knowledge_graph.graph.decompose import load_checkpoint
-from knowledge_graph.graph.prereqs import load_edges
-from knowledge_graph.graph.cross_branch import load_cross_edges
+from knowledge_graph.stages.stage_05_metadata.atom_meta import load_atoms
+from knowledge_graph.stages.stage_03_decomposition.decompose import load_checkpoint
+from knowledge_graph.stages.stage_04_prerequisites.prereqs import load_edges
+from knowledge_graph.stages.stage_06_cross_branch.cross_branch import load_cross_edges
 
-from knowledge_graph.graph.paths import CHECKPOINTS
+from knowledge_graph.paths import CHECKPOINTS
 FINAL_EDGES_PATH = CHECKPOINTS / "final_edges.json"
 REPORT_PATH = CHECKPOINTS / "validation_report.json"
 
@@ -340,9 +340,9 @@ def run(
     report_path: Path = REPORT_PATH,
 ) -> dict:
     """Load all checkpoints, validate, write final_edges.json + validation_report.json."""
-    from knowledge_graph.graph.decompose import CHECKPOINT_PATH as TREE_DEFAULT
-    from knowledge_graph.graph.atom_meta import ATOMS_PATH as ATOMS_DEFAULT
-    from knowledge_graph.graph.prereqs import EDGES_PATH as LOCAL_DEFAULT
+    from knowledge_graph.stages.stage_03_decomposition.decompose import CHECKPOINT_PATH as TREE_DEFAULT
+    from knowledge_graph.stages.stage_05_metadata.atom_meta import ATOMS_PATH as ATOMS_DEFAULT
+    from knowledge_graph.stages.stage_04_prerequisites.prereqs import EDGES_PATH as LOCAL_DEFAULT
 
     tree = load_checkpoint(tree_path or TREE_DEFAULT)
     atoms = load_atoms(atoms_path or ATOMS_DEFAULT)

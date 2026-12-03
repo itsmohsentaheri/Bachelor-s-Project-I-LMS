@@ -14,9 +14,9 @@ from typing import Union
 CHAPTER_RE = re.compile(r"^(\d+)\s*[:.)-]\s*(.+)$")
 KV_RE = re.compile(r"^([A-Za-z][^:]*?)\s*:\s*(.+)$")
 
-PKG_DIR = Path(__file__).resolve().parent            # .../src/agent/gen_graph/knowledge_graph/graph
-BASE_DIR = PKG_DIR.parent                             # .../src/agent/gen_graph/knowledge_graph
-PROJECT_ROOT = Path(__file__).resolve().parents[5]  # repository root
+PKG_DIR = Path(__file__).resolve().parent            # .../knowledge_graph/stages/stage_01_syllabus
+BASE_DIR = PKG_DIR.parents[1]                         # .../knowledge_graph
+PROJECT_ROOT = Path(__file__).resolve().parents[6]   # repository root
 COURSES_DIR = PROJECT_ROOT / "src" / "data" / "courses"
 
 # Frozen at import time: monkeypatching PKG_DIR/BASE_DIR/PROJECT_ROOT in tests

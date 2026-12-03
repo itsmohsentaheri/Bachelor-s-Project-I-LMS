@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from knowledge_graph.graph.cross_branch import (
+from knowledge_graph.stages.stage_06_cross_branch.cross_branch import (
     CONFIDENCE_THRESHOLD,
     TOP_K,
     _cache_key,
@@ -77,7 +77,7 @@ def test_candidates_cross_root_only():
 
 
 def test_proposals_respect_top_k_per_atom():
-    from knowledge_graph.graph.cross_branch import _proposals_for_atom
+    from knowledge_graph.stages.stage_06_cross_branch.cross_branch import _proposals_for_atom
 
     # one atom faces 12 atoms of another root: it proposes at most top_k of them
     r1 = [atom("X", "a1", "r1")]
@@ -112,7 +112,7 @@ def test_candidates_deterministic():
 # ----------------------------- cache -----------------------------
 
 def test_judge_pair_cached(tmp_path, monkeypatch):
-    monkeypatch.setattr("knowledge_graph.graph.cross_branch.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_06_cross_branch.cross_branch.CACHE_DIR", tmp_path)
     calls = []
 
     def fake_generate(messages, system):
@@ -199,7 +199,7 @@ def test_run_end_to_end(tmp_path, monkeypatch):
             return verdict_json(a_before=True, a_conf=0.9)  # sockets -> TCP
         return verdict_json()  # everything else: no relation
 
-    monkeypatch.setattr("knowledge_graph.graph.cross_branch.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_06_cross_branch.cross_branch.CACHE_DIR", tmp_path)
     edges_path = tmp_path / "cross_edges.json"
     edges, hist = run(
         generate=fake_generate,
@@ -232,7 +232,7 @@ def test_run_resumes_without_recalling_llm(tmp_path, monkeypatch):
     def fake_embed(text):
         return [1.0, 0.0]
 
-    monkeypatch.setattr("knowledge_graph.graph.cross_branch.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_06_cross_branch.cross_branch.CACHE_DIR", tmp_path)
     edges_path = tmp_path / "cross_edges.json"
     run(generate=fake_generate, embed_fn=fake_embed, atoms_path=atoms_path, edges_path=edges_path)
     n_first = len(calls)

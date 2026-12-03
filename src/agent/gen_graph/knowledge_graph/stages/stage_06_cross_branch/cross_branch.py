@@ -27,14 +27,14 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from knowledge_graph.graph.atom_meta import load_atoms
-from prompts.cross_branch_prompts import (
+from knowledge_graph.stages.stage_05_metadata.atom_meta import load_atoms
+from .cross_branch_prompts import (
     CROSS_BRANCH_SYSTEM,
     build_cross_branch_messages,
 )
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import CrossBranchPairVerdict
-from knowledge_graph.graph.paths import CACHE_DIR, CROSS_EDGES_PATH
+from knowledge_graph.paths import CACHE_DIR, CROSS_EDGES_PATH
 
 CONFIDENCE_THRESHOLD = 0.7
 TOP_K = 8  # similar candidates per atom from other roots
@@ -227,7 +227,7 @@ def run(
     Safe to interrupt: every LLM call is cached and edges are saved after every
     25 judged pairs. Returns (edges, confidence_histogram).
     """
-    from knowledge_graph.graph.atom_meta import ATOMS_PATH
+    from knowledge_graph.stages.stage_05_metadata.atom_meta import ATOMS_PATH
 
     atoms = load_atoms(atoms_path or ATOMS_PATH)
     if atoms is None:
@@ -236,7 +236,7 @@ def run(
     by_id = {a["temp_id"]: a for a in atoms}
 
     if embed_fn is None:
-        from knowledge_graph.db.vector_search import embed as embed_fn  # lazy: heavy import
+        from knowledge_graph.stages.stage_02_retrieval.vector_search import embed as embed_fn  # lazy: heavy import
 
     vectors = {a["temp_id"]: embed_fn(f"{a['title']}. {a.get('learning_objective', '')}") for a in atoms}
 

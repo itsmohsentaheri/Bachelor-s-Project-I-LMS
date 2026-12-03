@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 from pypdf import PdfReader, PdfWriter
 
-from knowledge_graph.graph import syllabus_extract as sx
-from knowledge_graph.graph.syllabus import parse_course_file
-from knowledge_graph.graph.syllabus_extract import (
+from knowledge_graph.stages.stage_01_syllabus import syllabus_extract as sx
+from knowledge_graph.stages.stage_01_syllabus.syllabus import parse_course_file
+from knowledge_graph.stages.stage_01_syllabus.syllabus_extract import (
     extract_syllabus,
     filter_headings,
     find_toc_pages,

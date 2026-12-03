@@ -1,6 +1,6 @@
 import json
 
-from knowledge_graph.graph.prereqs import (
+from knowledge_graph.stages.stage_04_prerequisites.prereqs import (
     _cache_key,
     _dedupe,
     _sinks,
@@ -47,7 +47,7 @@ def test_local_prereqs_cached(tmp_path, monkeypatch):
         return edges_json(("A", "B", 0.9)), {}
 
     # redirect cache into tmp so the test never touches real files
-    monkeypatch.setattr("knowledge_graph.graph.prereqs.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_04_prerequisites.prereqs.CACHE_DIR", tmp_path)
     out = local_prereqs(tree, generate=fake_generate)
     assert len(out.edges) == 1
     assert len(calls) == 1
@@ -95,7 +95,7 @@ def test_atomic_to_atomic_edge_kept_as_is(tmp_path, monkeypatch):
     def fake_generate(messages, system):
         return edges_json(("A", "B", 0.85)), {}
 
-    monkeypatch.setattr("knowledge_graph.graph.prereqs.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_04_prerequisites.prereqs.CACHE_DIR", tmp_path)
     edges = leaf_edges(tree, generate=fake_generate)
     assert len(edges) == 1
     assert edges[0]["from_temp_id"] == "id_A"
@@ -125,7 +125,7 @@ def test_compound_edge_expanded_to_leaves(tmp_path, monkeypatch):
             return edges_json(("b1", "b2", 0.9)), {}
         return edges_json(("A", "B", 0.8)), {}  # sibling call: A -> B
 
-    monkeypatch.setattr("knowledge_graph.graph.prereqs.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_04_prerequisites.prereqs.CACHE_DIR", tmp_path)
     edges = leaf_edges(tree, generate=fake_generate)
     pairs = {(e["from_temp_id"], e["to_temp_id"]) for e in edges}
     # internal chains + the transformed cross-sibling edge (A's sink -> B's source)
@@ -148,7 +148,7 @@ def test_compound_to_atomic_and_atomic_to_compound(tmp_path, monkeypatch):
             return edges_json(), {}
         return edges_json(("A", "B", 0.7)), {}
 
-    monkeypatch.setattr("knowledge_graph.graph.prereqs.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_04_prerequisites.prereqs.CACHE_DIR", tmp_path)
     edges = leaf_edges(tree, generate=fake_generate)
     pairs = {(e["from_temp_id"], e["to_temp_id"]) for e in edges}
     # A has no internal edges, so ALL its leaves are sinks -> both connect to B
@@ -162,7 +162,7 @@ def test_unknown_sibling_titles_dropped(tmp_path, monkeypatch):
         # "C" does not exist among the children — must be dropped, not crash
         return edges_json(("C", "B", 0.9)), {}
 
-    monkeypatch.setattr("knowledge_graph.graph.prereqs.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_04_prerequisites.prereqs.CACHE_DIR", tmp_path)
     edges = leaf_edges(tree, generate=fake_generate)
     assert edges == []
 
@@ -188,7 +188,7 @@ def test_run_uses_tree_checkpoint(tmp_path, monkeypatch):
     def fake_generate(messages, system):
         return edges_json(("A", "B", 0.9)), {}
 
-    monkeypatch.setattr("knowledge_graph.graph.prereqs.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_04_prerequisites.prereqs.CACHE_DIR", tmp_path)
     edges_path = tmp_path / "edges.json"
     edges = run(generate=fake_generate, tree_path=tree_path, edges_path=edges_path)
 

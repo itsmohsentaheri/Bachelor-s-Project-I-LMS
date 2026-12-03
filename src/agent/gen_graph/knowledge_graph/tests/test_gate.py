@@ -25,7 +25,7 @@ def test_chunks_have_embeddings():
 
 def test_vector_search_returns_results():
     """Gate 2: vector search returns related chunks."""
-    from knowledge_graph.db.vector_search import embed
+    from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
     with engine.connect() as conn:
         row = conn.execute(
             text("SELECT embedding FROM book_chunks WHERE embedding IS NOT NULL LIMIT 1;")

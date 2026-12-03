@@ -7,12 +7,42 @@ const processButton = document.getElementById('process-button');
 const courseName = document.getElementById('course-name');
 const notice = document.getElementById('demo-note');
 const dbStatus = document.getElementById('db-status');
+const progressBox = document.getElementById('processing-progress');
+const progressBar = document.getElementById('progress-bar');
+const progressStage = document.getElementById('progress-stage');
+const progressPercent = document.getElementById('progress-percent');
+const progressElapsed = document.getElementById('progress-elapsed');
+const progressMessage = document.getElementById('progress-message');
 let uploads = [];
 let selected = null;
 let dbReady = false;
 
-// The server builds the graph from the chunks in the user's pgvector database
-// and stores the generated knowledge graph in Neo4j; show both states up front
+function showProgress({ stage, percent, message, elapsedSeconds }) {
+  progressBox.hidden = false;
+  progressStage.textContent = stage || 'Processing';
+  progressBar.value = Math.max(0, Math.min(100, Number(percent) || 0));
+  progressPercent.textContent = `${Math.round(progressBar.value)}%`;
+  const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
+  progressElapsed.textContent = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+  progressMessage.textContent = message || '';
+}
+
+async function watchProgress(jobId, isActive) {
+  while (isActive()) {
+    try {
+      const response = await fetch(`/api/progress?id=${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+      if (response.ok) {
+        const state = await response.json();
+        showProgress(state);
+        if (state.status === 'complete' || state.status === 'failed') return;
+      }
+    } catch { /* the upload request will report a server disconnect */ }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+
+// The backend stores uploaded PDF chunks in PostgreSQL and saves the generated
+// knowledge graph in Neo4j; show both storage states up front
 // so a missing DATABASE_URL or NEO4J_URI is caught before an upload.
 async function refreshDbStatus() {
   dbReady = false;
@@ -24,7 +54,7 @@ async function refreshDbStatus() {
     if (response.ok && body.ok) {
       dbReady = true;
       dbStatus.className = 'db-status ok';
-      dbStatus.innerHTML = '<i></i> Storage ready — book chunks + Neo4j graph store found';
+      dbStatus.innerHTML = '<i></i> PostgreSQL + Neo4j connected';
     } else {
       dbStatus.className = 'db-status bad';
       dbStatus.innerHTML = `<i></i> Storage not ready: ${body.error || 'unknown error'}`;
@@ -140,29 +170,52 @@ processButton.addEventListener('click', async () => {
   processButton.disabled = true;
   processButton.textContent = 'Building graph…';
   item.state = 'Processing';
-  notice.textContent = 'The graph is being built from your book chunks and stored in Neo4j. This may take several minutes.';
+  const jobId = window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  showProgress({ stage: 'Uploading PDF', percent: 0, message: 'Sending the PDF to the server.' });
+  notice.textContent = 'Processing has started. Progress and the current stage are shown below.';
   renderFiles();
+  let keepWatching = true;
+  const progressWatcher = watchProgress(jobId, () => keepWatching);
   try {
     const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name });
-    const response = await fetch(`/api/process?${params}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(item.file.name) },
-      body: item.file
+    const { blob, disposition } = await new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', `/api/process?${params}`);
+      request.responseType = 'blob';
+      request.setRequestHeader('Content-Type', 'application/pdf');
+      request.setRequestHeader('X-File-Name', encodeURIComponent(item.file.name));
+      request.setRequestHeader('X-Job-Id', jobId);
+      request.upload.addEventListener('progress', event => {
+        if (event.lengthComputable) showProgress({ stage: 'Uploading PDF', percent: 5 * event.loaded / event.total, message: `Uploading PDF: ${formatSize(event.loaded)} of ${formatSize(event.total)}.` });
+      });
+      request.addEventListener('load', async () => {
+        if (request.status >= 200 && request.status < 300) {
+          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '' });
+          return;
+        }
+        let body = {};
+        try { body = JSON.parse(await request.response.text()); } catch { /* use status fallback */ }
+        reject(new Error([body.stage, body.error].filter(Boolean).join(': ') || `Processing failed (${request.status}).`));
+      });
+      request.addEventListener('error', () => reject(new Error('The server connection was lost while processing the PDF.')));
+      request.addEventListener('abort', () => reject(new Error('PDF processing was cancelled.')));
+      request.send(item.file);
     });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.error || `Processing failed (${response.status}).`);
-    }
-    const blob = await response.blob();
-    const disposition = response.headers.get('Content-Disposition') || '';
     const match = disposition.match(/filename="?([^";]+)"?/i);
     item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}-graph.csv`, size: blob.size };
     item.state = 'Ready to download';
+    showProgress({ stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' });
     notice.textContent = 'Graph stored in Neo4j. Download the CSV from the file list.';
   } catch (error) {
     item.state = 'Failed';
+    progressStage.textContent = 'Failed';
+    progressMessage.textContent = error.message;
     notice.textContent = error.message;
   } finally {
+    keepWatching = false;
+    await progressWatcher;
     processButton.textContent = 'Build learning graph';
     processButton.disabled = !selected;
     renderFiles();

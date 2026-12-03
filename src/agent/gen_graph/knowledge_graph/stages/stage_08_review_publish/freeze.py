@@ -31,12 +31,12 @@ from typing import Optional
 
 from sqlalchemy import text
 
-from knowledge_graph.graph import neo4j_store, review
-from knowledge_graph.graph.atom_meta import ATOMS_PATH, load_atoms
-from knowledge_graph.graph.decompose import CHECKPOINT_PATH
-from knowledge_graph.graph.validate import FINAL_EDGES_PATH, _sccs
+from knowledge_graph.stages.stage_08_review_publish import neo4j_store, review
+from knowledge_graph.stages.stage_05_metadata.atom_meta import ATOMS_PATH, load_atoms
+from knowledge_graph.stages.stage_03_decomposition.decompose import CHECKPOINT_PATH
+from knowledge_graph.stages.stage_07_validation.validate import FINAL_EDGES_PATH, _sccs
 
-from knowledge_graph.graph.paths import CHECKPOINTS
+from knowledge_graph.paths import CHECKPOINTS
 REVIEWED_ATOMS_PATH = CHECKPOINTS / "reviewed_atoms.json"
 REVIEWED_EDGES_PATH = CHECKPOINTS / "reviewed_edges.json"
 REPORT_PATH = CHECKPOINTS / "freeze_report.json"

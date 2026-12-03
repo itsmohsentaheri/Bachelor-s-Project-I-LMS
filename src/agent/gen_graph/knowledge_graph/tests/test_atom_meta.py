@@ -1,6 +1,6 @@
 import json
 
-from knowledge_graph.graph.atom_meta import (
+from knowledge_graph.stages.stage_05_metadata.atom_meta import (
     _cache_key,
     atom_meta,
     load_atoms,
@@ -56,7 +56,7 @@ def fake_fetch(*chunk_ids):
 # ----------------------------- provenance -----------------------------
 
 def test_invalid_chunk_ids_rejected(tmp_path, monkeypatch):
-    monkeypatch.setattr("knowledge_graph.graph.atom_meta.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_05_metadata.atom_meta.CACHE_DIR", tmp_path)
     a = atom("Routing")
     # model cites c1 (real), c9 (invented): only c1 must survive
     out = atom_meta(a, generate=lambda m, s: (meta_json(["c1"], ["c9"]), {}),
@@ -67,7 +67,7 @@ def test_invalid_chunk_ids_rejected(tmp_path, monkeypatch):
 
 
 def test_no_valid_chunks_flags_needs_review(tmp_path, monkeypatch):
-    monkeypatch.setattr("knowledge_graph.graph.atom_meta.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_05_metadata.atom_meta.CACHE_DIR", tmp_path)
     a = atom("Routing")
     # model invents every chunk id: nothing survives -> atom flagged, no metadata attached
     out = atom_meta(a, generate=lambda m, s: (meta_json([], ["c9"]), {}),
@@ -80,7 +80,7 @@ def test_no_valid_chunks_flags_needs_review(tmp_path, monkeypatch):
 # ----------------------------- cache -----------------------------
 
 def test_atom_meta_cached(tmp_path, monkeypatch):
-    monkeypatch.setattr("knowledge_graph.graph.atom_meta.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_05_metadata.atom_meta.CACHE_DIR", tmp_path)
     calls = []
 
     def fake_generate(messages, system):
@@ -106,7 +106,7 @@ def test_cache_key_covers_chunk_set():
 # ----------------------------- annotation -----------------------------
 
 def test_atom_meta_fills_node_fields(tmp_path, monkeypatch):
-    monkeypatch.setattr("knowledge_graph.graph.atom_meta.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_05_metadata.atom_meta.CACHE_DIR", tmp_path)
     a = atom("Routing")
     atom_meta(a, generate=lambda m, s: (meta_json(["c1"]), {}), fetch=fake_fetch("c1", "c2"))
     assert a["learning_objective"].startswith("The learner can")
@@ -133,7 +133,7 @@ def test_run_annotates_and_checkpoints(tmp_path, monkeypatch):
         # both atoms retrieve the same chunks; metadata cites c1
         return meta_json(["c1"]), {}
 
-    monkeypatch.setattr("knowledge_graph.graph.atom_meta.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_05_metadata.atom_meta.CACHE_DIR", tmp_path)
     atoms_path = tmp_path / "atoms.json"
     out_tree, n_flagged = run(generate=fake_generate, fetch=fake_fetch("c1"),
                                tree_path=tree_path, atoms_path=atoms_path)
@@ -165,7 +165,7 @@ def test_run_skips_already_annotated(tmp_path, monkeypatch):
         calls.append(messages)
         return meta_json(["c1"]), {}
 
-    monkeypatch.setattr("knowledge_graph.graph.atom_meta.CACHE_DIR", tmp_path)
+    monkeypatch.setattr("knowledge_graph.stages.stage_05_metadata.atom_meta.CACHE_DIR", tmp_path)
     _, n_flagged = run(generate=fake_generate, fetch=fake_fetch("c1"),
                        tree_path=tree_path, atoms_path=tmp_path / "atoms.json")
     assert len(calls) == 1  # only atom B hit the LLM; A was already done

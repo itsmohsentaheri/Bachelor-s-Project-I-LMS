@@ -14,7 +14,8 @@ The caller declares what the file is (they know what they uploaded):
                       per-excerpt headings + one reduce call).
 
 The result is written as ``courses/<slug>.md`` in the exact format that
-graph/syllabus.py parses and graph/decompose.py's load_roots() expects
+``stage_01_syllabus/syllabus.py`` parses and
+``stage_03_decomposition/decompose.py``'s ``load_roots()`` expects
 (6-10 numbered roots). Unless the caller passes an objective string, the
 LLM also infers the course objective from the document's own opening pages
 (preface, introduction) and it lands in the .md header. Every LLM call and
@@ -32,8 +33,8 @@ from typing import Literal, Optional, Union
 
 from pypdf import PdfReader
 
-from knowledge_graph.graph.syllabus import COURSES_DIR, parse_course_file
-from prompts.syllabus_extract_prompts import (
+from knowledge_graph.stages.stage_01_syllabus.syllabus import COURSES_DIR, parse_course_file
+from .syllabus_extract_prompts import (
     CONSOLIDATE_SYSTEM,
     EXCERPT_SYSTEM,
     OBJECTIVE_SYSTEM,
@@ -57,7 +58,7 @@ from knowledge_graph.llm.schemas import (
 
 DocKind = Literal["textbook", "lecture_notes"]
 
-MIN_ROOTS, MAX_ROOTS = 6, 10      # the load_roots contract in graph/decompose.py
+MIN_ROOTS, MAX_ROOTS = 6, 10      # the load_roots contract in stage_03_decomposition/decompose.py
 CHAR_BUDGET = 12_000              # ~3k tokens per excerpt, LLM_MAX_TOKENS-safe
 SCAN_LIMIT = 35                    # how deep to look for the printed TOC
 

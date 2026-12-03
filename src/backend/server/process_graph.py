@@ -1,12 +1,4 @@
-"""Run the Bachelor project graph pipeline for one uploaded PDF.
-
-Chunk retrieval searches the user's pgvector database (``book_chunks``) — the
-same store the notebooks populate — using the project's real embedding model
-(BAAI/bge-large-en-v1.5). The uploaded PDF is only used to extract the course
-outline (syllabus); every stage that needs content grounding reads the DB.
-The generated knowledge graph itself is stored in **Neo4j** (one graph
-version per upload); the CSV download remains the review artifact.
-"""
+"""Chunk an uploaded PDF, persist it in PostgreSQL, and build its Neo4j graph."""
 from __future__ import annotations
 
 import argparse
@@ -26,17 +18,31 @@ def _short(exc: Exception) -> str:
     return text[:160]
 
 
+_CURRENT_STAGE = "Starting graph processor"
+_STAGE_STARTS = {
+    "Checking storage": (6, "Checking PostgreSQL and Neo4j connections."),
+    "Chunking uploaded PDF": (10, "Extracting text and splitting the PDF into chunks."),
+    "Embedding and storing PDF chunks": (20, "Loading the embedding model. The first run may download the model."),
+    "Extracting course outline": (42, "Finding chapters and course topics."),
+    "Creating learning graph": (50, "Building a topic tree from the course outline."),
+    "Finding prerequisites": (72, "Finding prerequisite relationships between topics."),
+    "Adding topic details": (77, "Adding objectives and source references to each topic."),
+    "Connecting related topics": (86, "Connecting related topics across chapters."),
+    "Checking graph": (92, "Checking graph structure and removing invalid links."),
+    "Storing graph in Neo4j": (96, "Uploading the finished graph to Neo4j."),
+    "Writing CSV": (99, "Preparing the downloadable CSV."),
+}
+
+
+def _progress(stage: str, percent: float, message: str) -> None:
+    print(json.dumps({"event": "progress", "stage": stage, "percent": percent, "message": message}), flush=True)
+
+
 # ----------------------------- database preflight -----------------------------
 
 def _preflight() -> None:
-    """Fail fast, with a specific message, before any LLM call is spent.
-
-    The graph modules import a SQLAlchemy engine at module load, so this runs
-    before that import and checks every assumption the job depends on:
-    DATABASE_URL present and PostgreSQL-shaped, the book_chunks table reachable,
-    at least one chunk with an embedding, the embedding model importable, and
-    the Neo4j server the generated graph is stored in reachable.
-    """
+    """Prepare PostgreSQL chunk storage and verify dependencies before LLM calls."""
+    _stage("Checking storage")
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
         # The graph modules call load_dotenv() only at import time, which is after
@@ -49,10 +55,10 @@ def _preflight() -> None:
         except ModuleNotFoundError:
             pass
     if not url:
-        _die("Checking database", "DATABASE_URL is not set. The graph is built from the chunks in your database — set DATABASE_URL to the pgvector database URL (the one chunk.ipynb filled) and restart the server.")
+        _die("Checking database", "DATABASE_URL is not set. Set it to the PostgreSQL URL and restart the server.")
         raise SystemExit(2)
     if not url.startswith(("postgresql://", "postgres://")):
-        _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL. The graph pipeline needs the pgvector database that chunk.ipynb populated.")
+        _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL.")
         raise SystemExit(2)
 
     try:
@@ -63,36 +69,46 @@ def _preflight() -> None:
 
     try:
         with psycopg.connect(url, connect_timeout=10) as conn:
-            count = conn.execute("SELECT COUNT(*) FROM book_chunks").fetchone()[0]
-            embedded = conn.execute(
-                "SELECT COUNT(*) FROM book_chunks WHERE embedding IS NOT NULL"
-            ).fetchone()[0]
+            conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS book_chunks (
+                    id SERIAL PRIMARY KEY,
+                    chunk_id VARCHAR(100) UNIQUE NOT NULL,
+                    source_id VARCHAR(64),
+                    source_title VARCHAR(255),
+                    page_number INT NOT NULL,
+                    content TEXT NOT NULL,
+                    token_count INT NOT NULL,
+                    embedding vector(1024)
+                )"""
+            )
+            conn.execute("ALTER TABLE book_chunks ADD COLUMN IF NOT EXISTS source_id VARCHAR(64)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS book_chunks_embedding_idx "
+                "ON book_chunks USING hnsw (embedding vector_cosine_ops)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS book_chunks_source_id_idx "
+                "ON book_chunks (source_id)"
+            )
     except psycopg.OperationalError as exc:
         _die("Checking database", f"Could not connect to the database: {_short(exc)} Check DATABASE_URL and that the database is reachable.")
         raise SystemExit(2)
-    except psycopg.errors.UndefinedTable:
-        _die("Checking database", "The book_chunks table was not found. Run chunk.ipynb first to load your book into the database, then restart the server.")
-        raise SystemExit(2)
     except psycopg.errors.InsufficientPrivilege:
-        _die("Checking database", "The database user has insufficient privileges. Use a DATABASE_URL with read access to book_chunks.")
-        raise SystemExit(2)
-
-    if count == 0:
-        _die("Checking database", "The book_chunks table is empty. Run chunk.ipynb first to load your book into the database, then restart the server.")
-        raise SystemExit(2)
-    if embedded == 0:
-        _die("Checking database", "No chunks in book_chunks have embeddings. Run chunk.ipynb again with the embedding step enabled, then restart the server.")
+        _die("Checking database", "The database user needs permission to create the pgvector extension and book_chunks table, and to write chunks.")
         raise SystemExit(2)
 
     try:
+        import tiktoken  # noqa: F401
+        import pypdf  # noqa: F401
         from sentence_transformers import SentenceTransformer  # noqa: F401
     except ModuleNotFoundError:
-        _die("Loading embedding model", "Python dependency is missing: sentence-transformers. Install it with: uv pip install sentence-transformers")
+        _die("Preparing PDF chunks", "A PDF processing dependency is missing. Install the project dependencies with uv sync.")
         raise SystemExit(2)
 
     _preflight_neo4j()
 
-    print(f"= database ok: {count} chunks ({embedded} embedded)", flush=True)
+    print("= PostgreSQL chunk storage ready", flush=True)
 
 
 def _preflight_neo4j() -> None:
@@ -107,7 +123,7 @@ def _preflight_neo4j() -> None:
         _die("Checking Neo4j", "Python dependency is missing: neo4j. Install the project dependencies with uv sync.")
         raise SystemExit(2)
 
-    from knowledge_graph.graph import neo4j_store
+    from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
     try:
         with neo4j_store.open_session() as session:
@@ -138,17 +154,79 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
             f"Bachelor project package was not found under {project_root}. "
             "Set BACHELOR_PROJECT_DIR to the project folder."
         )
-    sys.path.insert(0, str(project_root / "src" / "data"))
     sys.path.insert(0, str(package_src))
 
     _preflight()
 
-    from knowledge_graph.graph import syllabus_extract
+    from knowledge_graph.stages.stage_00_chunking import chunk_pdf
+    from knowledge_graph.stages.stage_01_syllabus import syllabus_extract
+    from knowledge_graph.stages.stage_02_retrieval import vector_search
     from knowledge_graph.llm import client as llm_client
+    from knowledge_graph.db.models import BookChunk
+    from knowledge_graph.db.session import SessionLocal
+    import psycopg
+    from pgvector.psycopg import register_vector
 
     # Event logging appends to the events table; this job only reads chunks, so
     # silence it (same seam the test suite uses).
     llm_client.log_event = lambda **_kwargs: 0
+
+    _stage("Chunking uploaded PDF")
+    source_id = chunk_pdf.document_id(pdf_path)
+    _progress("Chunking uploaded PDF", 12, "Reading PDF pages and extracting text.")
+    chunks = chunk_pdf.extract_chunks(
+        pdf_path,
+        progress_callback=lambda page, total, count: _progress(
+            "Chunking uploaded PDF",
+            12 + (6 * page / max(total, 1)),
+            f"Extracted {count} chunks from page {page} of {total}.",
+        ),
+    )
+    if not chunks:
+        raise ValueError("No readable text was found in the PDF. Scanned PDFs need OCR before upload.")
+
+    _stage("Embedding and storing PDF chunks")
+    _progress("Embedding and storing PDF chunks", 20, f"Loading the embedding model for {len(chunks)} chunks. The first run may download the model.")
+    vector_search._model = vector_search._get_model()
+    batch_count = (len(chunks) + 31) // 32
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        register_vector(conn)
+        with conn.cursor() as cursor:
+            for batch_index, start in enumerate(range(0, len(chunks), 32), start=1):
+                batch = chunks[start : start + 32]
+                embeddings = vector_search._model.encode(
+                    [chunk["content"] for chunk in batch],
+                    batch_size=32,
+                    normalize_embeddings=True,
+                    convert_to_numpy=True,
+                    show_progress_bar=False,
+                )
+                rows = [
+                    (
+                        chunk["chunk_id"], source_id, course_name, chunk["page_number"],
+                        chunk["content"], chunk["token_count"], embedding.tolist(),
+                    )
+                    for chunk, embedding in zip(batch, embeddings)
+                ]
+                cursor.executemany(
+                    """INSERT INTO book_chunks
+                       (chunk_id, source_id, source_title, page_number, content, token_count, embedding)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (chunk_id) DO UPDATE SET
+                         source_id = EXCLUDED.source_id,
+                         source_title = EXCLUDED.source_title,
+                         page_number = EXCLUDED.page_number,
+                         content = EXCLUDED.content,
+                         token_count = EXCLUDED.token_count,
+                         embedding = EXCLUDED.embedding""",
+                    rows,
+                )
+                _progress(
+                    "Embedding and storing PDF chunks",
+                    20 + (20 * batch_index / batch_count),
+                    f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to PostgreSQL.",
+                )
+    print(f"= PostgreSQL stored {len(chunks)} chunks for this PDF", flush=True)
 
     workdir = csv_path.parent / f"{csv_path.stem}_work"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -159,23 +237,12 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     _stage("Extracting course outline")
     syllabus_extract.extract_syllabus(pdf_path, kind, course_name, out_path=course_file)
 
-    from knowledge_graph.graph import (
-        atom_meta,
-        cross_branch,
-        decompose,
-        freeze,
-        prereqs,
-        review,
-        validate,
-    )
-    from knowledge_graph.db import vector_search
-
-    # One embedding model instance shared by every stage in this process.
-    # Eager: a missing model download fails here, not midway through the graph.
-    print("= loading embedding model (first run downloads ~1.3 GB)", flush=True)
-    _stage("Loading embedding model")
-    vector_search._model = vector_search._get_model()
-
+    from knowledge_graph.stages.stage_03_decomposition import decompose
+    from knowledge_graph.stages.stage_04_prerequisites import prereqs
+    from knowledge_graph.stages.stage_05_metadata import atom_meta
+    from knowledge_graph.stages.stage_06_cross_branch import cross_branch
+    from knowledge_graph.stages.stage_07_validation import validate
+    from knowledge_graph.stages.stage_08_review_publish import freeze, neo4j_store, review
     checkpoints = workdir / "checkpoints"
     cache = workdir / "llm_cache"
     tree_path = checkpoints / "tree.json"
@@ -207,6 +274,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
         try:
             rows = (
                 db.query(BookChunk)
+                .filter(BookChunk.source_id == source_id)
                 .order_by(BookChunk.embedding.cosine_distance(qvec))
                 .limit(k)
                 .all()
@@ -219,7 +287,29 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     atom_meta.fetch_chunks = db_fetch
 
     _stage("Creating learning graph")
-    decompose.run(resume=False, tree_path=tree_path)
+    graph_progress = {"percent": 50.0}
+
+    def report_graph_chapter(completed: int, total: int, root: str) -> None:
+        graph_progress["percent"] = 50 + 22 * completed / max(total, 1)
+        _progress(
+            "Creating learning graph",
+            graph_progress["percent"],
+            f"Processed {completed} of {total} chapters. Current chapter: {root}.",
+        )
+
+    def report_graph_topic(title: str, depth: int) -> None:
+        _progress(
+            "Creating learning graph",
+            graph_progress["percent"],
+            f"Analyzing topic at depth {depth}: {title}.",
+        )
+
+    decompose.run(
+        resume=False,
+        tree_path=tree_path,
+        progress_callback=report_graph_chapter,
+        topic_callback=report_graph_topic,
+    )
     _stage("Finding prerequisites")
     prereqs.run(tree_path=tree_path, edges_path=edges_path)
     _stage("Adding topic details")
@@ -253,7 +343,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     # and [:PREREQUISITE_OF] edges. Stable node ids come from the freeze
     # identity (objective + provenance hash), so re-uploads stay comparable.
     _stage("Storing graph in Neo4j")
-    from knowledge_graph.graph import neo4j_store
+    from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
     unique_atoms, id_map = freeze.dedupe_atoms(atoms)
     with neo4j_store.open_session() as session:
@@ -277,12 +367,11 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     review.export_nodes_csv(atoms, edges, csv_path)
 
 
-_CURRENT_STAGE = "Starting graph processor"
-
-
 def _stage(value: str) -> None:
     global _CURRENT_STAGE
     _CURRENT_STAGE = value
+    start, message = _STAGE_STARTS.get(value, (5, value))
+    _progress(value, start, message)
 
 
 def main() -> None:
@@ -293,7 +382,9 @@ def main() -> None:
     parser.add_argument("--name", required=True)
     args = parser.parse_args()
     try:
+        _progress("Starting graph processor", 5, "PDF received. Starting processing.")
         build_graph(args.source, args.output, args.kind, args.name)
+        _progress("Complete", 100, "Graph saved to Neo4j and CSV is ready.")
     except SystemExit:
         # Preflight failures (SystemExit(2)) already printed their structured
         # GRAPH_ERROR; propagate the non-zero exit code so the server reports

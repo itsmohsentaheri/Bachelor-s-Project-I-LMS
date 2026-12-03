@@ -1,96 +1,51 @@
-# Project file inventory
+﻿# Project file inventory
 
-Updated snapshot after the source/data directory reorganization. It lists every file currently present outside .git/ and does not print secrets from .env.
+Updated for the staged agent layout. This lists all 127 files outside `.git/`; `.env` values are intentionally omitted.
 
-Current working-tree snapshot: 112 files outside .git/. Cache deletions and file moves are pending Git changes; relocated paths appear as old-path deletions and new files until Git stages the moves.
+## Layout
 
-.git/ is excluded because it contains Git internals, not project source files.
+- `src/frontend/`: website browser files.
+- `src/backend/server/`: Node web server and its Python request/preflight scripts.
+- `src/agent/gen_graph/knowledge_graph/stages/`: ordered pipeline code; every stage directory contains its implementation and `README.md`, including PDF chunking.
+- `src/agent/gen_graph/knowledge_graph/db/` and `llm/`: shared database and model-client support.
+- `src/data/courses/`, `graph_runs/`, and `neo4j_simulation/`: source outlines and saved graph/simulation artifacts. Prompts now live beside their stage code.
 
-## New layout
-
-- src/frontend/: website browser files (HTML, CSS, and browser JavaScript).
-- src/backend/server/: Node HTTP server and its Python status/processing scripts, package metadata, and setup docs.
-- src/agent/gen_graph/knowledge_graph/: Python graph-generation package, scripts, and tests, preserving its internal package layout.
-- src/agent/gen_graph/simulate_kg.py: offline graph-publishing simulator.
-- src/data/prompts/: prompt-template Python modules, moved here as requested.
-- src/data/courses/: sample course outlines.
-- src/data/graph_runs/: saved graph checkpoints and review artifacts by dataset.
-- src/data/neo4j_simulation/: saved simulation reports, states, and Cypher scripts.
-- Root project configuration/docs remain outside src because Python, uv, pytest, Git, and Python version managers discover these files at the repository root. They are not application data and do not belong in src/data/important_data.
-- No .ini, .toml, or .lock files were removed or moved: pytest.ini, pyproject.toml, and uv.lock are active project configuration. pytest.ini now points to the relocated package and tests.
-- .python-version and .gitignore are active root-level tooling files. .env contains local environment settings and credentials, so it stays at root and its values are omitted here.
-
-The graph package is now named knowledge_graph. Backend server files are grouped under src/backend/server/, and pytest paths match the renamed package. Runtime imports and key package/data paths were updated to follow the new layout.
-
-The old teacher_agent_web directory is empty. Windows would not remove it because another process is using it.
-
-## Agent pipeline flow
-
-1. `knowledge_graph/graph/syllabus_extract.py` turns an uploaded PDF into a course outline; normal pipeline runs can also read an existing outline from `src/data/courses/`.
-2. `graph/decompose.py` uses that outline plus matching textbook chunks from PostgreSQL/pgvector to recursively build a topic tree; saves `tree.json`.
-3. `graph/prereqs.py` asks the LLM to order sibling topics and expands those links to leaf-level prerequisites; saves `edges.json`.
-4. `graph/atom_meta.py` grounds each atomic topic in retrieved book chunks and adds objective, difficulty, estimated time, type, misconceptions, and source IDs; saves `atoms.json`.
-5. `graph/cross_branch.py` finds related topics across chapter branches and proposes cross-branch prerequisite links; saves `cross_edges.json`.
-6. `graph/validate.py` checks coverage, provenance, cycles, and graph consistency; combines accepted local/cross links into `final_edges.json` and writes a report.
-7. `graph/review.py` supports review edits and exports the atom/edge CSV. `graph/freeze.py` validates readiness and creates stable node IDs; `graph/neo4j_store.py` writes the versioned graph to Neo4j.
-8. `simulate_kg.py` replays existing checkpoint outputs against an in-memory Neo4j-like store for offline inspection.
-
-### Repository root
-
-- .env — Local environment settings and credentials; values intentionally omitted from this inventory.
-- .gitignore — Git ignore rules for local environments, caches, and generated files.
-- .python-version — Selects the Python version used by version managers.
-- PROJECT_FILE_INVENTORY.md — This exhaustive inventory, refreshed after moving source and data files.
-- pyproject.toml — Python package metadata, runtime dependencies, build backend, and CLI entry point; uv_build expects this project configuration at the root.
-- pytest.ini — Root-discovered pytest settings; pythonpath and testpaths target the relocated package under src/agent/gen_graph.
-- README.md — Top-level project overview and setup/use instructions.
-- uv.lock — Locked Python dependency versions for reproducible installs; kept beside pyproject.toml for uv.
+The PDF upload flow writes its intermediate files under an OS temporary `course-outline-*` directory, returns a CSV download, stores the graph in Neo4j, and deletes the temporary directory. See `src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/README.md` for the complete output list.
 
 ### .idea
 
-- .idea/.gitignore — IDE metadata ignore rules for this project.
+- .idea/.gitignore — Git ignore rules for local environments, caches, and generated files.
 - .idea/Bachelor-s-Project-I-LMS.iml — IDE project/workspace metadata; used only by the local JetBrains IDE.
 - .idea/modules.xml — IDE project/workspace metadata; used only by the local JetBrains IDE.
 - .idea/vcs.xml — IDE project/workspace metadata; used only by the local JetBrains IDE.
 - .idea/workspace.xml — IDE project/workspace metadata; used only by the local JetBrains IDE.
 
-### src/agent/gen_graph
+### Repository root
 
-- src/agent/gen_graph/simulate_kg.py — Simulates graph publishing from committed pipeline checkpoints without live services.
+- .env — Local environment settings and credentials; values intentionally omitted.
+- .gitignore — Git ignore rules for local environments, caches, and generated files.
+- .python-version — Selects the Python version used by version managers.
+- PROJECT_FILE_INVENTORY.md — This exhaustive inventory, refreshed after moving source and data files.
+- pyproject.toml — Python package metadata, runtime dependencies, and build backend; uv_build expects this project configuration at the root.
+- pytest.ini — Root-discovered pytest settings; pythonpath and testpaths target the relocated package under src/agent/gen_graph.
+- README.md — Top-level project layout, storage, and setup overview.
+- uv.lock — Locked Python dependency versions for reproducible installs; kept beside pyproject.toml for uv.
+
+### src/agent
+
+- src/agent/README.md — Agent structure and PDF workflow overview.
 
 ### src/agent/gen_graph/knowledge_graph
 
-- src/agent/gen_graph/knowledge_graph/__init__.py — Package entry point; currently prints a basic greeting when run as a script.
-
-### src/agent/gen_graph/knowledge_graph/__pycache__
-
-- src/agent/gen_graph/knowledge_graph/__pycache__/__init__.cpython-312.pyc — Generated Python bytecode cache; safe to regenerate and not source code.
+- src/agent/gen_graph/knowledge_graph/__init__.py — Marks the knowledge_graph Python package.
+- src/agent/gen_graph/knowledge_graph/paths.py — Central dataset/checkpoint path configuration, including LMS_DATASET selection.
 
 ### src/agent/gen_graph/knowledge_graph/db
 
 - src/agent/gen_graph/knowledge_graph/db/events.py — Writes structured LLM and pipeline events to PostgreSQL.
-- src/agent/gen_graph/knowledge_graph/db/models.py — SQLAlchemy models for learning events and retrieved book chunks.
-- src/agent/gen_graph/knowledge_graph/db/schema.sql — PostgreSQL schema and pgvector setup for project tables.
+- src/agent/gen_graph/knowledge_graph/db/models.py — SQLAlchemy model for uploaded PDF chunks retrieved by the graph stages.
+- src/agent/gen_graph/knowledge_graph/db/schema.sql — PostgreSQL schema for uploaded chunks, LMS tables, and pgvector indexes.
 - src/agent/gen_graph/knowledge_graph/db/session.py — Loads database configuration and creates SQLAlchemy engine/session helpers.
-- src/agent/gen_graph/knowledge_graph/db/vector_search.py — Embeds queries and retrieves relevant book chunks from pgvector.
-
-### src/agent/gen_graph/knowledge_graph/graph
-
-- src/agent/gen_graph/knowledge_graph/graph/atom_meta.py — Creates/loads learning atoms and enriches them with metadata from retrieved chunks.
-- src/agent/gen_graph/knowledge_graph/graph/cross_branch.py — Finds and records useful relationships between separate course branches.
-- src/agent/gen_graph/knowledge_graph/graph/decompose.py — Turns syllabus roots into a hierarchical learning-topic tree.
-- src/agent/gen_graph/knowledge_graph/graph/freeze.py — Checks, assigns stable identities, and publishes a reviewed graph to Neo4j.
-- src/agent/gen_graph/knowledge_graph/graph/neo4j_store.py — Neo4j driver, schema constraints, graph storage, and graph query helpers.
-- src/agent/gen_graph/knowledge_graph/graph/paths.py — Central dataset/checkpoint path configuration, including LMS_DATASET selection.
-- src/agent/gen_graph/knowledge_graph/graph/prereqs.py — Builds prerequisite relationships between learning atoms.
-- src/agent/gen_graph/knowledge_graph/graph/review.py — Human review, edits, reports, and CSV export helpers.
-- src/agent/gen_graph/knowledge_graph/graph/syllabus_extract.py — Extracts a structured course outline from textbook PDFs or lecture notes.
-- src/agent/gen_graph/knowledge_graph/graph/syllabus.py — Parses course syllabus files and extracts root topics/objective.
-- src/agent/gen_graph/knowledge_graph/graph/validate.py — Validates graph structure and produces validation reports.
-
-### src/agent/gen_graph/knowledge_graph/graph/__pycache__
-
-- src/agent/gen_graph/knowledge_graph/graph/__pycache__/neo4j_store.cpython-312.pyc — Generated Python bytecode cache; safe to regenerate and not source code.
 
 ### src/agent/gen_graph/knowledge_graph/llm
 
@@ -98,15 +53,75 @@ The old teacher_agent_web directory is empty. Windows would not remove it becaus
 - src/agent/gen_graph/knowledge_graph/llm/client.py — Calls the configured LLM API, validates structured responses, and logs usage.
 - src/agent/gen_graph/knowledge_graph/llm/schemas.py — Pydantic input/output schemas for graph-generation LLM calls.
 
-### src/agent/gen_graph/knowledge_graph/scripts
+### src/agent/gen_graph/knowledge_graph/stages
 
-- src/agent/gen_graph/knowledge_graph/scripts/chunk.ipynb — Jupyter notebook for loading/chunking source books and storing text/embeddings in PostgreSQL.
+- src/agent/gen_graph/knowledge_graph/stages/__init__.py — Marks the ordered pipeline stages package.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_00_chunking
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_00_chunking/__init__.py — Marks the PDF chunking stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_00_chunking/README.md — Stage 0 guide: split the uploaded PDF into chunks for backend storage.
+- src/agent/gen_graph/knowledge_graph/stages/stage_00_chunking/chunk_pdf.py — Extracts page-aware overlapping PDF chunks and reports page-level progress to the backend.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_01_syllabus
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_01_syllabus/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_01_syllabus/README.md — Stage 1 guide: PDF intake and course outline extraction.
+- src/agent/gen_graph/knowledge_graph/stages/stage_01_syllabus/syllabus.py — Parses course syllabus files and extracts root topics/objective.
+- src/agent/gen_graph/knowledge_graph/stages/stage_01_syllabus/syllabus_extract.py — Extracts a structured course outline from textbook PDFs or lecture notes.
+- src/agent/gen_graph/knowledge_graph/stages/stage_01_syllabus/syllabus_extract_prompts.py — Prompt templates for PDF syllabus extraction and outline consolidation.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/README.md — Stage 2 guide: embedding model and PostgreSQL/pgvector retrieval.
+- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/vector_search.py — Embeds queries and retrieves relevant book chunks from pgvector.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_03_decomposition
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_03_decomposition/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_03_decomposition/decompose.py — Turns syllabus roots into a hierarchical learning-topic tree and reports chapter/topic progress.
+- src/agent/gen_graph/knowledge_graph/stages/stage_03_decomposition/decompose_prompts.py — Prompt templates for syllabus/topic decomposition.
+- src/agent/gen_graph/knowledge_graph/stages/stage_03_decomposition/README.md — Stage 3 guide: create the syllabus topic tree.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_04_prerequisites
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_04_prerequisites/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_04_prerequisites/prereq_prompts.py — Prompt templates for prerequisite classification.
+- src/agent/gen_graph/knowledge_graph/stages/stage_04_prerequisites/prereqs.py — Builds prerequisite relationships between learning atoms.
+- src/agent/gen_graph/knowledge_graph/stages/stage_04_prerequisites/README.md — Stage 4 guide: generate local prerequisite edges.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_05_metadata
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_05_metadata/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_05_metadata/atom_meta.py — Creates/loads learning atoms and enriches them with metadata from retrieved chunks.
+- src/agent/gen_graph/knowledge_graph/stages/stage_05_metadata/atom_meta_prompts.py — Prompt templates for learning-atom metadata generation.
+- src/agent/gen_graph/knowledge_graph/stages/stage_05_metadata/README.md — Stage 5 guide: enrich atomic topics with grounded metadata.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_06_cross_branch
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_06_cross_branch/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_06_cross_branch/cross_branch.py — Finds and records useful relationships between separate course branches.
+- src/agent/gen_graph/knowledge_graph/stages/stage_06_cross_branch/cross_branch_prompts.py — Prompt templates for cross-branch relationship decisions.
+- src/agent/gen_graph/knowledge_graph/stages/stage_06_cross_branch/README.md — Stage 6 guide: find relationships across syllabus branches.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_07_validation
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_07_validation/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_07_validation/README.md — Stage 7 guide: validate the graph and finalize edges.
+- src/agent/gen_graph/knowledge_graph/stages/stage_07_validation/validate.py — Validates graph structure and produces validation reports.
+
+### src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/__init__.py — Marks this pipeline stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/freeze.py — Checks, assigns stable identities, and publishes a reviewed graph to Neo4j.
+- src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/neo4j_store.py — Neo4j driver, schema constraints, graph storage, and graph query helpers.
+- src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/README.md — Stage 8 guide: review/publish helpers, CSV export, and PDF outputs.
+- src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/review.py — Human review, edits, reports, and CSV export helpers.
 
 ### src/agent/gen_graph/knowledge_graph/tests
 
 - src/agent/gen_graph/knowledge_graph/tests/test_atom_meta.py — Automated tests for the atom meta behavior.
-- src/agent/gen_graph/knowledge_graph/tests/test_auto_fix.py — Automated tests for the auto fix behavior.
-- src/agent/gen_graph/knowledge_graph/tests/test_chunk_extract.py — Automated tests for the chunk extract behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_client.py — Automated tests for the client behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_cross_branch.py — Automated tests for the cross branch behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_freeze.py — Automated tests for the freeze behavior.
@@ -122,11 +137,11 @@ The old teacher_agent_web directory is empty. Windows would not remove it becaus
 ### src/backend/server
 
 - src/backend/server/.gitignore — Git ignore rules for local environments, caches, and generated files.
-- src/backend/server/check_database.py — Fast preflight for PostgreSQL chunks and Neo4j reachability.
-- src/backend/server/index.js — HTTP server, static asset routes, database status, and PDF processing API.
+- src/backend/server/check_database.py — Fast PostgreSQL and Neo4j connectivity preflight.
+- src/backend/server/index.js — HTTP server, static assets, database status, PDF processing, progress polling, and processor output logging.
 - src/backend/server/package.json — Node web app package metadata and start script.
-- src/backend/server/process_graph.py — Runs the Python graph pipeline for an uploaded PDF and exports CSV.
-- src/backend/server/README.md — Web app setup, required database configuration, and processing behavior.
+- src/backend/server/process_graph.py — Runs the PDF chunk, embedding, graph, Neo4j, and CSV stages and streams structured progress to the server.
+- src/backend/server/README.md — Backend setup, two-store layout, and PDF upload flow.
 
 ### src/data/courses
 
@@ -175,7 +190,7 @@ The old teacher_agent_web directory is empty. Windows would not remove it becaus
 
 ### src/data/neo4j_simulation
 
-- src/data/neo4j_simulation/README.md — Documents the offline Neo4j simulation and its output files.
+- src/data/neo4j_simulation/README.md — Top-level project layout, storage, and setup overview.
 - src/data/neo4j_simulation/summary.json — Combined summary of simulated graph versions and counts.
 
 ### src/data/neo4j_simulation/ai-engineering
@@ -199,22 +214,16 @@ The old teacher_agent_web directory is empty. Windows would not remove it becaus
 - src/data/neo4j_simulation/pattern-lecture-2/report.json — Per-course simulation report with gate results, counts, and publish summary.
 - src/data/neo4j_simulation/pattern-lecture-2/version_state_v1.json — Simulated Neo4j nodes and relationships for this one graph version.
 
-### src/data/prompts
-
-- src/data/prompts/atom_meta_prompts.py — Prompt templates for learning-atom metadata generation.
-- src/data/prompts/cross_branch_prompts.py — Prompt templates for cross-branch relationship decisions.
-- src/data/prompts/decompose_prompts.py — Prompt templates for syllabus/topic decomposition.
-- src/data/prompts/prereq_prompts.py — Prompt templates for prerequisite classification.
-- src/data/prompts/syllabus_extract_prompts.py — Prompt templates for PDF syllabus extraction and outline consolidation.
-
 ### src/frontend
 
-- src/frontend/app.js — Browser UI behavior: file selection, storage status, upload, and CSV download.
-- src/frontend/index.html — Web app page structure and form controls.
-- src/frontend/styles.css — Web app layout, colors, and responsive styling.
+- src/frontend/app.js — Browser UI behavior: file selection, storage status, upload progress, pipeline progress polling, and CSV download.
+- src/frontend/index.html — Web app page structure, form controls, and live processing progress display.
+- src/frontend/styles.css — Web app layout, colors, responsive styling, and processing progress bar.
 
-## Cleanup performed
+## Cleanup
 
-- Removed 2,030 regenerable cache JSON files and six cache folders that became empty; ignore rules now keep regenerated cache files out of Git.
-- Kept graph checkpoints needed as saved/resumable graph state and review/publish artifacts.
-- No application source contents were edited during the directory move.
+- Removed 2,030 regenerable cache JSON files and six cache directories in the earlier cleanup.
+- Removed the greeting-only package command, the orphan test for a missing auto-fix module, and generated Python bytecode caches.
+- Kept distinct stage modules separate because they have different responsibilities and checkpoint contracts; no merge would simplify the pipeline.
+
+

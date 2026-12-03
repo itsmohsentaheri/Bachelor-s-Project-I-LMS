@@ -1,7 +1,7 @@
 """Tests for the Neo4j knowledge-graph store (fake session, no server needed)."""
 import pytest
 
-from knowledge_graph.graph import neo4j_store
+from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
 
 class _Record:

@@ -9,14 +9,14 @@ from typing import Optional
 
 from knowledge_graph.db.session import SessionLocal
 from knowledge_graph.db.models import BookChunk
-from prompts.decompose_prompts import DECOMPOSE_SYSTEM, build_decompose_messages
+from .decompose_prompts import DECOMPOSE_SYSTEM, build_decompose_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import DecomposeOutput
 
 
 MAX_DEPTH = 4
 TOP_K_CHUNKS = 8
-from knowledge_graph.graph.paths import CACHE_DIR, COURSE_FILE, TREE_PATH as CHECKPOINT_PATH
+from knowledge_graph.paths import CACHE_DIR, COURSE_FILE, TREE_PATH as CHECKPOINT_PATH
 
 
 def _norm(title: str) -> str:
@@ -49,7 +49,7 @@ def load_roots(path: Path = COURSE_FILE) -> list[str]:
 def fetch_chunks(query: str, k: int = TOP_K_CHUNKS) -> list[dict]:
     """Vector search book_chunks for a topic title. Returns [{chunk_id, page, text}]."""
     # local import: keeps sentence_transformers (a heavy ML dep) out of module import time
-    from knowledge_graph.db.vector_search import embed
+    from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
 
     qvec = embed(query)
     db = SessionLocal()
@@ -108,10 +108,12 @@ def _new_node(title: str, summary: str, parent_tid: Optional[str], depth: int, r
     }
 
 
-def expand(node: dict, generate=None) -> dict:
+def expand(node: dict, generate=None, topic_callback=None) -> dict:
     """Recursively expand `node` in place until leaves are atomic or MAX_DEPTH is hit."""
     title, depth = node["title"], node["depth"]
     print(f"{'  ' * depth}- {title} (depth {depth})")
+    if topic_callback:
+        topic_callback(title, depth)
 
     if depth >= MAX_DEPTH:
         # Depth cap reached: force it to be an atom, flag for human review (step 7).
@@ -131,7 +133,7 @@ def expand(node: dict, generate=None) -> dict:
         if st.is_atomic:
             child["is_atomic"] = True
         else:
-            expand(child, generate=generate)
+            expand(child, generate=generate, topic_callback=topic_callback)
         node["children"].append(child)
 
     # If every child ended up merged/duplicate (rare), treat this node itself as an atom.
@@ -165,20 +167,32 @@ def iter_atoms(tree: list[dict]):
 
 # ----------------------------- entry point -----------------------------
 
-def run(generate=None, resume: bool = True, tree_path: Path = CHECKPOINT_PATH) -> list[dict]:
+def run(
+    generate=None,
+    resume: bool = True,
+    tree_path: Path = CHECKPOINT_PATH,
+    progress_callback=None,
+    topic_callback=None,
+) -> list[dict]:
     """Build the full topic tree for all roots. Safe to interrupt: results are cached."""
     roots = load_roots(COURSE_FILE)
     tree: list[dict] = []
     done = {n["temp_id"] for n in (load_checkpoint(tree_path) or [])} if resume else set()
 
-    for r in roots:
+    for index, r in enumerate(roots, start=1):
         root_node = _new_node(r, summary="", parent_tid=None, depth=0, root=r)
+        if progress_callback:
+            progress_callback(index - 1, len(roots), r)
         if root_node["temp_id"] in done:
             print(f"= {r} (already in checkpoint, skipping)")
+            if progress_callback:
+                progress_callback(index, len(roots), r)
             continue
-        expand(root_node, generate=generate)
+        expand(root_node, generate=generate, topic_callback=topic_callback)
         tree.append(root_node)
         save_checkpoint(tree, tree_path)  # save after every root so a crash loses at most one chapter
+        if progress_callback:
+            progress_callback(index, len(roots), r)
     return tree
 
 

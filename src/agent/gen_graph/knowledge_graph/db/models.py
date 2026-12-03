@@ -9,6 +9,7 @@ class BookChunk(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     chunk_id = Column(String, unique=True, index=True)
+    source_id = Column(String(64), nullable=True, index=True)
     source_title = Column(String, nullable=True)
     page_number = Column(Integer, nullable=True)
     content = Column(Text, nullable=False)

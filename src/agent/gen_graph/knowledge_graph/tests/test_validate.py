@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from knowledge_graph.graph.validate import (
+from knowledge_graph.stages.stage_07_validation.validate import (
     CHAIN_WARNING,
     break_cycles,
     duplicate_atoms,

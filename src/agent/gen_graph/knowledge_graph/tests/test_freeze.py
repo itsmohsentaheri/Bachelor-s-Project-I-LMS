@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from knowledge_graph.graph import review
-from knowledge_graph.graph.freeze import (
+from knowledge_graph.stages.stage_08_review_publish import review
+from knowledge_graph.stages.stage_08_review_publish.freeze import (
     build_edge_rows,
     build_node_rows,
     check_gate,

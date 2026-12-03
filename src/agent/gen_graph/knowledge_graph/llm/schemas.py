@@ -179,7 +179,7 @@ class ExcerptHeadings(BaseModel):
 
 
 class RootsOutput(BaseModel):
-    """6-10 top-level roots: the contract graph/decompose.py load_roots() expects."""
+    """6-10 top-level roots required by stage_03_decomposition/decompose.py."""
     roots: list[str] = Field(min_length=6, max_length=10)
 
     @model_validator(mode="after")

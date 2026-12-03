@@ -1,48 +1,29 @@
-# Teacher Agent web app
+# Backend server
 
-The web app accepts PDF textbooks or lecture notes. After upload, choose the document type, enter the course name, and select **Build learning graph**. The PDF is used to extract the course outline; the graph itself is built from the **book chunks already stored in your pgvector database** (`book_chunks`, populated by `chunk.ipynb`), retrieved with the project's real embedding model (`BAAI/bge-large-en-v1.5`). The server returns the generated node graph as a downloadable CSV — and stores it in **Neo4j** as a knowledge graph.
+The web app accepts PDF textbooks or lecture notes. After upload, Stage 0 extracts chunks; this backend creates embeddings and stores the chunks in PostgreSQL/pgvector. The graph stages retrieve only chunks from that upload. The backend returns a downloadable CSV and saves the generated graph in Neo4j.
 
 ## Storage
 
-Two stores are involved:
+- **PostgreSQL + pgvector** stores ordinary LMS data and uploaded PDF chunks with their embeddings. The backend creates the chunk table and index when needed.
+- **Neo4j** stores versioned learning graphs: course topics, learning atoms, and prerequisite relationships.
 
-- **PostgreSQL + pgvector** (`book_chunks`) — the retrieval source the graph is grounded in. Read-only during processing.
-- **Neo4j** — where the generated knowledge graph is stored: one `(:GraphVersion)` per build (frozen, with course name and document kind), one `(:Topic)` per syllabus chapter, one `(:Atom)` per learning atom, and `[:PREREQUISITE_OF]` prerequisite edges with confidence. Atoms keep their `source_ref` chunk ids, so every atom stays traceable back into `book_chunks`.
-
-Set the Neo4j connection in the repository root's `.env`:
-
-```
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USERNAME=neo4j
-NEO4J_PASSWORD=change-me
-NEO4J_DATABASE=neo4j
-```
-
-All four have local defaults (`bolt://localhost:7687`, `neo4j`, `password`, `neo4j`); override what differs. The quickest local server (Neo4j 5 or newer):
-
-```bash
-docker run --name neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/change-me neo4j:5
-```
-
-Uniqueness constraints (`Atom(node_id, graph_version)`, `Topic(graph_version, title)`, `GraphVersion(version)`) are created automatically on the first store. The pipeline's Phase 8 `freeze.py` publishes through the same store, so the CLI pipeline and the web app write the same graph model.
+Set `DATABASE_URL`, `OPENROUTER_API_KEY`, and the `NEO4J_*` values in the repository root `.env` file. The PostgreSQL user needs permission to create the pgvector extension and chunk table, and to insert and query rows. Neo4j must be reachable and version 5 or newer.
 
 ## Run locally
 
 Requirements: Node.js and Python 3.12 or newer.
 
-1. From the repository root, install the Python project's dependencies: `uv sync`, plus the embedding stack: `uv pip install sentence-transformers`.
-2. Set `OPENROUTER_API_KEY`, `DATABASE_URL` **and** the `NEO4J_*` variables in the repository root's `.env` file. `DATABASE_URL` must point at the pgvector database that `chunk.ipynb` filled (the same URL the notebooks use); the `NEO4J_*` values must point at a reachable Neo4j 5+ server.
-3. The first graph build downloads the embedding model (~1.3 GB) into your HuggingFace cache; later runs load it from cache.
-4. From this directory (`src/backend/server`), run `npm install` then `npm start`.
-5. Open `http://localhost:3000`. The page shows a **storage status** line; it must say "Storage ready" (book chunks + Neo4j) before an upload can be processed.
+1. From the repository root, install Python dependencies with `uv sync`.
+2. Configure `DATABASE_URL`, `OPENROUTER_API_KEY`, and `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE` in `.env`.
+3. The first upload downloads the `BAAI/bge-large-en-v1.5` embedding model (about 1.3 GB).
+4. From this directory, run `npm install` and then `npm start`.
+5. Open `http://localhost:3000`. The storage status checks PostgreSQL and Neo4j connectivity; the databases do not need preloaded chunks.
 
-The Python executable is found via the `PATH` (`python3` first on Linux/macOS, `python` on Windows). Set the `PYTHON` environment variable to override it, and `BACHELOR_PROJECT_DIR` to point at the Bachelor project folder if the web app is deployed separately from it.
+The Python executable is found via `PATH` (`python3` first on Linux/macOS, `python` on Windows). Set `PYTHON` to override it, and `BACHELOR_PROJECT_DIR` if the deployed server is separate from the project source.
 
-Notes:
+## Upload flow
 
-- The upload endpoint accepts PDF files up to 20 MB.
-- Processing runs on the server and can take several minutes (many LLM calls).
-- Each request's graph checkpoints and LLM caches are isolated in a temporary directory and removed after processing; nothing is written into the repository's committed course checkpoints.
-- The job only **reads** `book_chunks` (and never appends to `events`); each search embeds the query with the same model the notebooks used, so vectors are compatible.
-- If `DATABASE_URL` is missing, unreachable, or `book_chunks` is empty, uploads fail fast with a specific message — before any LLM call is spent. The same fail-fast rule applies to an unreachable Neo4j server: the store is probed up front, and the upload fails before any LLM call is spent.
-- A successful build stores one frozen graph version in Neo4j and still offers the CSV download (the human-review artifact).
+- The endpoint accepts PDFs up to 20 MB.
+- The stage code extracts page-aware chunks. This backend embeds and stores them in PostgreSQL, then scopes graph retrieval to that PDF's SHA-256 document ID.
+- Graph checkpoints and LLM caches are isolated in a temporary directory and removed after processing. PostgreSQL keeps the chunks; Neo4j keeps the graph; the user receives the CSV download.
+- If PostgreSQL or Neo4j is unavailable, the request fails before any LLM calls.

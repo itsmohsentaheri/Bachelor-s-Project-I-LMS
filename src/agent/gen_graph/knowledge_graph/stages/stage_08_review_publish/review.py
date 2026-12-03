@@ -23,10 +23,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Optional
 
-from knowledge_graph.graph.atom_meta import load_atoms
-from knowledge_graph.graph.validate import _sccs, break_cycles
+from knowledge_graph.stages.stage_05_metadata.atom_meta import load_atoms
+from knowledge_graph.stages.stage_07_validation.validate import _sccs, break_cycles
 
-from knowledge_graph.graph.paths import CHECKPOINTS
+from knowledge_graph.paths import CHECKPOINTS
 NODES_CSV = CHECKPOINTS / "nodes.csv"
 GRAPH_MMD = CHECKPOINTS / "graph.mmd"
 EDITS_PATH = CHECKPOINTS / "review_edits.json"
@@ -354,7 +354,7 @@ def run(
     report_path: Path = REVIEW_REPORT_PATH,
 ) -> dict:
     """Export CSV + Mermaid + template, then apply ``review_edits.json``."""
-    from knowledge_graph.graph.validate import FINAL_EDGES_PATH
+    from knowledge_graph.stages.stage_07_validation.validate import FINAL_EDGES_PATH
 
     atoms = load_atoms(atoms_path) if atoms_path is not None else load_atoms()
     if atoms is None:

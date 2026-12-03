@@ -1,7 +1,7 @@
 from knowledge_graph.db.session import SessionLocal
 from knowledge_graph.db.models import BookChunk
 
-EMBEDDING_MODEL_NAME = "BAAI/bge-large-en-v1.5"  # 1024 dimensions, must match chunk.ipynb
+EMBEDDING_MODEL_NAME = "BAAI/bge-large-en-v1.5"  # 1024 dimensions, shared by chunking and retrieval
 
 _model = None  # lazy singleton: load once per process
 
@@ -13,20 +13,18 @@ def _get_model():
     return _model
 
 def embed(text: str) -> list[float]:
-    """Same embedding config as in chunk.ipynb (bge-large-en-v1.5, normalized)."""
+    """Embed and normalize queries with the same model used for stored PDF chunks."""
     vec = _get_model().encode([text], normalize_embeddings=True)[0]
     return [float(x) for x in vec]
 
-def search(query: str, k: int = 3):
+def search(query: str, k: int = 3, source_id: str | None = None):
     query_vec = embed(query)
     db = SessionLocal()
     try:
-        results = (
-            db.query(BookChunk)
-            .order_by(BookChunk.embedding.cosine_distance(query_vec))
-            .limit(k)
-            .all()
-        )
+        query_rows = db.query(BookChunk)
+        if source_id is not None:
+            query_rows = query_rows.filter(BookChunk.source_id == source_id)
+        results = query_rows.order_by(BookChunk.embedding.cosine_distance(query_vec)).limit(k).all()
         print(f"\n🔎 Query: {query}")
         for rank, c in enumerate(results, start=1):
             preview = (c.content or "")[:160].replace("\n", " ")
