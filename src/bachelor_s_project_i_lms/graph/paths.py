@@ -26,7 +26,19 @@ _COURSE_FILES = {
     "ai-engineering": "ai_engineering.md",
     "computer-network": "computer_networks.md",
 }
-COURSE_FILE: Path = _BASE_DIR / "courses" / _COURSE_FILES.get(DATASET, "ai_engineering.md")
+
+
+def course_file_for(dataset: str) -> Path:
+    """Course .md for a dataset, with the default mapping and a safe fallback."""
+    return _BASE_DIR / "courses" / _COURSE_FILES.get(dataset, "ai_engineering.md")
+
+
+def checkpoints_for(dataset: str) -> Path:
+    """Checkpoint directory for a dataset."""
+    return _GRAPH_DIR / dataset / "checkpoints"
+
+
+COURSE_FILE: Path = course_file_for(DATASET)
 
 # --- artifact paths -------------------------------------------------------
 TREE_PATH: Path = CHECKPOINTS / "tree.json"                 # decompose output

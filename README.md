@@ -76,5 +76,33 @@ Set in the repo root `.env`: `DATABASE_URL` (the pgvector database the ingestion
 notebook fills), `OPENROUTER_API_KEY` (LLM calls) and the `NEO4J_*` variables
 (`NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, `NEO4J_DATABASE`).
 
+### Run the pipeline
+
+`graph/pipeline.py` is the control script: give it the addresses and it runs the
+stages in order (`syllabus_extract -> decompose -> prereqs -> atom_meta ->
+cross_branch -> validate -> review -> freeze`).
+
+```bash
+# full run from a PDF (extracts the course outline, then builds the graph)
+python -m bachelor_s_project_i_lms.graph.pipeline \
+  --pdf book.pdf --kind textbook --course "AI Engineering" \
+  --dataset ai-engineering \
+  --course-file src/bachelor_s_project_i_lms/courses/ai_engineering.md
+
+# reuse an existing course file / checkpoints
+python -m bachelor_s_project_i_lms.graph.pipeline \
+  --course-file src/bachelor_s_project_i_lms/courses/computer_networks.md \
+  --dataset computer-network --kind textbook --course "Computer Networks"
+
+# a subset, and a gate-only dry run
+python -m bachelor_s_project_i_lms.graph.pipeline --stages validate,review,freeze
+python -m bachelor_s_project_i_lms.graph.pipeline --stages freeze --dry-run
+```
+
+Useful flags: `--workdir` (checkpoint directory), `--version` (Neo4j version,
+default next free), `--force` (clear checkpoint JSONs, keep `llm_cache/`),
+`--skip-db-check` (skip the `book_chunks` provenance check). After `uv sync` the
+same command is available as `lms-pipeline`.
+
 For the web app (upload a course PDF, download the graph CSV, graph stored in
 Neo4j), see [teacher_agent_web/README.md](teacher_agent_web/README.md).
