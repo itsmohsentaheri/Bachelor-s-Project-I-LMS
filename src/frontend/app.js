@@ -5,6 +5,7 @@ const uploadBox = document.getElementById('upload-box');
 const chatList = document.getElementById('chat-list');
 const processButton = document.getElementById('process-button');
 const courseName = document.getElementById('course-name');
+const outputMode = document.getElementById('output-mode');
 const notice = document.getElementById('demo-note');
 const dbStatus = document.getElementById('db-status');
 const progressBox = document.getElementById('processing-progress');
@@ -13,11 +14,54 @@ const progressStage = document.getElementById('progress-stage');
 const progressPercent = document.getElementById('progress-percent');
 const progressElapsed = document.getElementById('progress-elapsed');
 const progressMessage = document.getElementById('progress-message');
+const progressLog = document.getElementById('progress-log');
 let uploads = [];
 let selected = null;
 let dbReady = false;
+let lastHistoryKey = '';
 
-function showProgress({ stage, percent, message, elapsedSeconds }) {
+function modeLabel() {
+  return outputMode.value === 'linear' ? 'reading path' : 'knowledge graph';
+}
+
+function updateProcessButton() {
+  processButton.textContent = outputMode.value === 'linear' ? 'Build reading path' : 'Build knowledge graph';
+}
+outputMode.addEventListener('change', updateProcessButton);
+updateProcessButton();
+
+function renderHistory(history, currentMessage) {
+  // Calls without a server history (e.g. the final CSV response) keep the log.
+  if (!Array.isArray(history)) return;
+  const entries = history.slice();
+  // The newest entry is already shown as the live message above the log.
+  if (entries.length && entries[entries.length - 1].message === currentMessage) entries.pop();
+  const recent = entries.slice(-6);
+  const key = recent.map(entry => `${entry.stage}|${entry.message}`).join('\n');
+  if (key === lastHistoryKey) return;
+  lastHistoryKey = key;
+  progressLog.replaceChildren(...recent.map(entry => {
+    const row = document.createElement('li');
+    if (entry.stage) {
+      const stage = document.createElement('span');
+      stage.className = 'log-stage';
+      stage.textContent = entry.stage;
+      row.append(stage);
+    }
+    const text = document.createElement('span');
+    text.textContent = entry.message;
+    row.append(text);
+    return row;
+  }));
+  progressLog.scrollTop = progressLog.scrollHeight;
+}
+
+function resetProgressLog() {
+  lastHistoryKey = '';
+  progressLog.replaceChildren();
+}
+
+function showProgress({ stage, percent, message, elapsedSeconds, history }) {
   progressBox.hidden = false;
   progressStage.textContent = stage || 'Processing';
   progressBar.value = Math.max(0, Math.min(100, Number(percent) || 0));
@@ -25,6 +69,7 @@ function showProgress({ stage, percent, message, elapsedSeconds }) {
   const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
   progressElapsed.textContent = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
   progressMessage.textContent = message || '';
+  renderHistory(history, message);
 }
 
 async function watchProgress(jobId, isActive) {
@@ -97,7 +142,7 @@ function addFiles(files) {
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   processButton.disabled = !selected;
-  notice.textContent = selected ? 'PDF selected. Build its learning graph when ready.' : notice.textContent;
+  notice.textContent = selected ? `PDF selected. Build its ${modeLabel()} when ready.` : notice.textContent;
   renderFiles();
 }
 
@@ -124,7 +169,7 @@ function renderFiles() {
     name.textContent = item.result?.name || item.file.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? 'Graph stored in Neo4j + CSV' : 'Source PDF'}`;
+    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? (item.result.mode === 'linear' ? 'Reading path CSV' : 'Graph stored in Neo4j + CSV') : 'Source PDF'}`;
     info.append(name, meta);
     const state = document.createElement('span');
     state.className = 'file-state';
@@ -159,18 +204,20 @@ processButton.addEventListener('click', async () => {
   if (!selected || processButton.disabled) return;
   const item = selected;
   const name = courseName.value.trim();
+  const mode = outputMode.value;
   if (!name) {
     notice.textContent = 'Enter a course name before processing.';
     courseName.focus();
     return;
   }
   if (!dbReady) {
-    notice.textContent = 'The storage is not ready yet — fix the status message above before building the graph.';
+    notice.textContent = `The storage is not ready yet — fix the status message above before building the ${mode === 'linear' ? 'reading path' : 'graph'}.`;
     return;
   }
   processButton.disabled = true;
-  processButton.textContent = 'Building graph…';
+  processButton.textContent = 'Building…';
   item.state = 'Processing';
+  resetProgressLog();
   const jobId = window.crypto?.randomUUID
     ? window.crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -180,7 +227,7 @@ processButton.addEventListener('click', async () => {
   let keepWatching = true;
   const progressWatcher = watchProgress(jobId, () => keepWatching);
   try {
-    const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name });
+    const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name, mode });
     const { blob, disposition } = await new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open('POST', `/api/process?${params}`);
@@ -207,10 +254,16 @@ processButton.addEventListener('click', async () => {
       request.send(item.file);
     });
     const match = disposition.match(/filename="?([^";]+)"?/i);
-    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}-graph.csv`, size: blob.size };
+    const resultSuffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
+    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode };
     item.state = 'Ready to download';
-    showProgress({ stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' });
-    notice.textContent = 'Graph stored in Neo4j. Download the CSV from the file list.';
+    const doneMessage = mode === 'linear'
+      ? 'Linear reading path CSV is ready.'
+      : 'Graph saved to Neo4j and CSV is ready.';
+    showProgress({ stage: 'Complete', percent: 100, message: doneMessage });
+    notice.textContent = mode === 'linear'
+      ? 'Reading path ready. Download the CSV from the file list.'
+      : 'Graph stored in Neo4j. Download the CSV from the file list.';
   } catch (error) {
     item.state = 'Failed';
     progressStage.textContent = 'Failed';
@@ -219,7 +272,7 @@ processButton.addEventListener('click', async () => {
   } finally {
     keepWatching = false;
     await progressWatcher;
-    processButton.textContent = 'Build learning graph';
+    updateProcessButton();
     processButton.disabled = !selected;
     renderFiles();
   }

@@ -14,8 +14,11 @@
 - `graph_work/checkpoints/cross_edges.json`: cross-branch relationships.
 - `graph_work/checkpoints/final_edges.json`: validated combined edge list.
 - `graph_work/checkpoints/validation_report.json`: graph quality and coverage findings.
+- When the upload chooses the linear output, Stage 9 writes
+  `graph_work/reading_path.json` and `graph_work/reading_path.csv` instead of a
+  prerequisite graph (see `stage_09_linear_traversal/`).
 - `graph.csv`: temporary CSV with one row per atom. Its exact columns are `temp_id`, `title`, `root`, `parent_temp_id`, `depth`, `type`, `difficulty_weight`, `estimated_time_min`, `needs_review`, `in_degree`, `out_degree`, `isolated`, `prerequisites`, `dependents`, `learning_objective`, and `source_chunk_ids`. The server returns its bytes as a download named `<course-name>-graph.csv`.
 - `graph_work/llm_cache/`: cached syllabus, decomposition, metadata, prerequisite, and cross-branch model responses.
-- Neo4j records: a versioned graph containing `GraphVersion`, `Topic`, and `Atom` nodes and `PREREQUISITE_OF` relationships.
+- Neo4j records: a versioned graph containing `GraphVersion`, `Topic`, and `Atom` nodes and `PREREQUISITE_OF` relationships. `Topic` and `Atom` nodes carry a `toc_order` property so the linear reading path can be rebuilt from Neo4j.
 
 The upload and its resumable checkpoints live under `.graph_jobs/<fingerprint>/`. The fingerprint includes the PDF's SHA-256 hash, filename, size, browser modification time and type, course name, and document kind. PostgreSQL retains the uploaded PDF's chunks and embeddings; Neo4j stores the graph. The web path does not create the separate human-review artifacts `nodes.csv`, `graph.mmd`, `review_edits.json`, `reviewed_atoms.json`, `reviewed_edges.json`, or `freeze_report.json`.

@@ -27,10 +27,12 @@ _STAGE_STARTS = {
     "Creating learning graph": (50, "Building a topic tree from the course outline."),
     "Finding prerequisites": (72, "Finding prerequisite relationships between topics."),
     "Adding topic details": (77, "Adding objectives and source references to each topic."),
+    "Building linear reading path": (92, "Walking the topic tree in table-of-contents order."),
     "Connecting related topics": (86, "Connecting related topics across chapters."),
     "Checking graph": (92, "Checking graph structure and removing invalid links."),
     "Storing graph in Neo4j": (96, "Uploading the finished graph to Neo4j."),
     "Writing CSV": (99, "Preparing the downloadable CSV."),
+    "Writing reading path": (99, "Preparing the downloadable reading path."),
 }
 
 
@@ -39,6 +41,39 @@ def _progress(stage: str, percent: float, message: str) -> None:
 
 
 # ----------------------------- database preflight -----------------------------
+
+def _llm_config_error() -> str | None:
+    """Return a message when the LLM endpoint is not configured, else None.
+
+    The graph stages call an OpenAI-compatible endpoint. Cloudflare Workers AI
+    is the default, but any provider works when BASE_URL and an API key are set
+    (for example OpenRouter with OPENROUTER_API_KEY).
+    """
+    base_url = os.environ.get("BASE_URL", "").strip()
+    cloudflare_token = os.environ.get("CLOUDFLARE_AUTH_TOKEN", "").strip()
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+
+    uses_cloudflare = not base_url or "cloudflare.com" in base_url
+    if uses_cloudflare:
+        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+            return (
+                "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env, "
+                "or set BASE_URL and OPENROUTER_API_KEY to use another OpenAI-compatible provider."
+            )
+        if not cloudflare_token:
+            return (
+                "CLOUDFLARE_AUTH_TOKEN is not set in .env. Set it, or set BASE_URL "
+                "and OPENROUTER_API_KEY to use another OpenAI-compatible provider."
+            )
+        return None
+
+    if not (openrouter_key or cloudflare_token):
+        return (
+            f"Set OPENROUTER_API_KEY (or CLOUDFLARE_AUTH_TOKEN) for the LLM endpoint in BASE_URL ({base_url})."
+        )
+    return None
+
 
 def _preflight() -> None:
     """Prepare PostgreSQL chunk storage and verify dependencies before LLM calls."""
@@ -56,12 +91,9 @@ def _preflight() -> None:
         _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL.")
         raise SystemExit(2)
 
-    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-        _die("Checking Cloudflare", "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env.")
-        raise SystemExit(2)
-    if not os.environ.get("CLOUDFLARE_AUTH_TOKEN", "").strip():
-        _die("Checking Cloudflare", "CLOUDFLARE_AUTH_TOKEN is not set in .env.")
+    llm_error = _llm_config_error()
+    if llm_error:
+        _die("Checking LLM configuration", llm_error)
         raise SystemExit(2)
 
     try:
@@ -143,7 +175,8 @@ def _preflight_neo4j() -> None:
 
 # ----------------------------- build the graph -----------------------------
 
-def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> None:
+def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
+                mode: str = "knowledge_graph") -> None:
     web_root = Path(__file__).resolve().parent
     project_root = Path(os.environ.get("BACHELOR_PROJECT_DIR", web_root.parents[2])).resolve()
     package_src = project_root / "src" / "agent" / "gen_graph"
@@ -174,6 +207,12 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     # silence it (same seam the test suite uses).
     llm_client.log_event = lambda **_kwargs: 0
 
+    # Rebuild the chunk store from scratch on every run: wipe every stored
+    # chunk first, then re-extract and re-embed the uploaded PDF.
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute("TRUNCATE TABLE book_chunks RESTART IDENTITY")
+    _progress("Clearing chunk store", 8, "Deleted all stored chunks. Extracting the PDF from scratch.")
+
     _stage("Chunking uploaded PDF")
     source_id = chunk_pdf.document_id(pdf_path)
     _progress("Chunking uploaded PDF", 12, "Reading PDF pages and extracting text.")
@@ -187,23 +226,16 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     )
     if not chunks:
         raise ValueError("No readable text was found in the PDF. Scanned PDFs need OCR before upload.")
+    _progress("Chunking uploaded PDF", 18, f"Extracted {len(chunks)} text chunks from the PDF.")
 
     _stage("Embedding and storing PDF chunks")
-    chunk_ids = [chunk["chunk_id"] for chunk in chunks]
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         register_vector(conn)
         with conn.cursor() as cursor:
-            cursor.execute("SELECT chunk_id FROM book_chunks WHERE chunk_id = ANY(%s)", (chunk_ids,))
-            existing = {row[0] for row in cursor.fetchall()}
-            remaining = [chunk for chunk in chunks if chunk["chunk_id"] not in existing]
-            if remaining:
-                _progress("Embedding and storing PDF chunks", 20, f"Loading the embedding model for {len(remaining)} remaining chunks. The first run may download the model.")
-                vector_search._model = vector_search._get_model()
-            else:
-                _progress("Embedding and storing PDF chunks", 40, f"All {len(chunks)} PDF chunks are already saved.")
-            batch_count = max(1, (len(remaining) + 31) // 32)
-            for batch_index, start in enumerate(range(0, len(remaining), 32), start=1):
-                batch = remaining[start : start + 32]
+            _progress("Embedding and storing PDF chunks", 20, f"Embedding {len(chunks)} chunks.")
+            vector_search._model = vector_search._get_model()
+            for batch_index, start in enumerate(range(0, len(chunks), 32), start=1):
+                batch = chunks[start : start + 32]
                 embeddings = vector_search._model.encode(
                     [chunk["content"] for chunk in batch],
                     batch_size=32,
@@ -233,10 +265,11 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
                 )
                 _progress(
                     "Embedding and storing PDF chunks",
-                    20 + (20 * (len(existing) + min(start + len(batch), len(remaining))) / max(len(chunks), 1)),
-                    f"Embedded and saved chunks {len(existing) + min(start + len(batch), len(remaining))} of {len(chunks)} to PostgreSQL.",
+                    20 + (20 * min(start + len(batch), len(chunks)) / max(len(chunks), 1)),
+                    f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to PostgreSQL.",
                 )
     print(f"= PostgreSQL stored {len(chunks)} chunks for this PDF", flush=True)
+    _progress("Embedding and storing PDF chunks", 40, f"Stored {len(chunks)} chunks with embeddings in PostgreSQL.")
 
     workdir = csv_path.parent / f"{csv_path.stem}_work"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -254,8 +287,10 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     syllabus_extract.CACHE_DIR = workdir / "llm_cache" / "syllabus_extract"
     _stage("Extracting course outline")
     if not stage_complete("outline") or not course_file.exists():
+        _progress("Extracting course outline", 44, "Reading the PDF outline, table of contents, and chapter headings.")
         syllabus_extract.extract_syllabus(pdf_path, kind, course_name, out_path=course_file)
         mark_stage_complete("outline")
+        _progress("Extracting course outline", 48, "Course outline extracted.")
     else:
         _progress("Extracting course outline", 50, "Reusing the saved course outline.")
 
@@ -289,20 +324,28 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
     # so both module globals must be patched.
     def db_fetch(query: str, k: int = 8) -> list[dict]:
         qvec = vector_search.embed(query)
+        from sqlalchemy.exc import OperationalError
         from knowledge_graph.db.session import SessionLocal
         from knowledge_graph.db.models import BookChunk
-        db = SessionLocal()
-        try:
-            rows = (
-                db.query(BookChunk)
-                .filter(BookChunk.source_id == source_id)
-                .order_by(BookChunk.embedding.cosine_distance(qvec))
-                .limit(k)
-                .all()
-            )
-            return [{"chunk_id": c.chunk_id, "page": c.page_number, "text": c.content} for c in rows]
-        finally:
-            db.close()
+        last_error = None
+        for _attempt in range(2):
+            db = SessionLocal()
+            try:
+                rows = (
+                    db.query(BookChunk)
+                    .filter(BookChunk.source_id == source_id)
+                    .order_by(BookChunk.embedding.cosine_distance(qvec))
+                    .limit(k)
+                    .all()
+                )
+                return [{"chunk_id": c.chunk_id, "page": c.page_number, "text": c.content} for c in rows]
+            except OperationalError as exc:
+                # The Supabase pooler can close a pooled connection while the
+                # LLM call runs; retry once with a fresh connection.
+                last_error = exc
+            finally:
+                db.close()
+        raise last_error
 
     decompose.fetch_chunks = db_fetch
     atom_meta.fetch_chunks = db_fetch
@@ -337,33 +380,68 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
         _progress("Creating learning graph", 72, "Reusing the saved learning graph tree.")
     _stage("Finding prerequisites")
     if not stage_complete("prerequisites") or not edges_path.exists():
-        prereqs.run(tree_path=tree_path, edges_path=edges_path)
+        _progress("Finding prerequisites", 73, "Checking prerequisite links between topics in each chapter.")
+        local_edges = prereqs.run(tree_path=tree_path, edges_path=edges_path)
         mark_stage_complete("prerequisites")
+        _progress("Finding prerequisites", 76, f"Found {len(local_edges)} prerequisite links.")
     else:
         _progress("Finding prerequisites", 77, "Reusing saved prerequisite relationships.")
     _stage("Adding topic details")
     if not stage_complete("metadata") or not atoms_path.exists():
-        atom_meta.run(
+        _progress("Adding topic details", 78, "Writing learning objectives and source references for each topic.")
+        _tree, n_flagged = atom_meta.run(
             fetch=lambda query: db_fetch(query),
             tree_path=tree_path,
             atoms_path=atoms_path,
         )
         mark_stage_complete("metadata")
+        n_atoms = len(json.loads(atoms_path.read_text(encoding="utf-8")))
+        detail = f"Added objectives and sources to {n_atoms} topics"
+        detail += f"; {n_flagged} flagged for review." if n_flagged else "."
+        _progress("Adding topic details", 85, detail)
     else:
         _progress("Adding topic details", 86, "Reusing saved topic details.")
+
+    # Two outputs share Stages 0-5. The linear mode stops here and walks the
+    # topic tree in book order; the knowledge-graph mode continues with
+    # prerequisites, cross-branch links, validation, and the Neo4j publish.
+    if mode == "linear":
+        _stage("Building linear reading path")
+        from knowledge_graph.stages.stage_09_linear_traversal import linear
+
+        reading_json = workdir / "reading_path.json"
+        if not stage_complete("linear") or not csv_path.exists() or not reading_json.exists():
+            _progress("Building linear reading path", 92,
+                      "Walking the topic tree in table-of-contents order.")
+            steps = linear.run(
+                tree_path=tree_path,
+                atoms_path=atoms_path,
+                json_path=reading_json,
+                csv_path=csv_path,
+            )
+            mark_stage_complete("linear")
+            _progress("Writing reading path", 99,
+                      f"Built a linear reading path with {len(steps)} steps.")
+        else:
+            _progress("Writing reading path", 99, "Reusing the saved linear reading path.")
+        return
+
     _stage("Connecting related topics")
     if not stage_complete("cross_branch") or not cross_path.exists():
-        cross_branch.run(
+        _progress("Connecting related topics", 87, "Comparing topics across chapters to find related material.")
+        cross_edges, _hist = cross_branch.run(
             embed_fn=vector_search.embed,
             atoms_path=atoms_path,
             edges_path=cross_path,
         )
         mark_stage_complete("cross_branch")
+        _progress("Connecting related topics", 91, f"Kept {len(cross_edges)} cross-chapter links.")
     else:
         _progress("Connecting related topics", 92, "Reusing saved cross-topic relationships.")
     _stage("Checking graph")
     if not stage_complete("validation") or not final_edges_path.exists():
-        validate.run(
+        _progress("Checking graph", 93, "Removing cycles and redundant links, then checking coverage.")
+        report = validate.run(
             embed_fn=vector_search.embed,
             tree_path=tree_path,
             atoms_path=atoms_path,
@@ -373,6 +451,13 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
             report_path=checkpoints / "validation_report.json",
         )
         mark_stage_complete("validation")
+        _progress(
+            "Checking graph",
+            95,
+            f"Checked {report['n_atoms']} topics and {report['n_edges_in']} links; "
+            f"removed {len(report['cycle_edges_removed'])} cycles and "
+            f"{len(report['redundant_edges_removed'])} redundant links.",
+        )
     else:
         _progress("Checking graph", 96, "Reusing the validated graph.")
 
@@ -405,12 +490,19 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str) -> 
         print(f"= stored in Neo4j: graph version {version} "
               f"({published['n_nodes']} atoms, {published['n_edges']} edges, "
               f"{published['n_topics']} topics)", flush=True)
+        _progress(
+            "Storing graph in Neo4j",
+            98,
+            f"Stored graph version {version}: {published['n_nodes']} atoms, "
+            f"{published['n_edges']} links, {published['n_topics']} topics.",
+        )
     else:
         _progress("Storing graph in Neo4j", 99, "This graph was already stored in Neo4j.")
 
     _stage("Writing CSV")
     review.export_nodes_csv(atoms, edges, csv_path)
     mark_stage_complete("csv")
+    _progress("Writing CSV", 99, f"Wrote {len(atoms)} topics and {len(edges)} links to the CSV.")
 
 
 def _stage(value: str) -> None:
@@ -426,11 +518,17 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--kind", required=True, choices=("textbook", "lecture_notes"))
     parser.add_argument("--name", required=True)
+    parser.add_argument("--mode", choices=("knowledge_graph", "linear"),
+                        default="knowledge_graph",
+                        help="knowledge_graph publishes prerequisites to Neo4j; "
+                             "linear writes a table-of-contents reading path")
     args = parser.parse_args()
     try:
         _progress("Starting graph processor", 5, "PDF received. Starting processing.")
-        build_graph(args.source, args.output, args.kind, args.name)
-        _progress("Complete", 100, "Graph saved to Neo4j and CSV is ready.")
+        build_graph(args.source, args.output, args.kind, args.name, args.mode)
+        done = ("Linear reading path CSV is ready." if args.mode == "linear"
+                else "Graph saved to Neo4j and CSV is ready.")
+        _progress("Complete", 100, done)
     except SystemExit:
         # Preflight failures (SystemExit(2)) already printed their structured
         # GRAPH_ERROR; propagate the non-zero exit code so the server reports
@@ -441,8 +539,13 @@ def main() -> None:
             message = f"Python dependency is missing: {exc.name}. Install the project dependencies with uv sync."
         elif isinstance(exc, ValueError):
             message = str(exc)
-        elif "CLOUDFLARE_AUTH_TOKEN" in str(exc):
-            message = "The server is missing its CLOUDFLARE_AUTH_TOKEN configuration."
+        elif any(token in str(exc) for token in ("CLOUDFLARE", "OPENROUTER_API_KEY", "BASE_URL", "API key")):
+            message = str(exc)
+        elif type(exc).__name__ == "RateLimitError" or "429" in str(exc):
+            message = (
+                "The LLM provider rate-limited the request (429). Wait a minute and retry; "
+                "the run resumes from its saved checkpoint."
+            )
         elif type(exc).__name__ == "GraphStoreError":
             # neo4j_store.GraphStoreError without importing it here: the graph
             # was rejected (duplicate ids, dangling edge, existing version).

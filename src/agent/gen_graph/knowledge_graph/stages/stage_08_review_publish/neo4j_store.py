@@ -161,6 +161,49 @@ def graph_stats(session) -> dict:
     return {key: int(record[key]) for key in ("versions", "topics", "atoms", "edges")}
 
 
+def latest_version(session) -> Optional[int]:
+    """The newest frozen graph version, or None when nothing is published."""
+    record = session.run(
+        "MATCH (g:GraphVersion) RETURN max(g.version) AS version"
+    ).single()
+    if record is None or record["version"] is None:
+        return None
+    return int(record["version"])
+
+
+def linear_atoms(session, version: int) -> list[dict]:
+    """Atoms of one version in table-of-contents order.
+
+    ``toc_order`` is written by ``store_graph``; graphs published before that
+    property existed fall back to title order so the call still succeeds.
+    """
+    records = session.run(
+        """
+        MATCH (a:Atom {graph_version: $version})
+        RETURN a.node_id AS node_id,
+               a.title AS title,
+               a.learning_objective AS learning_objective,
+               a.type AS type,
+               a.difficulty_weight AS difficulty_weight,
+               a.estimated_time_min AS estimated_time_min,
+               a.parent_topic AS root,
+               a.source_ref AS source_chunk_ids,
+               a.needs_review AS needs_review,
+               a.toc_order AS toc_order
+        ORDER BY coalesce(a.toc_order, 2147483647), a.title
+        """,
+        version=version,
+    )
+    atoms: list[dict] = []
+    for record in records:
+        atom = dict(record)
+        atom["temp_id"] = atom.get("node_id") or ""
+        atom["is_atomic"] = True
+        atom["source_chunk_ids"] = list(atom.get("source_chunk_ids") or [])
+        atoms.append(atom)
+    return atoms
+
+
 # ----------------------------- writing -----------------------------
 
 def _reject_invalid(node_rows: list[dict], edge_rows: list[dict], version: int) -> None:
@@ -252,12 +295,22 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
         version=version, course=course, kind=kind, notes=notes,
     )
 
-    topics = sorted({r["parent_topic"] for r in node_rows if r.get("parent_topic")})
+    # Preserve table-of-contents order: first appearance in the document-ordered
+    # node rows, not alphabetical order.
+    topics: list[str] = []
+    seen_topics: set[str] = set()
+    for row in node_rows:
+        topic = row.get("parent_topic")
+        if topic and topic not in seen_topics:
+            seen_topics.add(topic)
+            topics.append(topic)
     tx.run(
         """
         MATCH (g:GraphVersion {version: $version})
-        UNWIND $topics AS title
+        UNWIND range(0, size($topics) - 1) AS index
+        WITH $topics[index] AS title, index
         MERGE (t:Topic {graph_version: $version, title: title})
+        SET t.toc_order = index
         MERGE (g)-[:HAS_TOPIC]->(t)
         """,
         version=version, topics=topics,
@@ -275,7 +328,8 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
             n.needs_review = a.needs_review,
             n.misconceptions = a.misconceptions,
             n.source_ref = a.source_ref,
-            n.parent_topic = a.parent_topic
+            n.parent_topic = a.parent_topic,
+            n.toc_order = a.toc_order
         WITH n
         MATCH (t:Topic {graph_version: n.graph_version, title: n.parent_topic})
         MERGE (n)-[:IN_TOPIC]->(t)

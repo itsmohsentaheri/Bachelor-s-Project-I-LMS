@@ -119,15 +119,20 @@ def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[li
     every metadata key (atom_meta skips ungrounded atoms), and the unattended
     web publish still stores them — missing values become absent properties.
     The Phase 8 gate keeps rejecting such atoms before any CLI publish.
+
+    ``toc_order`` records the atom's position in the document (atoms.json is in
+    table-of-contents order). Neo4j has no inherent order, so this property is
+    what lets the linear reading path be rebuilt after publication.
     """
     rows: list[dict] = []
     id_map: dict[str, str] = {}
-    for a in atoms:
+    for toc_order, a in enumerate(atoms):
         node_id = node_id_for(a)
         id_map[a["temp_id"]] = node_id
         rows.append({
             "node_id": node_id,
             "graph_version": version,
+            "toc_order": toc_order,
             "title": a["title"],
             "learning_objective": a.get("learning_objective"),
             "type": a.get("type"),

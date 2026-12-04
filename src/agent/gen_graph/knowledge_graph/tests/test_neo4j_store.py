@@ -11,6 +11,9 @@ class _Record:
     def __getitem__(self, key):
         return self.data[key]
 
+    def keys(self):
+        return self.data.keys()
+
 
 class _Result:
     def __init__(self, row):
@@ -113,6 +116,52 @@ def test_graph_stats_counts_every_label():
     session = _FakeSession()
     stats = neo4j_store.graph_stats(session)
     assert stats == {"versions": 3, "topics": 6, "atoms": 40, "edges": 51}
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+def test_latest_version_returns_newest_or_none():
+    class _VersionSession:
+        def __init__(self, version):
+            self.version = version
+
+        def run(self, query, **params):
+            assert "max(g.version)" in query
+            return _Result(_Record({"version": self.version}))
+
+    assert neo4j_store.latest_version(_VersionSession(7)) == 7
+    assert neo4j_store.latest_version(_VersionSession(None)) is None
+
+
+def test_linear_atoms_orders_by_toc_order_and_normalizes_rows():
+    class _LinearSession:
+        def run(self, query, **params):
+            assert "ORDER BY coalesce(a.toc_order" in query
+            assert params == {"version": 2}
+            return _Rows([
+                _Record({"node_id": "n_1", "title": "First", "source_chunk_ids": ["c1"],
+                         "needs_review": False, "toc_order": 0}),
+                _Record({"node_id": "n_2", "title": "Second", "source_chunk_ids": None,
+                         "needs_review": True, "toc_order": 1}),
+            ])
+
+    atoms = neo4j_store.linear_atoms(_LinearSession(), 2)
+    assert [a["title"] for a in atoms] == ["First", "Second"]
+    assert atoms[0]["temp_id"] == "n_1"
+    assert atoms[0]["source_chunk_ids"] == ["c1"]
+    assert atoms[1]["source_chunk_ids"] == []
+
+    from knowledge_graph.stages.stage_09_linear_traversal import linear
+
+    steps = linear.steps_from_atoms(atoms)
+    assert [s.position for s in steps] == [1, 2]
+    assert steps[0].node_id == "n_1"
 
 
 # ----------------------------- writing -----------------------------

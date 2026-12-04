@@ -1,7 +1,33 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
 from knowledge_graph.db.session import SessionLocal
 from knowledge_graph.db.models import BookChunk
 
-EMBEDDING_MODEL_NAME = "BAAI/bge-large-en-v1.5"  # 1024 dimensions, shared by chunking and retrieval
+_PROJECT_ROOT = Path(__file__).resolve().parents[6]
+load_dotenv(_PROJECT_ROOT / ".env")
+
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"  # 1024 dimensions, shared by chunking and retrieval
+
+
+def _resolve_model_name() -> str:
+    """Use EMBEDDING_MODEL_NAME when set, resolving relative paths locally.
+
+    A directory value (for example ``models/bge-large-en-v1.5``) is loaded from
+    disk; anything else is passed through as a Hugging Face repo id.
+    """
+    name = os.getenv("EMBEDDING_MODEL_NAME", "").strip()
+    if not name:
+        return DEFAULT_EMBEDDING_MODEL
+    path = Path(name).expanduser()
+    if not path.is_absolute():
+        path = _PROJECT_ROOT / path
+    return str(path) if path.is_dir() else name
+
+
+EMBEDDING_MODEL_NAME = _resolve_model_name()
 
 _model = None  # lazy singleton: load once per process
 

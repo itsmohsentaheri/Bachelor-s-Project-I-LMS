@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Any, Callable, Optional, Type, TypeVar
 from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
@@ -31,20 +32,39 @@ GenerateFn = Callable[[list[dict], Optional[str]], tuple[str, dict]]
 
 
 def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[str, dict]:
-    """Send a chat completion to Cloudflare Workers AI."""
-    from openai import OpenAI
+    """Send a chat completion to the configured OpenAI-compatible endpoint.
+
+    Defaults to Cloudflare Workers AI, but any provider works when BASE_URL is
+    set (for example OpenRouter).
+    """
+    from openai import (
+        APIConnectionError,
+        APITimeoutError,
+        InternalServerError,
+        OpenAI,
+        RateLimitError,
+    )
 
     api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN", CLOUDFLARE_AUTH_TOKEN) or os.getenv("OPENROUTER_API_KEY", "")
     if not api_key:
-        raise RuntimeError("CLOUDFLARE_AUTH_TOKEN is not set in environment or .env file.")
+        raise RuntimeError(
+            "No LLM API key is set. Set OPENROUTER_API_KEY (or CLOUDFLARE_AUTH_TOKEN) in the environment or .env file."
+        )
 
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", CLOUDFLARE_ACCOUNT_ID).strip()
-    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-        raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID.")
-
-    base_url = os.getenv("BASE_URL", BASE_URL) or f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-    if "<ACCOUNT_ID>" in base_url or "your-account-id" in base_url:
-        base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+    base_url = (os.getenv("BASE_URL") or BASE_URL or "").strip()
+    uses_cloudflare = not base_url or "cloudflare.com" in base_url
+    if uses_cloudflare:
+        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+            raise RuntimeError(
+                "Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID, "
+                "or set BASE_URL and OPENROUTER_API_KEY to use another OpenAI-compatible provider."
+            )
+        # Accept a bare ".../accounts/" prefix and rebuild the canonical URL.
+        if not re.search(r"/accounts/[^/]+/ai/v1/?$", base_url):
+            base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+    if not base_url:
+        raise RuntimeError("Set BASE_URL to the OpenAI-compatible LLM endpoint.")
 
     client = OpenAI(
         base_url=base_url,
@@ -57,12 +77,38 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
     formatted_messages.extend(messages)
 
     model = os.getenv("LLM_MODEL", LLM_MODEL) or "@cf/openai/gpt-oss-20b"
-    response = client.chat.completions.create(
-        model=model,
-        messages=formatted_messages,
-        temperature=0.0,
-        max_tokens=LLM_MAX_TOKENS,
-    )
+    max_attempts = max(1, int(os.getenv("LLM_API_MAX_ATTEMPTS", "6")))
+    base_delay = max(0.5, float(os.getenv("LLM_API_RETRY_BASE_SECONDS", "2")))
+    response = None
+    for attempt in range(max_attempts):
+        try:
+            response = client.chat.completions.create(
+                model=model,
+                messages=formatted_messages,
+                temperature=0.0,
+                max_tokens=LLM_MAX_TOKENS,
+            )
+            break
+        except (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError) as exc:
+            if isinstance(exc, RateLimitError):
+                body = getattr(getattr(exc, "response", None), "text", "") or ""
+                logger.warning("LLM API rate limit response: %s", body[:300])
+            if attempt == max_attempts - 1:
+                raise
+            headers = getattr(getattr(exc, "response", None), "headers", None)
+            retry_after = headers.get("retry-after") if headers is not None else None
+            try:
+                delay = float(retry_after) if retry_after is not None else base_delay * (2 ** attempt)
+            except (TypeError, ValueError):
+                delay = base_delay * (2 ** attempt)
+            delay = min(max(delay, base_delay), 60.0)
+            logger.warning(
+                "LLM API %s (attempt %d/%d); retrying in %.1fs",
+                type(exc).__name__, attempt + 1, max_attempts, delay,
+            )
+            time.sleep(delay)
+    if response is None:
+        raise RuntimeError("LLM API call failed after retries.")
 
     choice = response.choices[0]
     text = choice.message.content or ""

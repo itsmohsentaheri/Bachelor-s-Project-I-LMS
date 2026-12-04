@@ -24,7 +24,7 @@
           <div class="intro">
             <div class="eyebrow">FILE WORKSPACE</div>
             <h1>Upload a file</h1>
-            <p>Upload a PDF textbook or lecture notes. Its chunks are saved in PostgreSQL, and the generated learning graph is stored in Neo4j.</p>
+            <p>Upload a PDF textbook or lecture notes. Its chunks are saved in PostgreSQL, then choose a prerequisite knowledge graph or a linear reading path.</p>
           </div>
 
           <p id="db-status" class="db-status"><i></i> Checking storage…</p>
@@ -39,14 +39,16 @@
 
           <div class="process-controls">
             <label>Document type<select id="document-kind"><option value="textbook">Textbook</option><option value="lecture_notes">Lecture notes</option></select></label>
+            <label>Output<select id="output-mode"><option value="knowledge_graph">Knowledge graph</option><option value="linear">Linear reading path</option></select></label>
             <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
-            <button id="process-button" type="button" disabled>Build learning graph</button>
+            <button id="process-button" type="button" disabled>Build knowledge graph</button>
           </div>
 
           <section id="processing-progress" class="processing-progress" aria-live="polite" hidden>
             <div class="progress-heading"><strong id="progress-stage">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
             <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress"></progress>
             <p id="progress-message">Waiting to start.</p>
+            <ol id="progress-log" class="progress-log" aria-live="polite"></ol>
           </section>
 
           <section class="files-section" aria-labelledby="files-title">
@@ -58,7 +60,7 @@
               <div class="empty-state">Files you upload will appear here.</div>
             </div>
           </section>
-          <p id="demo-note" class="demo-note">Select a PDF, then build its learning graph. The backend stores its chunks in PostgreSQL and saves the graph to Neo4j.</p>
+          <p id="demo-note" class="demo-note">Select a PDF, then choose an output. The knowledge graph is stored in Neo4j; the linear reading path is downloaded as a CSV.</p>
         </section>
       </main>
     </div>

@@ -23,6 +23,7 @@ const maxUpload = 20 * 1024 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const publicFiles = new Map([['/', path.join('..', '..', 'frontend', 'index.html')], ['/index.html', path.join('..', '..', 'frontend', 'index.html')], ['/app.js', path.join('..', '..', 'frontend', 'app.js')], ['/styles.css', path.join('..', '..', 'frontend', 'styles.css')]]);
 const jobs = new Map();
+const maxJobHistory = 30;
 
 function updateJob(id, update) {
   if (!id) return;
@@ -31,22 +32,55 @@ function updateJob(id, update) {
   const stageStartedAt = update.stage && update.stage !== previous.stage
     ? now
     : previous.stageStartedAt || now;
-  jobs.set(id, { ...previous, ...update, stageStartedAt, updatedAt: now });
+  // Keep a short activity trail so the UI can show more than the latest line.
+  // Consecutive duplicates are skipped to keep the log readable.
+  const history = Array.isArray(previous.history) ? previous.history.slice() : [];
+  const message = typeof update.message === 'string' ? update.message.trim() : '';
+  // Byte-level upload updates have no stage and would flood the log; only
+  // record staged progress plus terminal outcomes.
+  const recordable = Boolean(update.stage) || update.status === 'failed' || update.status === 'complete';
+  if (message && recordable) {
+    const last = history[history.length - 1];
+    const stage = update.stage || previous.stage || '';
+    if (!last || last.message !== message || last.stage !== stage) {
+      history.push({
+        stage,
+        percent: Math.round(Number(update.percent ?? previous.percent) || 0),
+        message,
+        at: now
+      });
+      if (history.length > maxJobHistory) history.splice(0, history.length - maxJobHistory);
+    }
+  }
+  jobs.set(id, { ...previous, ...update, history, stageStartedAt, updatedAt: now });
 }
 
 // Python loads the project .env for processing; Node checks it too so valid
 // file-based config does not produce a misleading startup warning.
-function configured(name) {
-  if (process.env[name]) return true;
+function envValue(name) {
+  if (process.env[name]) return String(process.env[name]).trim();
   try {
     const contents = fsSync.readFileSync(path.join(project, '.env'), 'utf8');
     const match = contents.match(new RegExp(`^\\s*${name}\\s*=\\s*(.*?)\\s*$`, 'm'));
-    const value = match?.[1]?.replace(/^['\"]|['\"]$/g, '').trim();
-    return Boolean(value) && value !== 'your-account-id' && value !== '<ACCOUNT_ID>';
-  } catch { return false; }
+    return (match?.[1]?.replace(/^['\"]|['\"]$/g, '').trim()) || '';
+  } catch { return ''; }
 }
-for (const name of ['DATABASE_URL', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AUTH_TOKEN']) {
-  if (!configured(name)) console.warn(`[config] ${name} is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.`);
+function configured(name) {
+  const value = envValue(name);
+  return Boolean(value) && value !== 'your-account-id' && value !== '<ACCOUNT_ID>';
+}
+if (!configured('DATABASE_URL')) {
+  console.warn('[config] DATABASE_URL is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.');
+}
+// The graph stages use an OpenAI-compatible endpoint: Cloudflare by default,
+// or any provider configured through BASE_URL (for example OpenRouter).
+const llmBaseUrl = envValue('BASE_URL');
+const usesCloudflare = !llmBaseUrl || /cloudflare\.com/i.test(llmBaseUrl);
+if (!configured('OPENROUTER_API_KEY') && !configured('CLOUDFLARE_AUTH_TOKEN')) {
+  console.warn('[config] No LLM API key is set — set OPENROUTER_API_KEY (or CLOUDFLARE_AUTH_TOKEN) in the project .env or the environment and restart the server.');
+}
+if (usesCloudflare && !configured('CLOUDFLARE_ACCOUNT_ID')) {
+  console.warn('[config] CLOUDFLARE_ACCOUNT_ID is not set — Cloudflare LLM calls will fail until it is added to the project .env or the environment and the server is restarted.');
 }
 
 // Locate a Python interpreter: PYTHON wins, then the project's own virtualenv
@@ -110,10 +144,15 @@ async function processUpload(req, res, url) {
     : crypto.randomUUID();
   updateJob(jobId, { status: 'processing', stage: 'Receiving PDF', percent: 0, message: 'Sending PDF to the server.' });
   const kind = url.searchParams.get('kind');
+  const mode = url.searchParams.get('mode') || 'knowledge_graph';
   const name = (url.searchParams.get('name') || '').trim();
   if (!['textbook', 'lecture_notes'].includes(kind)) {
     updateJob(jobId, { status: 'failed', stage: 'Validating upload', error: 'Choose textbook or lecture notes.' });
     return json(res, 400, { error: 'Choose textbook or lecture notes.' });
+  }
+  if (!['knowledge_graph', 'linear'].includes(mode)) {
+    updateJob(jobId, { status: 'failed', stage: 'Validating upload', error: 'Choose knowledge graph or linear reading path.' });
+    return json(res, 400, { error: 'Choose knowledge graph or linear reading path.' });
   }
   if (!name || name.length > 80) {
     updateJob(jobId, { status: 'failed', stage: 'Validating upload', error: 'Enter a course name up to 80 characters.' });
@@ -165,7 +204,9 @@ async function processUpload(req, res, url) {
   const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ ...fileMetadata, contentHash })).digest('hex');
   const workdir = path.join(project, '.graph_jobs', fingerprint);
   const input = path.join(workdir, 'upload.pdf');
-  const output = path.join(workdir, 'graph.csv');
+  // Keep one output file per mode so resuming a knowledge-graph run can never
+  // return a previously generated reading-path CSV (or vice versa).
+  const output = path.join(workdir, mode === 'linear' ? 'reading_path.csv' : 'graph.csv');
   let resumeState = null;
   try {
     if (!fsSync.existsSync(processor)) {
@@ -192,7 +233,7 @@ async function processUpload(req, res, url) {
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const python = findPython();
     const result = await new Promise((resolve, reject) => {
-      const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name], { cwd: project, env, windowsHide: true });
+      const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name, '--mode', mode], { cwd: project, env, windowsHide: true });
       let stderr = '';
       let stdout = '';
       child.stdout.setEncoding('utf8');
@@ -248,15 +289,19 @@ async function processUpload(req, res, url) {
       return json(res, 500, { error: 'The graph processor returned an empty CSV.' });
     }
     const base = name.normalize('NFKD').replace(/[^\w -]/g, '').trim().replace(/[ -]+/g, '-') || 'course';
+    const suffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${base}-graph.csv"`,
+      'Content-Disposition': `attachment; filename="${base}${suffix}"`,
       'Content-Length': contents.length,
       'Cache-Control': 'no-store'
     });
     res.end(contents);
-    updateJob(jobId, { status: 'complete', stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' });
-    manifest.progress = { stage: 'Complete', percent: 100, message: 'Graph saved to Neo4j and CSV is ready.' };
+    const doneMessage = mode === 'linear'
+      ? 'Linear reading path CSV is ready.'
+      : 'Graph saved to Neo4j and CSV is ready.';
+    updateJob(jobId, { status: 'complete', stage: 'Complete', percent: 100, message: doneMessage });
+    manifest.progress = { stage: 'Complete', percent: 100, message: doneMessage };
     manifest.updatedAt = new Date().toISOString();
     await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
   } catch (error) {

@@ -109,6 +109,7 @@ def test_build_rows_maps_fields_and_ids():
     assert rows[0]["parent_topic"] == "Ch 1"
     assert rows[0]["source_ref"] == ["chunk_p1_2"]
     assert json.loads(rows[0]["misconceptions"]) == []
+    assert [row["toc_order"] for row in rows] == [0, 1]  # document order preserved
 
     edge_rows = build_edge_rows([edge("a", "b")], id_map, version=1)
     assert edge_rows[0]["from_id"] == id_map["a"]

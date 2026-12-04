@@ -67,3 +67,6 @@ courses/cache/
 **/checkpoints/llm_cache/
 **/checkpoints/syllabus_cache/
 .graph_jobs/
+
+# === Local embedding models (large binary weights) ===
+models/
