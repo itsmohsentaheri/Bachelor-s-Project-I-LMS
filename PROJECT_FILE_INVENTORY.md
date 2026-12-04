@@ -1,6 +1,6 @@
 ﻿# Project file inventory
 
-Updated for the staged agent layout. This lists all 127 files outside `.git/`; `.env` values are intentionally omitted.
+Updated for the staged agent layout. This lists the project files outside `.git/`; `.env` values are intentionally omitted.
 
 ## Layout
 
@@ -10,7 +10,7 @@ Updated for the staged agent layout. This lists all 127 files outside `.git/`; `
 - `src/agent/gen_graph/knowledge_graph/db/` and `llm/`: shared database and model-client support.
 - `src/data/courses/`, `graph_runs/`, and `neo4j_simulation/`: source outlines and saved graph/simulation artifacts. Prompts now live beside their stage code.
 
-The PDF upload flow writes its intermediate files under an OS temporary `course-outline-*` directory, returns a CSV download, stores the graph in Neo4j, and deletes the temporary directory. See `src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/README.md` for the complete output list.
+The PDF upload flow writes its intermediate files under an OS temporary `course-outline-*` directory and returns a CSV download. The user chooses a prerequisite knowledge graph (Stages 6-8, stored in Neo4j) or a linear reading path (Stage 9). See the Stage 8 and Stage 9 READMEs for the complete output lists.
 
 ### .idea
 
@@ -119,6 +119,12 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 - src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/README.md — Stage 8 guide: review/publish helpers, CSV export, and PDF outputs.
 - src/agent/gen_graph/knowledge_graph/stages/stage_08_review_publish/review.py — Human review, edits, reports, and CSV export helpers.
 
+### src/agent/gen_graph/knowledge_graph/stages/stage_09_linear_traversal
+
+- src/agent/gen_graph/knowledge_graph/stages/stage_09_linear_traversal/__init__.py — Marks the linear-reading-path stage as a Python package.
+- src/agent/gen_graph/knowledge_graph/stages/stage_09_linear_traversal/linear.py — Builds the table-of-contents reading path from tree/atoms checkpoints or a published Neo4j graph.
+- src/agent/gen_graph/knowledge_graph/stages/stage_09_linear_traversal/README.md — Stage 9 guide: the linear output mode, ordering rules, and CSV/JSON artifacts.
+
 ### src/agent/gen_graph/knowledge_graph/tests
 
 - src/agent/gen_graph/knowledge_graph/tests/test_atom_meta.py — Automated tests for the atom meta behavior.
@@ -127,6 +133,7 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 - src/agent/gen_graph/knowledge_graph/tests/test_freeze.py — Automated tests for the freeze behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_gate.py — Automated tests for the gate behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_identity.py — Automated tests for the identity behavior.
+- src/agent/gen_graph/knowledge_graph/tests/test_linear.py — Automated tests for the linear reading-path traversal.
 - src/agent/gen_graph/knowledge_graph/tests/test_neo4j_store.py — Automated tests for the neo4j store behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_prereqs.py — Automated tests for the prereqs behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_review.py — Automated tests for the review behavior.

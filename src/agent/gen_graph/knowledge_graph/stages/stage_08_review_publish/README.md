@@ -4,7 +4,7 @@
 
 **Work:** The web flow deduplicates atoms, assigns stable node IDs, stores a versioned graph in Neo4j, then exports a CSV for download. It calls the freeze helpers directly; it does not run the separate human review workflow (`review.run`) or freeze CLI gate (`freeze.run`).
 
-**Outputs for one successful PDF upload:**
+**Outputs for one successful knowledge-graph upload:**
 
 - The uploaded bytes are kept as `upload.pdf` in `.graph_jobs/<fingerprint>/` so a matching retry can resume.
 - `graph_work/course.md`: extracted course objective and numbered roots.
@@ -14,9 +14,9 @@
 - `graph_work/checkpoints/cross_edges.json`: cross-branch relationships.
 - `graph_work/checkpoints/final_edges.json`: validated combined edge list.
 - `graph_work/checkpoints/validation_report.json`: graph quality and coverage findings.
-- When the upload chooses the linear output, Stage 9 writes
-  `graph_work/reading_path.json` and `graph_work/reading_path.csv` instead of a
-  prerequisite graph (see `stage_09_linear_traversal/`).
+- When the upload chooses the linear output instead, Stage 9 writes
+  `graph_work/reading_path.json` and `reading_path.csv` at the job root (see
+  `stage_09_linear_traversal/`). The shared `graph_work/` directory is reused.
 - `graph.csv`: temporary CSV with one row per atom. Its exact columns are `temp_id`, `title`, `root`, `parent_temp_id`, `depth`, `type`, `difficulty_weight`, `estimated_time_min`, `needs_review`, `in_degree`, `out_degree`, `isolated`, `prerequisites`, `dependents`, `learning_objective`, and `source_chunk_ids`. The server returns its bytes as a download named `<course-name>-graph.csv`.
 - `graph_work/llm_cache/`: cached syllabus, decomposition, metadata, prerequisite, and cross-branch model responses.
 - Neo4j records: a versioned graph containing `GraphVersion`, `Topic`, and `Atom` nodes and `PREREQUISITE_OF` relationships. `Topic` and `Atom` nodes carry a `toc_order` property so the linear reading path can be rebuilt from Neo4j.

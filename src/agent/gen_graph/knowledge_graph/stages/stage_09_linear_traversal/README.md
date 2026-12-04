@@ -26,8 +26,9 @@ The order is already captured by the generation pipeline:
 heading and atom with a 1-based `position`, its chapter (`root`), depth, parent
 title, and, for atoms, the stable Neo4j `node_id`.
 
-**Output:** `graph_work/reading_path.json` and `graph_work/reading_path.csv` in
-the upload job directory. The server returns the CSV as the download.
+**Output:** `graph_work/reading_path.json` inside the shared work directory and
+`reading_path.csv` at the job root. The server returns the CSV as the download
+named `<course>-reading-path.csv`.
 
 ## Usage
 
@@ -45,8 +46,9 @@ Read a published graph back from Neo4j (requires the `toc_order` property that
 python -m knowledge_graph.stages.stage_09_linear_traversal.linear --neo4j-version 3 --csv reading_path.csv
 ```
 
-The web upload flow writes these files into the job's `graph_work/` directory
-when the user selects the linear output.
+The web upload flow writes these files when the user selects the linear output.
+It reuses the same `graph_work/` directory as the knowledge-graph mode, so
+switching modes for one PDF does not repeat Stages 0-5.
 
 ## API
 

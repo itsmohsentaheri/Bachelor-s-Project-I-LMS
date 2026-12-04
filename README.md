@@ -1,6 +1,13 @@
 # Bachelor's Project I — LMS
 
-An LLM-powered learning-management project that builds a prerequisite knowledge graph from course material grounded in textbook chunks stored in PostgreSQL with pgvector.
+An LLM-powered learning-management project that turns a PDF textbook or lecture
+notes into a structured course graph grounded in chunks stored in PostgreSQL
+with pgvector. Each upload produces one of two outputs:
+
+- **Prerequisite knowledge graph** — topics and learning atoms connected by
+  `PREREQUISITE_OF` edges and published to Neo4j for request-driven traversal.
+- **Linear reading path** — the same topics and atoms walked in the book's
+  table-of-contents order, exported as CSV/JSON for sequential reading.
 
 ## Layout
 
@@ -11,14 +18,31 @@ An LLM-powered learning-management project that builds a prerequisite knowledge 
 - `src/data/graph_runs/` contains saved graph checkpoints and review artifacts.
 - `src/data/neo4j_simulation/` contains offline simulation outputs.
 
-The pipeline package contains ten numbered stage directories in `stages/`; each has its code and a `README.md`. Stage 0 chunks each uploaded PDF, then the backend stores its chunks and embeddings in PostgreSQL. Shared PostgreSQL code is in `db/`, LLM support is in `llm/`, and automated checks are in `tests/`.
+The pipeline package contains ten numbered stage directories in `stages/`; each
+has its code and a `README.md`. Stage 0 chunks each uploaded PDF, then the
+backend stores its chunks and embeddings in PostgreSQL. Shared PostgreSQL code
+is in `db/`, LLM support is in `llm/`, and automated checks are in `tests/`.
 
-The user chooses one of two outputs per upload: the prerequisite knowledge graph (Stages 6-8, published to Neo4j) or the linear reading path (Stage 9, table-of-contents order exported as CSV/JSON).
+## Output modes
+
+Stages 0-5 are shared by both modes: PDF chunking, outline extraction, topic
+decomposition, and atom metadata.
+
+- **Knowledge graph** (`--mode knowledge_graph`, default): Stages 6-8 find
+  prerequisites, add cross-branch links, validate the graph, and publish a
+  versioned graph to Neo4j. The download is `<course>-graph.csv`.
+- **Linear reading path** (`--mode linear`): Stage 9
+  (`stages/stage_09_linear_traversal/`) walks the same tree in document order
+  and writes `reading_path.json` plus `<course>-reading-path.csv`.
+
+The web UI exposes this choice as an **Output** selector. Because both modes
+share `graph_work/`, switching modes for the same PDF reuses the already
+generated chunks, outline, tree, and atoms.
 
 ## Storage
 
 - PostgreSQL stores ordinary LMS data and uploaded PDF chunks with pgvector embeddings used for retrieval.
-- Neo4j stores versioned graphs with topic, atom, and prerequisite relationships.
+- Neo4j stores versioned knowledge graphs with topic, atom, and prerequisite relationships. The linear mode does not publish a prerequisite graph, but topic and atom nodes carry `toc_order` so a published graph can be re-read in reading order.
 
 ## Setup
 

@@ -1,6 +1,6 @@
 # Backend server
 
-The web app accepts PDF textbooks or lecture notes. After upload, Stage 0 extracts chunks; this backend creates embeddings and stores the chunks in PostgreSQL/pgvector. The graph stages retrieve only chunks from that upload. The backend returns a downloadable CSV and saves the generated graph in Neo4j.
+The web app accepts PDF textbooks or lecture notes. After upload, Stage 0 extracts chunks; this backend creates embeddings and stores the chunks in PostgreSQL/pgvector. The graph stages retrieve only chunks from that upload. The user chooses a prerequisite knowledge graph (published to Neo4j) or a linear reading path (downloaded as CSV); both return a downloadable CSV.
 
 ## Storage
 
@@ -24,7 +24,7 @@ The Python executable is found via `PATH` (`python3` first on Linux/macOS, `pyth
 ## Upload flow
 
 - The endpoint accepts PDFs up to 20 MB.
-- The upload chooses an output mode: `knowledge_graph` (default) or `linear`. Both share Stages 0-5; the knowledge graph continues through prerequisites, validation, and Neo4j, while the linear mode runs Stage 9 and returns a table-of-contents reading path CSV.
+- The upload chooses an output mode: `knowledge_graph` (default) or `linear`. Both share Stages 0-5 and the same `graph_work/` directory; the knowledge graph continues through prerequisites, validation, and Neo4j (`graph.csv`), while the linear mode runs Stage 9 and returns `reading_path.csv`.
 - The stage code extracts page-aware chunks. This backend embeds and stores them in PostgreSQL, then scopes graph retrieval to that PDF's SHA-256 document ID.
 - Graph checkpoints and LLM caches are kept in `.graph_jobs/`, isolated by a fingerprint of the PDF contents and upload metadata. Re-uploading the same file resumes from saved checkpoints and skips chunks already embedded in PostgreSQL. PostgreSQL keeps the chunks; Neo4j keeps the graph; the user receives the CSV download.
 - If PostgreSQL or Neo4j is unavailable, the request fails before any LLM calls.

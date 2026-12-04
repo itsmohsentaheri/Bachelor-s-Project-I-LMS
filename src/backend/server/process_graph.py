@@ -271,7 +271,10 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     print(f"= PostgreSQL stored {len(chunks)} chunks for this PDF", flush=True)
     _progress("Embedding and storing PDF chunks", 40, f"Stored {len(chunks)} chunks with embeddings in PostgreSQL.")
 
-    workdir = csv_path.parent / f"{csv_path.stem}_work"
+    # One shared work directory per upload, regardless of output mode, so the
+    # shared Stages 0-5 (chunks, outline, tree, atoms) are reused when the user
+    # switches between the knowledge graph and the linear reading path.
+    workdir = csv_path.parent / "graph_work"
     workdir.mkdir(parents=True, exist_ok=True)
     course_file = workdir / "course.md"
     completed_dir = workdir / "completed"
