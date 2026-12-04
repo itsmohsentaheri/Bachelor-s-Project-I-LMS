@@ -9,12 +9,16 @@ The web app accepts PDF textbooks or lecture notes. After upload, Stage 0 extrac
 
 Set `DATABASE_URL` and the `NEO4J_*` values in the repository root `.env` file. The graph stages call an OpenAI-compatible LLM endpoint: either Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_AUTH_TOKEN`) or any provider configured with `BASE_URL` + `OPENROUTER_API_KEY` (for example OpenRouter). The PostgreSQL user needs permission to create the pgvector extension and chunk table, and to insert and query rows. Neo4j must be reachable and version 5 or newer.
 
+The tutor agent can use a separate OpenAI-compatible provider. Set `AGENT_BASE_URL`, `AGENT_API_KEY` (or `AGENT_API_TOKEN`), and `AGENT_MODEL` in the repository root `.env`; optionally set `AGENT_TEMPERATURE` and `AGENT_MAX_TOKENS`. If those are blank, the agent uses the graph-generation provider settings above. For a separate Cloudflare account, set `AGENT_CLOUDFLARE_ACCOUNT_ID` too.
+
+Each agent chat also has a server-side `.agent_chats/<chat_id>/user_path.json` record for graph coverage, evidence-based topic scores, and learning events. The agent reads and updates it through backend-authorized `db_query` functions. See [`user_path.md`](../../agent/db_query/user_path.md) for the schema and access flow.
+
 ## Run locally
 
 Requirements: Node.js and Python 3.12 or newer.
 
 1. From the repository root, install Python dependencies with `uv sync`.
-2. Configure `DATABASE_URL`, the LLM endpoint (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_AUTH_TOKEN`, or `BASE_URL` + `OPENROUTER_API_KEY`), and `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE` in `.env`.
+2. Configure `DATABASE_URL`, the graph LLM endpoint (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_AUTH_TOKEN`, or `BASE_URL` + `OPENROUTER_API_KEY`), the optional agent endpoint (`AGENT_BASE_URL`, `AGENT_API_KEY`, `AGENT_MODEL`), and `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE` in `.env`.
 3. The embedding model defaults to `BAAI/bge-large-en-v1.5` (about 1.3 GB, downloaded on first use). To use a local copy, set `EMBEDDING_MODEL_NAME` in `.env` to its directory, for example `models/bge-large-en-v1.5`; relative paths are resolved from the repository root.
 4. From this directory, run `npm install` and then `npm start`.
 5. Open `http://localhost:3000`. The storage status checks PostgreSQL and Neo4j connectivity; the databases do not need preloaded chunks.

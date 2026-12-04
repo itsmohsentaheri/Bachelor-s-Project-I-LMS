@@ -420,7 +420,7 @@ agentForm.addEventListener('submit', async event => {
   try {
     const response = await fetch('/api/agent/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ document_id: chat.documentId, messages: chat.messages.slice(0, -1) })
+      body: JSON.stringify({ chat_id: chat.id, document_id: chat.documentId, messages: chat.messages.slice(0, -1) })
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'The agent request failed.');

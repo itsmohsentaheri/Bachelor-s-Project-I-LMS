@@ -21,15 +21,19 @@ def _client():
     from openai import OpenAI
 
     load_dotenv(project / ".env")
-    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
-    base_url = (os.getenv("BASE_URL") or "").strip()
+    agent_base_url = (os.getenv("AGENT_BASE_URL") or "").strip()
+    account_id = (os.getenv("AGENT_CLOUDFLARE_ACCOUNT_ID") or os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+    base_url = (agent_base_url or os.getenv("BASE_URL") or "").strip()
     uses_cloudflare = not base_url or "cloudflare.com" in base_url
     if uses_cloudflare:
         if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
             raise RuntimeError("Configure the LLM provider before using the agent.")
         if not re.search(r"/accounts/[^/]+/ai/v1/?$", base_url):
             base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-    api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("OPENROUTER_API_KEY") or ""
+    agent_api_key = os.getenv("AGENT_API_KEY") or os.getenv("AGENT_API_TOKEN") or ""
+    if agent_base_url and not agent_api_key:
+        raise RuntimeError("Set AGENT_API_KEY or AGENT_API_TOKEN for AGENT_BASE_URL.")
+    api_key = agent_api_key or os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("OPENROUTER_API_KEY") or ""
     if not api_key or not base_url:
         raise RuntimeError("Configure the LLM provider before using the agent.")
     return OpenAI(base_url=base_url, api_key=api_key)
@@ -43,6 +47,13 @@ def main() -> None:
         result = dispatch_tool("load_graph", {}, document_id)
         print(json.dumps({"ok": True, "graph": result}, ensure_ascii=False))
         return
+
+    chat_id = request.get("chat_id")
+    if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
+        raise ValueError("A valid chat id is required for the learning record.")
+    # Create this chat's graph-shaped record on its first agent turn. Subsequent
+    # reads and writes still happen only through the backend-authorized db_query tools.
+    dispatch_tool("read_user_path", {}, document_id, chat_id)
 
     messages = request.get("messages")
     if not isinstance(messages, list) or not messages:
@@ -63,11 +74,17 @@ def main() -> None:
         "about a topic or asks for an explanation; then call search_chunks with the relevant "
         "topic to retrieve supporting passages. You may call fetch_chunks for cited chunk IDs. "
         "Cite source page numbers in your answer. If the graph or passages do not support an "
-        "answer, say what is missing. Never claim you read a passage unless a tool returned it."
+        "answer, say what is missing. Never claim you read a passage unless a tool returned it. "
+        "Use read_user_path when you need this learner's prior progress. After the learner "
+        "demonstrates understanding in their own answer or work, use update_user_path to record "
+        "evidence-based scores and a concise learning log event. Do not score passive reading, "
+        "your explanations, or questions as demonstrated mastery; leave unobserved topics unassessed."
     )
     chat = [{"role": "system", "content": prompt + f" Selected course: {authorized['title']}."}, *history]
     client = _client()
-    model = os.getenv("LLM_MODEL", "@cf/openai/gpt-oss-20b")
+    model = os.getenv("AGENT_MODEL") or os.getenv("LLM_MODEL", "@cf/openai/gpt-oss-20b")
+    temperature = float(os.getenv("AGENT_TEMPERATURE", "0.2"))
+    max_tokens = min(8192, max(256, int(os.getenv("AGENT_MAX_TOKENS", os.getenv("LLM_MAX_TOKENS", "4096")))))
     tool_trace = []
     for _ in range(8):
         response = client.chat.completions.create(
@@ -75,8 +92,8 @@ def main() -> None:
             messages=chat,
             tools=TOOL_DEFINITIONS,
             tool_choice="auto",
-            temperature=0.2,
-            max_tokens=min(4096, int(os.getenv("LLM_MAX_TOKENS", "4096"))),
+            temperature=temperature,
+            max_tokens=max_tokens,
         )
         message = response.choices[0].message
         calls = message.tool_calls or []
@@ -87,7 +104,7 @@ def main() -> None:
         for call in calls:
             try:
                 arguments = json.loads(call.function.arguments or "{}")
-                result = dispatch_tool(call.function.name, arguments, document_id)
+                result = dispatch_tool(call.function.name, arguments, document_id, chat_id)
                 payload = {"ok": True, "data": result}
                 tool_trace.append(call.function.name)
             except PermissionError:

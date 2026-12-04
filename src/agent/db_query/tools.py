@@ -10,6 +10,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from db_query.user_path import read_user_path as _read_user_path
+from db_query.user_path import update_user_path as _update_user_path
+
 
 _AGENT_ROOT = Path(__file__).resolve().parents[1]
 _GRAPH_PACKAGE = _AGENT_ROOT / "gen_graph"
@@ -17,6 +20,42 @@ if str(_GRAPH_PACKAGE) not in sys.path:
     sys.path.insert(0, str(_GRAPH_PACKAGE))
 
 TOOL_DEFINITIONS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "read_user_path",
+            "description": "Read this chat's learning record: graph coverage, topic scores, evidence, and learning log. The backend binds it to the current chat and authorized document.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_user_path",
+            "description": "Record a learner's demonstrated understanding of graph topics. Score only evidence from the learner's own answers or work; do not increase scores for merely reading an explanation or asking a question. Include concise evidence for each score.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "event": {"type": "string", "minLength": 1, "maxLength": 500},
+                    "topic_updates": {
+                        "type": "array", "maxItems": 50,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "node_id": {"type": "string", "minLength": 1, "maxLength": 200},
+                                "score": {"type": "integer", "minimum": 0, "maximum": 100},
+                                "evidence": {"type": "string", "maxLength": 500},
+                            },
+                            "required": ["node_id", "score", "evidence"],
+                            "additionalProperties": False,
+                        },
+                    },
+                },
+                "required": ["event", "topic_updates"],
+                "additionalProperties": False,
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -159,7 +198,7 @@ def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]
         db.close()
 
 
-def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: str) -> Any:
+def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: str, chat_id: str | None = None) -> Any:
     """Authorize each tool call and force it to the request's document scope."""
     authorize_document(authorized_document_id)
     requested_id = arguments.get("document_id")
@@ -167,6 +206,17 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
         raise PermissionError("The agent can only access the document selected for this chat.")
     if name == "load_graph":
         return _load_graph(authorized_document_id)
+    if name in ("read_user_path", "update_user_path"):
+        if not chat_id:
+            raise PermissionError("This learning record is not available without a chat context.")
+        graph = _load_graph(authorized_document_id)
+        topics = graph["topics"]
+        if name == "read_user_path":
+            return _read_user_path(chat_id, authorized_document_id, topics, graph.get("course"))
+        return _update_user_path(
+            chat_id, authorized_document_id, topics,
+            arguments.get("event", ""), arguments.get("topic_updates", []), graph.get("course"),
+        )
     if name == "search_chunks":
         return _search_chunks(authorized_document_id, arguments.get("query", ""), arguments.get("limit", 5))
     if name == "fetch_chunks":

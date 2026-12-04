@@ -374,9 +374,13 @@ const server = http.createServer(async (req, res) => {
       if (typeof payload.document_id !== 'string' || !/^[a-f0-9]{64}$/.test(payload.document_id)) {
         return json(res, 400, { error: 'Select an uploaded document first.' });
       }
+      if (!url.pathname.endsWith('/graph') &&
+          (typeof payload.chat_id !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(payload.chat_id))) {
+        return json(res, 400, { error: 'A valid chat id is required for the learning record.' });
+      }
       const request = url.pathname.endsWith('/graph')
         ? { action: 'graph', document_id: payload.document_id }
-        : { document_id: payload.document_id, messages: payload.messages };
+        : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
       const result = await runAgentRequest(request);
       return json(res, 200, result);
     } catch (error) {

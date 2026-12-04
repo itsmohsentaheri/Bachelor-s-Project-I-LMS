@@ -1,4 +1,4 @@
-"""Read-only, document-scoped database tools for the learning agent."""
+"""Document-scoped database and learning-record tools for the agent."""
 
 from .tools import TOOL_DEFINITIONS, authorize_document, dispatch_tool
 
