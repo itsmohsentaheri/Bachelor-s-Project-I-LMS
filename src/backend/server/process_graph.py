@@ -207,12 +207,6 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     # silence it (same seam the test suite uses).
     llm_client.log_event = lambda **_kwargs: 0
 
-    # Rebuild the chunk store from scratch on every run: wipe every stored
-    # chunk first, then re-extract and re-embed the uploaded PDF.
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        conn.execute("TRUNCATE TABLE book_chunks RESTART IDENTITY")
-    _progress("Clearing chunk store", 8, "Deleted all stored chunks. Extracting the PDF from scratch.")
-
     _stage("Chunking uploaded PDF")
     source_id = chunk_pdf.document_id(pdf_path)
     _progress("Chunking uploaded PDF", 12, "Reading PDF pages and extracting text.")
@@ -487,7 +481,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             )
             published = neo4j_store.store_graph(
                 session, node_rows, edge_rows, version,
-                course=course_name, kind=kind,
+                course=course_name, kind=kind, source_id=source_id,
             )
         mark_stage_complete("neo4j")
         print(f"= stored in Neo4j: graph version {version} "
@@ -500,6 +494,8 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             f"{published['n_edges']} links, {published['n_topics']} topics.",
         )
     else:
+        with neo4j_store.open_session() as session:
+            neo4j_store.bind_source_id(session, source_id)
         _progress("Storing graph in Neo4j", 99, "This graph was already stored in Neo4j.")
 
     _stage("Writing CSV")

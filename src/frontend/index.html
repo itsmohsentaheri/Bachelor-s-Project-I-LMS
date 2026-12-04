@@ -15,11 +15,19 @@
         <nav id="chat-list" class="chat-list" aria-label="Recent chats">
           <button class="chat-item active" type="button">New file upload</button>
         </nav>
-        <div class="sidebar-note">Files you add here stay in this browser session.</div>
+        <div class="sidebar-note">Chats and messages are saved in this browser.</div>
       </aside>
 
       <main class="main">
-        <header class="topbar"><span>Workspace</span><span class="status"><i></i> Ready</span></header>
+        <header class="topbar"><span>Workspace</span><div class="topbar-actions"><button id="files-toggle" type="button" aria-expanded="false">Files</button><button id="graph-toggle" type="button" aria-expanded="false">Graph</button><span class="status"><i></i> Ready</span></div></header>
+        <section id="files-panel" class="top-panel" hidden>
+          <div class="section-heading"><div><h2>Files</h2><p>Uploaded PDFs and downloadable graph CSVs</p></div><span id="file-count" class="count">0 files</span></div>
+          <div id="file-list" class="file-list"><div class="empty-state">Files you upload will appear here.</div></div>
+        </section>
+        <section id="graph-panel" class="top-panel graph-panel" hidden>
+          <div class="section-heading"><div><h2>Knowledge graph</h2><p id="graph-caption">Select a processed document to inspect its topics and prerequisites.</p></div></div>
+          <div id="graph-content" class="graph-content"><div class="empty-state">The selected document’s graph will appear here.</div></div>
+        </section>
         <section class="workspace">
           <div class="intro">
             <div class="eyebrow">FILE WORKSPACE</div>
@@ -51,14 +59,10 @@
             <ol id="progress-log" class="progress-log" aria-live="polite"></ol>
           </section>
 
-          <section class="files-section" aria-labelledby="files-title">
-            <div class="section-heading">
-              <div><h2 id="files-title">Files</h2><p>Uploaded PDFs and downloadable graph CSVs</p></div>
-              <span id="file-count" class="count">0 files</span>
-            </div>
-            <div id="file-list" class="file-list">
-              <div class="empty-state">Files you upload will appear here.</div>
-            </div>
+          <section class="agent-chat" aria-labelledby="agent-title">
+            <div class="agent-heading"><div><h2 id="agent-title">Ask the agent</h2><p>Ask about the selected document. The agent can inspect its graph and source passages.</p></div><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div>
+            <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty">Select a processed document, then send a question.</div></div>
+            <form id="agent-form" class="agent-form"><textarea id="agent-input" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
           </section>
           <p id="demo-note" class="demo-note">Select a PDF, then choose an output. The knowledge graph is stored in Neo4j; the linear reading path is downloaded as a CSV.</p>
         </section>

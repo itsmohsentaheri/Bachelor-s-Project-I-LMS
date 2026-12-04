@@ -171,6 +171,27 @@ def latest_version(session) -> Optional[int]:
     return int(record["version"])
 
 
+def bind_source_id(session, source_id: str) -> Optional[int]:
+    """Bind a legacy frozen graph to its source using its chunk provenance."""
+    record = session.run(
+        """
+        MATCH (g:GraphVersion {status: 'frozen'})
+        MATCH (a:Atom {graph_version: g.version})
+        WHERE any(chunk_id IN coalesce(a.source_ref, [])
+                  WHERE chunk_id STARTS WITH $chunk_prefix)
+        WITH g, count(a) AS matching_atoms
+        WHERE matching_atoms > 0 AND (g.source_id IS NULL OR g.source_id = $source_id)
+        ORDER BY matching_atoms DESC, g.version DESC
+        LIMIT 1
+        SET g.source_id = $source_id
+        RETURN g.version AS version
+        """,
+        source_id=source_id,
+        chunk_prefix=source_id[:16],
+    ).single()
+    return None if record is None else int(record["version"])
+
+
 def linear_atoms(session, version: int) -> list[dict]:
     """Atoms of one version in table-of-contents order.
 
@@ -249,7 +270,8 @@ def _reject_invalid(node_rows: list[dict], edge_rows: list[dict], version: int) 
 
 
 def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: int,
-                course: str = "", kind: str = "", notes: str = "") -> dict:
+                course: str = "", kind: str = "", notes: str = "",
+                source_id: Optional[str] = None) -> dict:
     """Insert and freeze one graph version in a single transaction.
 
     ``node_rows`` / ``edge_rows`` are the dicts built by ``freeze.build_node_rows`` /
@@ -261,7 +283,7 @@ def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: 
     _reject_invalid(node_rows, edge_rows, version)
     ensure_constraints(session)
     session.execute_write(_store_graph_tx, node_rows, edge_rows, version,
-                          course, kind, notes)
+                          course, kind, notes, source_id)
     topics = {r["parent_topic"] for r in node_rows if r.get("parent_topic")}
     return {
         "version": version,
@@ -272,7 +294,8 @@ def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: 
 
 
 def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: int,
-                    course: str, kind: str, notes: str) -> None:
+                    course: str, kind: str, notes: str,
+                    source_id: Optional[str]) -> None:
     """The unit of work executed inside one write transaction."""
     existing = tx.run(
         "MATCH (g:GraphVersion {version: $version}) RETURN g.status AS status",
@@ -290,9 +313,11 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
                       g.created_at = datetime(),
                       g.course = $course,
                       g.kind = $kind,
-                      g.notes = $notes
+                      g.notes = $notes,
+                      g.source_id = $source_id
         """,
         version=version, course=course, kind=kind, notes=notes,
+        source_id=source_id,
     )
 
     # Preserve table-of-contents order: first appearance in the document-ordered

@@ -20,6 +20,7 @@ const projectCandidates = [
 const project = projectCandidates.find(isProjectDirectory) || projectCandidates[0];
 const processor = path.join(root, 'process_graph.py');
 const maxUpload = 20 * 1024 * 1024;
+const maxAgentRequest = 128 * 1024;
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const publicFiles = new Map([['/', path.join('..', '..', 'frontend', 'index.html')], ['/index.html', path.join('..', '..', 'frontend', 'index.html')], ['/app.js', path.join('..', '..', 'frontend', 'app.js')], ['/styles.css', path.join('..', '..', 'frontend', 'styles.css')]]);
 const jobs = new Map();
@@ -115,6 +116,52 @@ function findPython() {
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(data));
+}
+
+async function readJson(req, maxBytes = maxAgentRequest) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw Object.assign(new Error('The request is too large.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw Object.assign(new Error('Send a valid JSON request.'), { status: 400 }); }
+}
+
+function runAgentRequest(payload) {
+  return new Promise((resolve, reject) => {
+    const python = findPython();
+    const agent = path.resolve(project, 'src', 'agent');
+    const genGraph = path.join(agent, 'gen_graph');
+    const env = {
+      ...process.env,
+      BACHELOR_PROJECT_DIR: project,
+      PYTHONPATH: [agent, genGraph, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter)
+    };
+    const child = spawn(python, [path.join(root, 'agent_chat.py')], { cwd: project, env, windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => child.kill(), 3 * 60 * 1000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', data => { stdout = (stdout + data).slice(-128 * 1024); });
+    child.stderr.on('data', data => { stderr = (stderr + data).slice(-4000); });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      let result;
+      const outputLines = stdout.trim().split(/\r?\n/).reverse();
+      for (const line of outputLines) {
+        try { result = JSON.parse(line); break; } catch { /* ignore runtime log lines */ }
+      }
+      if (!result) return reject(new Error(code === null ? 'The agent request timed out.' : 'The agent could not complete the request.'));
+      if (code !== 0 || !result.ok) return reject(new Error(result.error || stderr.trim() || 'The agent request failed.'));
+      resolve(result);
+    });
+    child.stdin.end(JSON.stringify(payload));
+  });
 }
 
 // Probe PostgreSQL and Neo4j so connection problems appear before an upload.
@@ -294,6 +341,8 @@ async function processUpload(req, res, url) {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${base}${suffix}"`,
       'Content-Length': contents.length,
+      'X-Document-Id': contentHash,
+      'Access-Control-Expose-Headers': 'X-Document-Id',
       'Cache-Control': 'no-store'
     });
     res.end(contents);
@@ -318,6 +367,23 @@ async function processUpload(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph') {
+    if (req.method !== 'POST') return json(res, 405, { error: 'Use POST for agent requests.' });
+    try {
+      const payload = await readJson(req);
+      if (typeof payload.document_id !== 'string' || !/^[a-f0-9]{64}$/.test(payload.document_id)) {
+        return json(res, 400, { error: 'Select an uploaded document first.' });
+      }
+      const request = url.pathname.endsWith('/graph')
+        ? { action: 'graph', document_id: payload.document_id }
+        : { document_id: payload.document_id, messages: payload.messages };
+      const result = await runAgentRequest(request);
+      return json(res, 200, result);
+    } catch (error) {
+      const status = error.status || (/not available to the agent/i.test(error.message) ? 403 : 500);
+      return json(res, status, { error: status === 500 ? error.message || 'Agent request failed.' : error.message });
+    }
+  }
   if (url.pathname === '/api/process') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to process a PDF.' });
     return processUpload(req, res, url);

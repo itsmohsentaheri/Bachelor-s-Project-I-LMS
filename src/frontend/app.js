@@ -15,10 +15,96 @@ const progressPercent = document.getElementById('progress-percent');
 const progressElapsed = document.getElementById('progress-elapsed');
 const progressMessage = document.getElementById('progress-message');
 const progressLog = document.getElementById('progress-log');
+const agentForm = document.getElementById('agent-form');
+const agentInput = document.getElementById('agent-input');
+const agentMessages = document.getElementById('agent-messages');
+const agentDocument = document.getElementById('agent-document');
+const agentSend = document.getElementById('agent-send');
+const filesPanel = document.getElementById('files-panel');
+const graphPanel = document.getElementById('graph-panel');
+const savedState = (() => { try { return JSON.parse(localStorage.getItem('lms-workspace') || '{}'); } catch { return {}; } })();
+let chats = Array.isArray(savedState.chats) ? savedState.chats : [];
+let savedDocs = Array.isArray(savedState.documents) ? savedState.documents : [];
+let activeChatId = savedState.activeChatId || chats[0]?.id || '';
 let uploads = [];
 let selected = null;
 let dbReady = false;
 let lastHistoryKey = '';
+
+function saveWorkspace() {
+  localStorage.setItem('lms-workspace', JSON.stringify({ chats, documents: savedDocs, activeChatId }));
+}
+
+function activeChat() { return chats.find(chat => chat.id === activeChatId) || null; }
+
+function renderChats() {
+  chatList.replaceChildren();
+  for (const chat of chats) {
+    const button = document.createElement('button');
+    button.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
+    button.type = 'button';
+    button.textContent = chat.title || 'New chat';
+    button.title = chat.title || 'New chat';
+    button.addEventListener('click', () => activateChat(chat.id));
+    chatList.append(button);
+  }
+}
+
+function renderAgentMessages() {
+  const chat = activeChat();
+  agentMessages.replaceChildren();
+  if (!chat || !chat.messages?.length) {
+    const empty = document.createElement('div');
+    empty.className = 'agent-empty';
+    empty.textContent = chat?.documentId ? 'Ask a question about this document.' : 'Select a processed document, then send a question.';
+    agentMessages.append(empty);
+  } else {
+    for (const message of chat.messages) {
+      const bubble = document.createElement('div');
+      bubble.className = `agent-message ${message.role}`;
+      bubble.textContent = message.content;
+      agentMessages.append(bubble);
+    }
+    agentMessages.scrollTop = agentMessages.scrollHeight;
+  }
+  agentDocument.value = chat?.documentId || '';
+  agentSend.disabled = !chat?.documentId;
+}
+
+function activateChat(id) {
+  activeChatId = id;
+  const chat = activeChat();
+  selected = uploads.find(item => item.chatId === id) || null;
+  if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
+  document.querySelectorAll('.chat-item').forEach((entry, index) => entry.classList.toggle('active', chats[index]?.id === id));
+  processButton.disabled = !selected;
+  saveWorkspace();
+  renderChats();
+  renderAgentMessages();
+  if (chat?.documentId) loadGraph(false);
+}
+
+function createChat(title, documentId = '') {
+  const id = window.crypto?.randomUUID ? window.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  chats.unshift({ id, title: title || 'New chat', documentId, messages: [] });
+  activeChatId = id;
+  saveWorkspace();
+  renderChats();
+  renderAgentMessages();
+  return chats[0];
+}
+
+function renderDocumentOptions() {
+  const current = activeChat()?.documentId || '';
+  agentDocument.replaceChildren(new Option('Choose a document', ''));
+  for (const doc of savedDocs) agentDocument.add(new Option(doc.name, doc.id));
+  agentDocument.value = current;
+  agentSend.disabled = !current;
+}
+
+renderChats();
+renderDocumentOptions();
+renderAgentMessages();
 
 function modeLabel() {
   return outputMode.value === 'linear' ? 'reading path' : 'knowledge graph';
@@ -124,32 +210,24 @@ function addFiles(files) {
       notice.textContent = 'Choose a PDF file smaller than 20 MB.';
       continue;
     }
-    const item = { file, result: null, state: 'Ready to process' };
+    const chat = createChat(file.name, '');
+    const item = { file, result: null, state: 'Ready to process', chatId: chat.id };
     uploads.unshift(item);
     selected = item;
-    const chat = document.createElement('button');
-    chat.className = 'chat-item';
-    chat.type = 'button';
-    chat.textContent = file.name;
-    chat.title = file.name;
-    chat.addEventListener('click', () => {
-      selected = item;
-      courseName.value ||= file.name.replace(/\.pdf$/i, '');
-      document.querySelectorAll('.chat-item').forEach(entry => entry.classList.toggle('active', entry === chat));
-      renderFiles();
-    });
-    chatList.prepend(chat);
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   processButton.disabled = !selected;
   notice.textContent = selected ? `PDF selected. Build its ${modeLabel()} when ready.` : notice.textContent;
+  renderChats();
   renderFiles();
 }
 
 function renderFiles() {
-  count.textContent = `${uploads.length} ${uploads.length === 1 ? 'file' : 'files'}`;
+  const liveIds = new Set(uploads.map(item => item.result?.documentId).filter(Boolean));
+  const archivedDocs = savedDocs.filter(doc => !liveIds.has(doc.id));
+  count.textContent = `${uploads.length + archivedDocs.length} ${(uploads.length + archivedDocs.length) === 1 ? 'file' : 'files'}`;
   fileList.replaceChildren();
-  if (!uploads.length) {
+  if (!uploads.length && !archivedDocs.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent = 'Files you upload will appear here.';
@@ -183,6 +261,24 @@ function renderFiles() {
       link.textContent = 'Download';
       row.append(link);
     }
+    fileList.append(row);
+  }
+  for (const doc of archivedDocs) {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    const icon = document.createElement('span');
+    icon.className = 'file-icon';
+    icon.textContent = 'PDF';
+    const info = document.createElement('div');
+    info.className = 'file-info';
+    const name = document.createElement('div');
+    name.className = 'file-name';
+    name.textContent = doc.name;
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+    meta.textContent = 'Saved document · available to agent';
+    info.append(name, meta);
+    row.append(icon, info);
     fileList.append(row);
   }
 }
@@ -228,7 +324,7 @@ processButton.addEventListener('click', async () => {
   const progressWatcher = watchProgress(jobId, () => keepWatching);
   try {
     const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name, mode });
-    const { blob, disposition } = await new Promise((resolve, reject) => {
+    const { blob, disposition, documentId } = await new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open('POST', `/api/process?${params}`);
       request.responseType = 'blob';
@@ -242,7 +338,7 @@ processButton.addEventListener('click', async () => {
       });
       request.addEventListener('load', async () => {
         if (request.status >= 200 && request.status < 300) {
-          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '' });
+          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '', documentId: request.getResponseHeader('X-Document-Id') || '' });
           return;
         }
         let body = {};
@@ -255,8 +351,18 @@ processButton.addEventListener('click', async () => {
     });
     const match = disposition.match(/filename="?([^";]+)"?/i);
     const resultSuffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
-    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode };
+    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode, documentId };
     item.state = 'Ready to download';
+    const chat = chats.find(entry => entry.id === item.chatId);
+    if (chat && documentId) {
+      chat.documentId = documentId;
+      const existing = savedDocs.find(doc => doc.id === documentId);
+      if (existing) existing.name = item.file.name;
+      else savedDocs.unshift({ id: documentId, name: item.file.name });
+      saveWorkspace();
+      renderDocumentOptions();
+      renderAgentMessages();
+    }
     const doneMessage = mode === 'linear'
       ? 'Linear reading path CSV is ready.'
       : 'Graph saved to Neo4j and CSV is ready.';
@@ -264,6 +370,7 @@ processButton.addEventListener('click', async () => {
     notice.textContent = mode === 'linear'
       ? 'Reading path ready. Download the CSV from the file list.'
       : 'Graph stored in Neo4j. Download the CSV from the file list.';
+    renderFiles();
   } catch (error) {
     item.state = 'Failed';
     progressStage.textContent = 'Failed';
@@ -278,8 +385,127 @@ processButton.addEventListener('click', async () => {
   }
 });
 document.getElementById('new-chat').addEventListener('click', () => {
+  createChat('New chat');
   selected = null;
   courseName.value = '';
-  document.querySelectorAll('.chat-item').forEach(item => item.classList.remove('active'));
   processButton.disabled = true;
+});
+
+agentDocument.addEventListener('change', () => {
+  const chat = activeChat();
+  if (!chat) return;
+  chat.documentId = agentDocument.value;
+  const doc = savedDocs.find(entry => entry.id === chat.documentId);
+  if (doc && (!chat.title || chat.title === 'New chat')) chat.title = doc.name;
+  saveWorkspace();
+  renderChats();
+  renderAgentMessages();
+});
+
+agentForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const chat = activeChat();
+  const text = agentInput.value.trim();
+  if (!text || !chat || !chat.documentId || agentSend.disabled) return;
+  chat.messages ||= [];
+  chat.messages.push({ role: 'user', content: text });
+  if (chat.title === 'New chat') chat.title = text.slice(0, 42);
+  agentInput.value = '';
+  agentSend.disabled = true;
+  chat.messages.push({ role: 'assistant', content: 'Thinking…' });
+  saveWorkspace();
+  renderChats();
+  renderAgentMessages();
+  agentSend.disabled = true;
+  try {
+    const response = await fetch('/api/agent/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document_id: chat.documentId, messages: chat.messages.slice(0, -1) })
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || 'The agent request failed.');
+    chat.messages[chat.messages.length - 1].content = body.reply || 'The agent returned an empty response.';
+  } catch (error) {
+    chat.messages[chat.messages.length - 1].content = `Could not get an answer: ${error.message}`;
+  } finally {
+    saveWorkspace();
+    renderAgentMessages();
+    agentSend.disabled = !chat.documentId;
+  }
+});
+
+agentInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    agentForm.requestSubmit();
+  }
+});
+
+async function loadGraph(showErrors = true) {
+  const chat = activeChat();
+  const content = document.getElementById('graph-content');
+  const caption = document.getElementById('graph-caption');
+  if (!chat?.documentId) {
+    content.innerHTML = '<div class="empty-state">Choose a processed document in the agent chat first.</div>';
+    caption.textContent = 'Select a processed document to inspect its topics and prerequisites.';
+    return;
+  }
+  content.innerHTML = '<div class="empty-state">Loading graph…</div>';
+  try {
+    const response = await fetch('/api/agent/graph', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document_id: chat.documentId })
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || 'Could not load the graph.');
+    const graph = body.graph;
+    caption.textContent = `${graph.course || 'Course'} · ${graph.topics.length} topics · ${graph.prerequisites.length} prerequisite links`;
+    const list = document.createElement('div');
+    list.className = 'graph-topic-list';
+    for (const topic of graph.topics) {
+      const row = document.createElement('article');
+      row.className = 'graph-topic';
+      const title = document.createElement('strong');
+      title.textContent = topic.title || 'Untitled topic';
+      const objective = document.createElement('p');
+      objective.textContent = topic.learning_objective || topic.topic || '';
+      row.append(title, objective);
+      list.append(row);
+    }
+    if (graph.prerequisites.length) {
+      const heading = document.createElement('h3');
+      heading.className = 'graph-edge-heading';
+      heading.textContent = 'Prerequisites';
+      list.append(heading);
+      for (const edge of graph.prerequisites) {
+        const row = document.createElement('div');
+        row.className = 'graph-edge';
+        row.textContent = `${edge.prerequisite} → ${edge.topic}`;
+        list.append(row);
+      }
+    }
+    content.replaceChildren(list);
+  } catch (error) {
+    content.innerHTML = '';
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = showErrors ? error.message : 'Graph is not available yet.';
+    content.append(empty);
+  }
+}
+
+document.getElementById('files-toggle').addEventListener('click', event => {
+  const open = filesPanel.hidden;
+  filesPanel.hidden = !open;
+  graphPanel.hidden = true;
+  event.currentTarget.setAttribute('aria-expanded', String(open));
+  document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
+});
+document.getElementById('graph-toggle').addEventListener('click', event => {
+  const open = graphPanel.hidden;
+  graphPanel.hidden = !open;
+  filesPanel.hidden = true;
+  event.currentTarget.setAttribute('aria-expanded', String(open));
+  document.getElementById('files-toggle').setAttribute('aria-expanded', 'false');
+  if (open) loadGraph();
 });
