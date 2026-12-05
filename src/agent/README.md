@@ -4,7 +4,7 @@ The graph agent lives in `gen_graph/knowledge_graph/`. Its runtime flow is orche
 
 Supporting code is grouped by role inside the package: `stages/` contains ordered processing stages, `db/` contains PostgreSQL models and sessions, and `llm/` contains request handling and response schemas. Automated checks are in `tests/`.
 
-The tutor's document-scoped database tools are in `db_query/`. Its per-chat `user_path.json` progress record and read/update functions are described in [`db_query/user_path.md`](db_query/user_path.md).
+The tutor's model-facing tool contracts are in `tools/`. The backend owns tool permissions and implementations, including document-scoped database access and per-chat files. The `user_path.json` progress record and read/update behavior are described in [`tools/user_path.md`](tools/user_path.md).
 
 Stages 0-5 are shared. The user then chooses either the prerequisite knowledge graph (Stages 6-8) or the linear reading path (Stage 9, `stages/stage_09_linear_traversal/`).
 

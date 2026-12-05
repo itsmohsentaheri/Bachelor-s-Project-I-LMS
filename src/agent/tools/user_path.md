@@ -1,12 +1,12 @@
 # Per-chat user path
 
-The agent stores one backend-owned `user_path.json` file for each chat at:
+The backend stores one `user_path.json` file for each chat at:
 
 ```text
 .agent_chats/<chat_id>/user_path.json
 ```
 
-The directory is created when the chat makes its first agent request. The backend supplies the chat ID and selected document ID; neither value is accepted from a model tool call. The file keeps separate graph progress under `documents`, so changing the selected document in a chat does not overwrite earlier graph progress. Every `db_query` operation rechecks the selected document before reading or writing its profile.
+The directory is created when the chat makes its first agent request. The backend supplies the chat ID and selected document ID; neither value is accepted from a model tool call. The file keeps separate graph progress under `documents`, so changing the selected document in a chat does not overwrite earlier graph progress. The backend rechecks the selected document before reading or writing its profile.
 
 ## What the file tracks
 
@@ -20,6 +20,6 @@ Scores should reflect evidence from the learner's own answers or work. Reading a
 
 ## Agent functions
 
-`read_user_path` returns the current chat's record, initializing it from the authorized graph when needed. `update_user_path` records an assessment event and topic scores. The backend obtains the chat and document scope from the active request, confirms topic IDs exist in that document's graph, validates score and text limits, and writes the JSON atomically. The model cannot choose an arbitrary filesystem path or another chat/document ID.
+`read_user_path` returns the current chat's record, initializing it from the authorized graph when needed. `update_user_path` records an assessment event and topic scores. The backend obtains the chat and document scope from the active request, confirms topic IDs exist in that document's graph, validates score and text limits, and writes the JSON atomically. The model cannot choose an arbitrary filesystem path or another chat/document ID. Roadmap and log reads are scoped to `.agent_chats/<chat_id>/documents/<document_id>/roadmap_file.json` and `log.json`; if either has not been created, the read returns `available: false`.
 
 The chat transcript remains in the workspace's existing browser storage. `user_path.json` is the server-side progress record, not a transcript archive. This app currently checks document availability and scope; it does not have per-person login or account ownership, so `chat_id` identifies a chat rather than an authenticated person.

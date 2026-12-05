@@ -1,4 +1,4 @@
-"""Backend agent runtime. Model tool calls are dispatched through db_query."""
+"""Backend agent runtime. Tool access and dispatch are owned by this backend."""
 from __future__ import annotations
 
 import json
@@ -12,8 +12,10 @@ agent_root = project / "src" / "agent"
 graph_package = agent_root / "gen_graph"
 sys.path.insert(0, str(agent_root))
 sys.path.insert(0, str(graph_package))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from db_query import TOOL_DEFINITIONS, authorize_document, dispatch_tool
+from agent_tools import allowed_tools, authorize_document, dispatch_tool
+from tools import TOOL_DEFINITIONS
 
 
 def _client():
@@ -40,20 +42,24 @@ def _client():
 
 
 def main() -> None:
+    from dotenv import load_dotenv
+
+    load_dotenv(project / ".env")
     request = json.load(sys.stdin)
     document_id = request.get("document_id")
     authorized = authorize_document(document_id)
     if request.get("action") == "graph":
-        result = dispatch_tool("load_graph", {}, document_id)
+        result = dispatch_tool("read_graph", {}, document_id)
         print(json.dumps({"ok": True, "graph": result}, ensure_ascii=False))
         return
 
     chat_id = request.get("chat_id")
     if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
         raise ValueError("A valid chat id is required for the learning record.")
-    # Create this chat's graph-shaped record on its first agent turn. Subsequent
-    # reads and writes still happen only through the backend-authorized db_query tools.
-    dispatch_tool("read_user_path", {}, document_id, chat_id)
+    enabled = allowed_tools()
+    if "read_user_path" in enabled:
+        # Initialize a graph-shaped progress record when that capability is enabled.
+        dispatch_tool("read_user_path", {}, document_id, chat_id)
 
     messages = request.get("messages")
     if not isinstance(messages, list) or not messages:
@@ -70,12 +76,13 @@ def main() -> None:
 
     prompt = (
         "You are a teaching assistant for the selected course document. Explain clearly and "
-        "ground answers in the uploaded document. First call load_graph when the user asks "
-        "about a topic or asks for an explanation; then call search_chunks with the relevant "
-        "topic to retrieve supporting passages. You may call fetch_chunks for cited chunk IDs. "
+        "ground answers in the uploaded document. First call read_graph when the user asks "
+        "about a topic or asks for an explanation; then call read_db with the relevant topic "
+        "to retrieve supporting passages. You may call read_db with cited chunk IDs. "
         "Cite source page numbers in your answer. If the graph or passages do not support an "
         "answer, say what is missing. Never claim you read a passage unless a tool returned it. "
-        "Use read_user_path when you need this learner's prior progress. After the learner "
+        "Use read_user_path, read_roadmap_file, or read_log when the matching capability is "
+        "available and the learner's context is relevant. After the learner "
         "demonstrates understanding in their own answer or work, use update_user_path to record "
         "evidence-based scores and a concise learning log event. Do not score passive reading, "
         "your explanations, or questions as demonstrated mastery; leave unobserved topics unassessed."
@@ -90,7 +97,7 @@ def main() -> None:
         response = client.chat.completions.create(
             model=model,
             messages=chat,
-            tools=TOOL_DEFINITIONS,
+            tools=[item for item in TOOL_DEFINITIONS if item["function"]["name"] in enabled],
             tool_choice="auto",
             temperature=temperature,
             max_tokens=max_tokens,

@@ -11,7 +11,7 @@ Set `DATABASE_URL` and the `NEO4J_*` values in the repository root `.env` file. 
 
 The tutor agent can use a separate OpenAI-compatible provider. Set `AGENT_BASE_URL`, `AGENT_API_KEY` (or `AGENT_API_TOKEN`), and `AGENT_MODEL` in the repository root `.env`; optionally set `AGENT_TEMPERATURE` and `AGENT_MAX_TOKENS`. If those are blank, the agent uses the graph-generation provider settings above. For a separate Cloudflare account, set `AGENT_CLOUDFLARE_ACCOUNT_ID` too.
 
-Each agent chat also has a server-side `.agent_chats/<chat_id>/user_path.json` record for graph coverage, evidence-based topic scores, and learning events. The agent reads and updates it through backend-authorized `db_query` functions. See [`user_path.md`](../../agent/db_query/user_path.md) for the schema and access flow.
+Each agent chat also has a server-side `.agent_chats/<chat_id>/user_path.json` record for graph coverage, evidence-based topic scores, and learning events. Agent tool contracts live in `src/agent/tools`; backend implementations and capability checks live in this server. Set `AGENT_ALLOWED_TOOLS` to a comma-separated allowlist (`read_graph`, `read_db`, `read_user_path`, `read_roadmap_file`, `read_log`, `update_user_path`). If unset, all listed tools are enabled; an empty value disables them. Roadmap and log files are read from the selected chat and document scope when present. See [`user_path.md`](../../agent/tools/user_path.md) for the progress schema and access flow.
 
 ## Run locally
 

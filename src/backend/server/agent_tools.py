@@ -1,105 +1,38 @@
-"""Agent-callable read tools for uploaded documents, chunks, and learning graphs.
-
-Tool arguments are untrusted model output. Every dispatch is checked against the
-document authorized by the backend request before it reaches either database.
-"""
+"""Backend implementations for the agent's read tools and access policy."""
 from __future__ import annotations
 
+import json
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
-from db_query.user_path import read_user_path as _read_user_path
-from db_query.user_path import update_user_path as _update_user_path
+from user_path import read_user_path as _read_user_path
+from user_path import update_user_path as _update_user_path
 
 
-_AGENT_ROOT = Path(__file__).resolve().parents[1]
+_PROJECT_ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])).resolve()
+_AGENT_ROOT = _PROJECT_ROOT / "src" / "agent"
 _GRAPH_PACKAGE = _AGENT_ROOT / "gen_graph"
 if str(_GRAPH_PACKAGE) not in sys.path:
     sys.path.insert(0, str(_GRAPH_PACKAGE))
 
-TOOL_DEFINITIONS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "read_user_path",
-            "description": "Read this chat's learning record: graph coverage, topic scores, evidence, and learning log. The backend binds it to the current chat and authorized document.",
-            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "update_user_path",
-            "description": "Record a learner's demonstrated understanding of graph topics. Score only evidence from the learner's own answers or work; do not increase scores for merely reading an explanation or asking a question. Include concise evidence for each score.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "event": {"type": "string", "minLength": 1, "maxLength": 500},
-                    "topic_updates": {
-                        "type": "array", "maxItems": 50,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "node_id": {"type": "string", "minLength": 1, "maxLength": 200},
-                                "score": {"type": "integer", "minimum": 0, "maximum": 100},
-                                "evidence": {"type": "string", "maxLength": 500},
-                            },
-                            "required": ["node_id", "score", "evidence"],
-                            "additionalProperties": False,
-                        },
-                    },
-                },
-                "required": ["event", "topic_updates"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "load_graph",
-            "description": "Load the topics, learning objectives, and prerequisite links for the authorized uploaded document.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "additionalProperties": False,
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "search_chunks",
-            "description": "Find the most relevant source passages in the authorized document for a topic or question.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string", "minLength": 1, "maxLength": 1000},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 8},
-                },
-                "required": ["query"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_chunks",
-            "description": "Load specific source passages by chunk ID, for example IDs returned by load_graph or search_chunks.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "chunk_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8},
-                },
-                "required": ["chunk_ids"],
-                "additionalProperties": False,
-            },
-        },
-    },
-]
+DEFAULT_ALLOWED_TOOLS = frozenset({
+    "read_graph", "read_db", "read_user_path", "read_roadmap_file", "read_log", "update_user_path",
+})
+
+
+def allowed_tools() -> set[str]:
+    """Return the backend's configured agent capabilities.
+
+    AGENT_ALLOWED_TOOLS is an optional comma-separated allowlist. An explicit
+    empty value disables all tools; an unset value enables the built-in set.
+    """
+    configured = os.getenv("AGENT_ALLOWED_TOOLS")
+    if configured is None:
+        return set(DEFAULT_ALLOWED_TOOLS)
+    return {name.strip() for name in configured.split(",") if name.strip() in DEFAULT_ALLOWED_TOOLS}
 
 
 def authorize_document(document_id: str) -> dict[str, Any]:
@@ -198,17 +131,43 @@ def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]
         db.close()
 
 
+def _read_chat_file(chat_id: str, document_id: str, filename: str) -> dict[str, Any]:
+    if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
+        raise PermissionError("This chat file is not available without a valid chat context.")
+    path = _PROJECT_ROOT / ".agent_chats" / chat_id / "documents" / document_id / filename
+    try:
+        resolved = path.resolve()
+        resolved.relative_to((_PROJECT_ROOT / ".agent_chats").resolve())
+    except (OSError, ValueError):
+        raise PermissionError("This chat file is not available.") from None
+    if not resolved.is_file():
+        return {"available": False, "document_id": document_id, "content": None}
+    if resolved.stat().st_size > 256 * 1024:
+        raise ValueError("The requested chat file is larger than the allowed limit.")
+    try:
+        content = json.loads(resolved.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise ValueError("The requested chat file could not be read.") from None
+    return {"available": True, "document_id": document_id, "content": content}
+
+
 def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: str, chat_id: str | None = None) -> Any:
-    """Authorize each tool call and force it to the request's document scope."""
+    """Apply backend capability and document policy before reading any data."""
+    if name not in allowed_tools():
+        raise PermissionError("The backend has not enabled this tool for the agent.")
     authorize_document(authorized_document_id)
     requested_id = arguments.get("document_id")
     if requested_id is not None and requested_id != authorized_document_id:
         raise PermissionError("The agent can only access the document selected for this chat.")
-    if name == "load_graph":
+    if name == "read_graph":
         return _load_graph(authorized_document_id)
-    if name in ("read_user_path", "update_user_path"):
+    if name in ("read_user_path", "update_user_path", "read_log", "read_roadmap_file"):
         if not chat_id:
-            raise PermissionError("This learning record is not available without a chat context.")
+            raise PermissionError("This chat data is not available without a chat context.")
+        if name == "read_log":
+            return _read_chat_file(chat_id, authorized_document_id, "log.json")
+        if name == "read_roadmap_file":
+            return _read_chat_file(chat_id, authorized_document_id, "roadmap_file.json")
         graph = _load_graph(authorized_document_id)
         topics = graph["topics"]
         if name == "read_user_path":
@@ -217,8 +176,14 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
             chat_id, authorized_document_id, topics,
             arguments.get("event", ""), arguments.get("topic_updates", []), graph.get("course"),
         )
-    if name == "search_chunks":
-        return _search_chunks(authorized_document_id, arguments.get("query", ""), arguments.get("limit", 5))
-    if name == "fetch_chunks":
-        return _fetch_chunks(authorized_document_id, arguments.get("chunk_ids", []))
+    if name == "read_db":
+        chunk_ids = arguments.get("chunk_ids")
+        query = arguments.get("query")
+        if chunk_ids is not None:
+            if query is not None:
+                raise ValueError("Provide either query or chunk_ids, not both.")
+            return _fetch_chunks(authorized_document_id, chunk_ids)
+        if isinstance(query, str):
+            return _search_chunks(authorized_document_id, query, arguments.get("limit", 5))
+        raise ValueError("Provide a query or one or more chunk IDs.")
     raise ValueError("Unknown agent tool.")
