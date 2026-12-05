@@ -75,6 +75,13 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
             if isinstance(exc, RateLimitError):
                 body = getattr(getattr(exc, "response", None), "text", "") or ""
                 logger.warning("LLM API rate limit response: %s", body[:300])
+                compact_body = body.lower().replace(" ", "")
+                if "daily free allocation" in body.lower() or '"code":4006' in compact_body:
+                    raise RuntimeError(
+                        "Cloudflare Workers AI daily free neuron allocation is exhausted. "
+                        "Wait for the allocation to reset or enable a paid Workers AI plan; "
+                        "retrying this quota error cannot succeed."
+                    ) from exc
             if attempt == max_attempts - 1:
                 raise
             headers = getattr(getattr(exc, "response", None), "headers", None)
