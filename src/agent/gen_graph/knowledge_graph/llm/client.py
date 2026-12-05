@@ -28,7 +28,7 @@ GenerateFn = Callable[[list[dict], Optional[str]], tuple[str, dict]]
 
 
 def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[str, dict]:
-    """Send a chat completion through Cloudflare Workers AI."""
+    """Send a chat completion through the provider selected by SOURCE."""
     from openai import (
         APIConnectionError,
         APITimeoutError,
@@ -37,16 +37,24 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
         RateLimitError,
     )
 
-    api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("CLOUDFLARE_API_TOKEN") or CLOUDFLARE_AUTH_TOKEN
-    if not api_key:
-        raise RuntimeError(
-            "No Cloudflare API token is set. Set CLOUDFLARE_AUTH_TOKEN in the environment or .env file."
-        )
-
-    account_id = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or os.getenv("AGENT_CLOUDFLARE_ACCOUNT_ID") or CLOUDFLARE_ACCOUNT_ID).strip()
-    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-        raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID.")
-    base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+    source = (os.getenv("SOURCE") or "cloudflare").strip().lower()
+    if source == "gapgpt":
+        api_key = os.getenv("AGENT_API_KEY") or os.getenv("AGENT_API_TOKEN") or ""
+        base_url = (os.getenv("AGENT_BASE_URL") or "https://api.gapgpt.app/v1").strip()
+        model = os.getenv("AGENT_MODEL") or ""
+        if not api_key or not model:
+            raise RuntimeError("Set AGENT_API_KEY and AGENT_MODEL in .env to use GapGPT.")
+    elif source == "cloudflare":
+        api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("CLOUDFLARE_API_TOKEN") or CLOUDFLARE_AUTH_TOKEN
+        if not api_key:
+            raise RuntimeError("Set CLOUDFLARE_AUTH_TOKEN in .env to use Cloudflare.")
+        account_id = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or os.getenv("AGENT_CLOUDFLARE_ACCOUNT_ID") or CLOUDFLARE_ACCOUNT_ID).strip()
+        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+            raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID.")
+        base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+        model = os.getenv("LLM_MODEL", LLM_MODEL) or "@cf/openai/gpt-oss-20b"
+    else:
+        raise RuntimeError("SOURCE must be either 'gapgpt' or 'cloudflare'.")
 
     client = OpenAI(
         base_url=base_url,
@@ -58,7 +66,6 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
         formatted_messages.append({"role": "system", "content": system})
     formatted_messages.extend(messages)
 
-    model = os.getenv("LLM_MODEL", LLM_MODEL) or "@cf/openai/gpt-oss-20b"
     max_attempts = max(1, int(os.getenv("LLM_API_MAX_ATTEMPTS", "6")))
     base_delay = max(0.5, float(os.getenv("LLM_API_RETRY_BASE_SECONDS", "2")))
     response = None
@@ -136,7 +143,8 @@ def call_llm(
     فراخوانی مدل، اعتبارسنجی خروجی بر اساس Pydantic و لاگ کردن رخدادها در events.
     """
     gen = generate or _cloudflare_generate
-    model_name = os.getenv("LLM_MODEL", LLM_MODEL)
+    source = (os.getenv("SOURCE") or "cloudflare").strip().lower()
+    model_name = (os.getenv("AGENT_MODEL") if source == "gapgpt" else os.getenv("LLM_MODEL", LLM_MODEL)) or "unknown"
     history_messages = list(messages)
     last_error: Optional[Exception] = None
 

@@ -1,4 +1,4 @@
-"""Cloudflare Workers AI embeddings and pgvector retrieval."""
+"""Provider-configurable embeddings and pgvector retrieval."""
 from __future__ import annotations
 
 import math
@@ -15,8 +15,9 @@ from knowledge_graph.db.models import BookChunk
 PROJECT_ROOT = Path(__file__).resolve().parents[6]
 load_dotenv(PROJECT_ROOT / ".env")
 
-EMBEDDING_MODEL = os.getenv("CLOUDFLARE_EMBEDDING_MODEL", "@cf/baai/bge-large-en-v1.5").strip()
+EMBEDDING_SOURCE = (os.getenv("EMBEDDING_SOURCE") or "cloudflare").strip().lower()
 EMBEDDING_DIM = 1024
+GAPGPT_EMBEDDING_MODEL = os.getenv("GAPGPT_EMBEDDING_MODEL", "text-embedding-3-small").strip()
 
 
 def _cloudflare_config() -> tuple[str, str]:
@@ -30,8 +31,51 @@ def _cloudflare_config() -> tuple[str, str]:
     return account_id, token
 
 
+def _normalize(vectors: list[list[float]], expected_count: int) -> list[list[float]]:
+    if not isinstance(vectors, list) or len(vectors) != expected_count:
+        raise RuntimeError("Embedding provider returned an unexpected response; expected one vector per text.")
+    normalized: list[list[float]] = []
+    for vector in vectors:
+        if not isinstance(vector, list) or len(vector) != EMBEDDING_DIM:
+            size = len(vector) if isinstance(vector, list) else "unknown"
+            raise RuntimeError(
+                f"Embedding provider returned {size} dimensions; the database requires {EMBEDDING_DIM}."
+            )
+        values = [float(value) for value in vector]
+        magnitude = math.sqrt(sum(value * value for value in values))
+        if not magnitude:
+            raise RuntimeError("Embedding provider returned an empty embedding vector.")
+        normalized.append([value / magnitude for value in values])
+    return normalized
+
+
+def _gapgpt_embed_many(texts: list[str]) -> list[list[float]]:
+    from openai import OpenAI
+
+    base_url = (os.getenv("AGENT_BASE_URL") or "https://api.gapgpt.app/v1").strip()
+    api_key = (os.getenv("AGENT_API_KEY") or os.getenv("AGENT_API_TOKEN") or "").strip()
+    model = GAPGPT_EMBEDDING_MODEL
+    if not api_key:
+        raise RuntimeError("Set AGENT_API_KEY in .env to use GapGPT embeddings.")
+    if not model:
+        raise RuntimeError("Set GAPGPT_EMBEDDING_MODEL in .env to use GapGPT embeddings.")
+    dimensions = int(os.getenv("GAPGPT_EMBEDDING_DIMENSIONS", str(EMBEDDING_DIM)))
+    if dimensions != EMBEDDING_DIM:
+        raise RuntimeError(f"GAPGPT_EMBEDDING_DIMENSIONS must be {EMBEDDING_DIM} for the current database schema.")
+    try:
+        response = OpenAI(base_url=base_url, api_key=api_key).embeddings.create(
+            model=model,
+            input=texts,
+            dimensions=dimensions,
+        )
+    except Exception as exc:
+        raise RuntimeError(f"GapGPT embedding request failed: {str(exc)[:300]}") from exc
+    ordered = sorted(response.data, key=lambda item: item.index)
+    return _normalize([item.embedding for item in ordered], len(texts))
+
+
 def embed_many(texts: list[str]) -> list[list[float]]:
-    """Embed texts using the configured Cloudflare Workers AI model.
+    """Embed texts using the configured Cloudflare or GapGPT model.
 
     The BGE model returns 1024-dimensional vectors. CLS pooling matches the
     BGE sentence-transformer configuration used by earlier local embeddings;
@@ -39,8 +83,13 @@ def embed_many(texts: list[str]) -> list[list[float]]:
     """
     if not isinstance(texts, list) or not texts or any(not isinstance(text, str) or not text.strip() for text in texts):
         raise ValueError("Provide a non-empty list of non-blank texts to embed.")
+    if EMBEDDING_SOURCE == "gapgpt":
+        return _gapgpt_embed_many(texts)
+    if EMBEDDING_SOURCE != "cloudflare":
+        raise RuntimeError("EMBEDDING_SOURCE must be either 'gapgpt' or 'cloudflare'.")
     account_id, token = _cloudflare_config()
-    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{EMBEDDING_MODEL}"
+    model = os.getenv("CLOUDFLARE_EMBEDDING_MODEL", "@cf/baai/bge-large-en-v1.5").strip()
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
     try:
         response = requests.post(
             url,
@@ -63,19 +112,10 @@ def embed_many(texts: list[str]) -> list[list[float]]:
 
     result = payload.get("result") if isinstance(payload, dict) else None
     vectors = result.get("data") if isinstance(result, dict) else None
-    if not isinstance(vectors, list) or len(vectors) != len(texts):
-        raise RuntimeError("Cloudflare returned an unexpected embedding response; expected one vector per text.")
-
-    normalized: list[list[float]] = []
-    for vector in vectors:
-        if not isinstance(vector, list) or len(vector) != EMBEDDING_DIM:
-            raise RuntimeError(f"Cloudflare returned an embedding with an unexpected size; expected {EMBEDDING_DIM} dimensions.")
-        values = [float(value) for value in vector]
-        magnitude = math.sqrt(sum(value * value for value in values))
-        if not magnitude:
-            raise RuntimeError("Cloudflare returned an empty embedding vector.")
-        normalized.append([value / magnitude for value in values])
-    return normalized
+    try:
+        return _normalize(vectors, len(texts))
+    except RuntimeError as exc:
+        raise RuntimeError(f"Cloudflare {exc}") from exc
 
 
 def embed(text: str) -> list[float]:

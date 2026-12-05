@@ -46,6 +46,6 @@ generated chunks, outline, tree, and atoms.
 
 ## Setup
 
-Install Python dependencies from the repository root with `uv sync`. Configure `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN`, and the `NEO4J_*` values in the root `.env` file. PDF chunk embeddings use Cloudflare Workers AI (`@cf/baai/bge-large-en-v1.5` by default); no Hugging Face token or local embedding-model download is needed.
+Copy `.env.example` to `.env`, fill in the database credentials and the API credentials for your selected provider, then install Python dependencies from the repository root with `uv sync`. Set `SOURCE=gapgpt` or `SOURCE=cloudflare` to choose the tutor and graph-generation API. Set `EMBEDDING_SOURCE` separately to choose the embedding provider; GapGPT embedding models must produce 1,024 dimensions for the existing database schema. Switching embedding models requires regenerating stored chunk embeddings. Keep real credentials in `.env`; do not add them to `.env.example`.
 
 For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
