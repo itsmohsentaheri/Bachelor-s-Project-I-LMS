@@ -23,21 +23,13 @@ def _client():
     from openai import OpenAI
 
     load_dotenv(project / ".env")
-    agent_base_url = (os.getenv("AGENT_BASE_URL") or "").strip()
     account_id = (os.getenv("AGENT_CLOUDFLARE_ACCOUNT_ID") or os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
-    base_url = (agent_base_url or os.getenv("BASE_URL") or "").strip()
-    uses_cloudflare = not base_url or "cloudflare.com" in base_url
-    if uses_cloudflare:
-        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-            raise RuntimeError("Configure the LLM provider before using the agent.")
-        if not re.search(r"/accounts/[^/]+/ai/v1/?$", base_url):
-            base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-    agent_api_key = os.getenv("AGENT_API_KEY") or os.getenv("AGENT_API_TOKEN") or ""
-    if agent_base_url and not agent_api_key:
-        raise RuntimeError("Set AGENT_API_KEY or AGENT_API_TOKEN for AGENT_BASE_URL.")
-    api_key = agent_api_key or os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("OPENROUTER_API_KEY") or ""
-    if not api_key or not base_url:
-        raise RuntimeError("Configure the LLM provider before using the agent.")
+    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+        raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID.")
+    api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("CLOUDFLARE_API_TOKEN") or ""
+    if not api_key:
+        raise RuntimeError("Set CLOUDFLARE_AUTH_TOKEN to your Cloudflare API token.")
+    base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
     return OpenAI(base_url=base_url, api_key=api_key)
 
 

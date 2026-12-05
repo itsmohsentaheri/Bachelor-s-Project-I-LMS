@@ -73,19 +73,16 @@ function configured(name) {
 if (!configured('DATABASE_URL')) {
   console.warn('[config] DATABASE_URL is not set — uploads will fail until it is added to the project .env or the environment and the server is restarted.');
 }
-// The graph stages use an OpenAI-compatible endpoint: Cloudflare by default,
-// or any provider configured through BASE_URL (for example OpenRouter).
-const llmBaseUrl = envValue('BASE_URL');
-const usesCloudflare = !llmBaseUrl || /cloudflare\.com/i.test(llmBaseUrl);
-if (!configured('OPENROUTER_API_KEY') && !configured('CLOUDFLARE_AUTH_TOKEN')) {
-  console.warn('[config] No LLM API key is set — set OPENROUTER_API_KEY (or CLOUDFLARE_AUTH_TOKEN) in the project .env or the environment and restart the server.');
+// Text generation and embeddings both use Cloudflare Workers AI.
+if (!configured('CLOUDFLARE_AUTH_TOKEN') && !configured('CLOUDFLARE_API_TOKEN')) {
+  console.warn('[config] No Cloudflare API token is set — set CLOUDFLARE_AUTH_TOKEN in the project .env or the environment and restart the server.');
 }
-if (usesCloudflare && !configured('CLOUDFLARE_ACCOUNT_ID')) {
+if (!configured('CLOUDFLARE_ACCOUNT_ID') && !configured('AGENT_CLOUDFLARE_ACCOUNT_ID')) {
   console.warn('[config] CLOUDFLARE_ACCOUNT_ID is not set — Cloudflare LLM calls will fail until it is added to the project .env or the environment and the server is restarted.');
 }
 
 // Locate a Python interpreter: PYTHON wins, then the project's own virtualenv
-// (what `uv sync` creates — it has psycopg, sentence-transformers and the other
+// (what `uv sync` creates — it has psycopg and the other
 // project dependencies), then the user's local install, then the PATH (python3
 // first on non-Windows, where a bare 'python' is often absent). A PATH python
 // without the project deps is useless for this job.

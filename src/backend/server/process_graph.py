@@ -8,6 +8,17 @@ import sys
 from pathlib import Path
 
 
+def _configure_console_encoding() -> None:
+    """Keep Unicode model output printable in Windows subprocess consoles."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
+_configure_console_encoding()
+
+
 def _die(stage: str, message: str) -> None:
     """Report a structured failure the Node server turns into a JSON error."""
     print("GRAPH_ERROR:" + json.dumps({"stage": stage, "error": message}), file=sys.stderr, flush=True)
@@ -22,7 +33,7 @@ _CURRENT_STAGE = "Starting graph processor"
 _STAGE_STARTS = {
     "Checking storage": (6, "Checking PostgreSQL and Neo4j connections."),
     "Chunking uploaded PDF": (10, "Extracting text and splitting the PDF into chunks."),
-    "Embedding and storing PDF chunks": (20, "Loading the embedding model. The first run may download the model."),
+    "Embedding and storing PDF chunks": (20, "Generating embeddings with Cloudflare Workers AI."),
     "Extracting course outline": (42, "Finding chapters and course topics."),
     "Creating learning graph": (50, "Building a topic tree from the course outline."),
     "Finding prerequisites": (72, "Finding prerequisite relationships between topics."),
@@ -45,33 +56,14 @@ def _progress(stage: str, percent: float, message: str) -> None:
 def _llm_config_error() -> str | None:
     """Return a message when the LLM endpoint is not configured, else None.
 
-    The graph stages call an OpenAI-compatible endpoint. Cloudflare Workers AI
-    is the default, but any provider works when BASE_URL and an API key are set
-    (for example OpenRouter with OPENROUTER_API_KEY).
+    Text generation and embeddings both use the configured Cloudflare account.
     """
-    base_url = os.environ.get("BASE_URL", "").strip()
-    cloudflare_token = os.environ.get("CLOUDFLARE_AUTH_TOKEN", "").strip()
-    openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-
-    uses_cloudflare = not base_url or "cloudflare.com" in base_url
-    if uses_cloudflare:
-        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-            return (
-                "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env, "
-                "or set BASE_URL and OPENROUTER_API_KEY to use another OpenAI-compatible provider."
-            )
-        if not cloudflare_token:
-            return (
-                "CLOUDFLARE_AUTH_TOKEN is not set in .env. Set it, or set BASE_URL "
-                "and OPENROUTER_API_KEY to use another OpenAI-compatible provider."
-            )
-        return None
-
-    if not (openrouter_key or cloudflare_token):
-        return (
-            f"Set OPENROUTER_API_KEY (or CLOUDFLARE_AUTH_TOKEN) for the LLM endpoint in BASE_URL ({base_url})."
-        )
+    cloudflare_token = (os.environ.get("CLOUDFLARE_AUTH_TOKEN") or os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip()
+    account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or os.environ.get("AGENT_CLOUDFLARE_ACCOUNT_ID") or "").strip()
+    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+        return "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env."
+    if not cloudflare_token:
+        return "CLOUDFLARE_AUTH_TOKEN is not set in .env. Add your Cloudflare API token and restart the server."
     return None
 
 
@@ -136,7 +128,6 @@ def _preflight() -> None:
     try:
         import tiktoken  # noqa: F401
         import pypdf  # noqa: F401
-        from sentence_transformers import SentenceTransformer  # noqa: F401
     except ModuleNotFoundError:
         _die("Preparing PDF chunks", "A PDF processing dependency is missing. Install the project dependencies with uv sync.")
         raise SystemExit(2)
@@ -226,21 +217,14 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         register_vector(conn)
         with conn.cursor() as cursor:
-            _progress("Embedding and storing PDF chunks", 20, f"Embedding {len(chunks)} chunks.")
-            vector_search._model = vector_search._get_model()
+            _progress("Embedding and storing PDF chunks", 20, f"Requesting Cloudflare embeddings for {len(chunks)} chunks.")
             for batch_index, start in enumerate(range(0, len(chunks), 32), start=1):
                 batch = chunks[start : start + 32]
-                embeddings = vector_search._model.encode(
-                    [chunk["content"] for chunk in batch],
-                    batch_size=32,
-                    normalize_embeddings=True,
-                    convert_to_numpy=True,
-                    show_progress_bar=False,
-                )
+                embeddings = vector_search.embed_many([chunk["content"] for chunk in batch])
                 rows = [
                     (
                         chunk["chunk_id"], source_id, course_name, chunk["page_number"],
-                        chunk["content"], chunk["token_count"], embedding.tolist(),
+                        chunk["content"], chunk["token_count"], embedding,
                     )
                     for chunk, embedding in zip(batch, embeddings)
                 ]
@@ -538,7 +522,7 @@ def main() -> None:
             message = f"Python dependency is missing: {exc.name}. Install the project dependencies with uv sync."
         elif isinstance(exc, ValueError):
             message = str(exc)
-        elif any(token in str(exc) for token in ("CLOUDFLARE", "OPENROUTER_API_KEY", "BASE_URL", "API key")):
+        elif any(token in str(exc).lower() for token in ("cloudflare", "api token", "api key")):
             message = str(exc)
         elif type(exc).__name__ == "RateLimitError" or "429" in str(exc):
             message = (

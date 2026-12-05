@@ -2,6 +2,7 @@ const input = document.getElementById('file-input');
 const fileList = document.getElementById('file-list');
 const count = document.getElementById('file-count');
 const uploadBox = document.getElementById('upload-box');
+const selectedFileName = document.getElementById('selected-file-name');
 const chatList = document.getElementById('chat-list');
 const processButton = document.getElementById('process-button');
 const courseName = document.getElementById('course-name');
@@ -75,6 +76,7 @@ function activateChat(id) {
   activeChatId = id;
   const chat = activeChat();
   selected = uploads.find(item => item.chatId === id) || null;
+  renderSelectedFileName();
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   document.querySelectorAll('.chat-item').forEach((entry, index) => entry.classList.toggle('active', chats[index]?.id === id));
   processButton.disabled = !selected;
@@ -92,6 +94,11 @@ function createChat(title, documentId = '') {
   renderChats();
   renderAgentMessages();
   return chats[0];
+}
+
+function renderSelectedFileName() {
+  selectedFileName.textContent = selected?.file?.name || '';
+  selectedFileName.hidden = !selected?.file?.name;
 }
 
 function renderDocumentOptions() {
@@ -216,6 +223,7 @@ function addFiles(files) {
     selected = item;
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
+  renderSelectedFileName();
   processButton.disabled = !selected;
   notice.textContent = selected ? `PDF selected. Build its ${modeLabel()} when ready.` : notice.textContent;
   renderChats();
@@ -387,6 +395,7 @@ processButton.addEventListener('click', async () => {
 document.getElementById('new-chat').addEventListener('click', () => {
   createChat('New chat');
   selected = null;
+  renderSelectedFileName();
   courseName.value = '';
   processButton.disabled = true;
 });
@@ -504,8 +513,6 @@ document.getElementById('files-toggle').addEventListener('click', event => {
 document.getElementById('graph-toggle').addEventListener('click', event => {
   const open = graphPanel.hidden;
   graphPanel.hidden = !open;
-  filesPanel.hidden = true;
   event.currentTarget.setAttribute('aria-expanded', String(open));
-  document.getElementById('files-toggle').setAttribute('aria-expanded', 'false');
   if (open) loadGraph();
 });

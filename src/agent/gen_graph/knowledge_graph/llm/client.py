@@ -14,12 +14,8 @@ from knowledge_graph.db.events import log_event
 load_dotenv()
 
 CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
-CLOUDFLARE_AUTH_TOKEN = os.getenv("CLOUDFLARE_AUTH_TOKEN", "")
+CLOUDFLARE_AUTH_TOKEN = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("CLOUDFLARE_API_TOKEN", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "@cf/openai/gpt-oss-20b")
-BASE_URL = os.getenv("BASE_URL") or (
-    f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1"
-    if CLOUDFLARE_ACCOUNT_ID else ""
-)
 # Keep a finite output cap so a long response cannot consume the full context.
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
 DEFAULT_PROMPT_VERSION = "v1"
@@ -32,11 +28,7 @@ GenerateFn = Callable[[list[dict], Optional[str]], tuple[str, dict]]
 
 
 def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[str, dict]:
-    """Send a chat completion to the configured OpenAI-compatible endpoint.
-
-    Defaults to Cloudflare Workers AI, but any provider works when BASE_URL is
-    set (for example OpenRouter).
-    """
+    """Send a chat completion through Cloudflare Workers AI."""
     from openai import (
         APIConnectionError,
         APITimeoutError,
@@ -45,26 +37,16 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
         RateLimitError,
     )
 
-    api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN", CLOUDFLARE_AUTH_TOKEN) or os.getenv("OPENROUTER_API_KEY", "")
+    api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("CLOUDFLARE_API_TOKEN") or CLOUDFLARE_AUTH_TOKEN
     if not api_key:
         raise RuntimeError(
-            "No LLM API key is set. Set OPENROUTER_API_KEY (or CLOUDFLARE_AUTH_TOKEN) in the environment or .env file."
+            "No Cloudflare API token is set. Set CLOUDFLARE_AUTH_TOKEN in the environment or .env file."
         )
 
-    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", CLOUDFLARE_ACCOUNT_ID).strip()
-    base_url = (os.getenv("BASE_URL") or BASE_URL or "").strip()
-    uses_cloudflare = not base_url or "cloudflare.com" in base_url
-    if uses_cloudflare:
-        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-            raise RuntimeError(
-                "Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID, "
-                "or set BASE_URL and OPENROUTER_API_KEY to use another OpenAI-compatible provider."
-            )
-        # Accept a bare ".../accounts/" prefix and rebuild the canonical URL.
-        if not re.search(r"/accounts/[^/]+/ai/v1/?$", base_url):
-            base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-    if not base_url:
-        raise RuntimeError("Set BASE_URL to the OpenAI-compatible LLM endpoint.")
+    account_id = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or os.getenv("AGENT_CLOUDFLARE_ACCOUNT_ID") or CLOUDFLARE_ACCOUNT_ID).strip()
+    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+        raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account ID.")
+    base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
 
     client = OpenAI(
         base_url=base_url,

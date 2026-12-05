@@ -48,7 +48,7 @@ def load_roots(path: Path = COURSE_FILE) -> list[str]:
 
 def fetch_chunks(query: str, k: int = TOP_K_CHUNKS) -> list[dict]:
     """Vector search book_chunks for a topic title. Returns [{chunk_id, page, text}]."""
-    # local import: keeps sentence_transformers (a heavy ML dep) out of module import time
+    # Local import keeps retrieval and database setup out of module import time.
     from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
 
     qvec = embed(query)

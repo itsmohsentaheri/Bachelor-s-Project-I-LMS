@@ -19,52 +19,48 @@
       </aside>
 
       <main class="main">
-        <header class="topbar"><span>Workspace</span><div class="topbar-actions"><button id="files-toggle" type="button" aria-expanded="false">Files</button><button id="graph-toggle" type="button" aria-expanded="false">Graph</button><span class="status"><i></i> Ready</span></div></header>
-        <section id="files-panel" class="top-panel" hidden>
-          <div class="section-heading"><div><h2>Files</h2><p>Uploaded PDFs and downloadable graph CSVs</p></div><span id="file-count" class="count">0 files</span></div>
-          <div id="file-list" class="file-list"><div class="empty-state">Files you upload will appear here.</div></div>
-        </section>
+        <header class="topbar"><span>Workspace</span><div class="topbar-actions"><button id="files-toggle" type="button" aria-expanded="true">Files</button><button id="graph-toggle" type="button" aria-expanded="false">Graph</button><span class="status"><i></i> Ready</span></div></header>
         <section id="graph-panel" class="top-panel graph-panel" hidden>
           <div class="section-heading"><div><h2>Knowledge graph</h2><p id="graph-caption">Select a processed document to inspect its topics and prerequisites.</p></div></div>
           <div id="graph-content" class="graph-content"><div class="empty-state">The selected document’s graph will appear here.</div></div>
         </section>
         <section class="workspace">
-          <div class="intro">
-            <div class="eyebrow">FILE WORKSPACE</div>
-            <h1>Upload a file</h1>
-            <p>Upload a PDF textbook or lecture notes. Its chunks are saved in PostgreSQL, then choose a prerequisite knowledge graph or a linear reading path.</p>
-          </div>
-
-          <p id="db-status" class="db-status"><i></i> Checking storage…</p>
-
-          <label class="upload-box" id="upload-box" for="file-input">
-            <span class="upload-icon">↑</span>
-            <strong>Choose a file to upload</strong>
-            <span>or drag and drop it here</span>
-            <span class="file-types">PDF files up to 20 MB</span>
-            <input id="file-input" type="file" accept="application/pdf,.pdf">
-          </label>
-
-          <div class="process-controls">
-            <label>Document type<select id="document-kind"><option value="textbook">Textbook</option><option value="lecture_notes">Lecture notes</option></select></label>
-            <label>Output<select id="output-mode"><option value="knowledge_graph">Knowledge graph</option><option value="linear">Linear reading path</option></select></label>
-            <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
-            <button id="process-button" type="button" disabled>Build knowledge graph</button>
-          </div>
-
-          <section id="processing-progress" class="processing-progress" aria-live="polite" hidden>
-            <div class="progress-heading"><strong id="progress-stage">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
-            <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress"></progress>
-            <p id="progress-message">Waiting to start.</p>
-            <ol id="progress-log" class="progress-log" aria-live="polite"></ol>
-          </section>
-
           <section class="agent-chat" aria-labelledby="agent-title">
             <div class="agent-heading"><div><h2 id="agent-title">Ask the agent</h2><p>Ask about the selected document. The agent can inspect its graph and source passages.</p></div><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div>
             <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty">Select a processed document, then send a question.</div></div>
             <form id="agent-form" class="agent-form"><textarea id="agent-input" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
           </section>
-          <p id="demo-note" class="demo-note">Select a PDF, then choose an output. The knowledge graph is stored in Neo4j; the linear reading path is downloaded as a CSV.</p>
+
+          <section class="upload-panel" aria-labelledby="upload-title">
+            <div class="upload-heading"><div class="eyebrow">FILE WORKSPACE</div><h1 id="upload-title">Upload a file</h1><p>PDF textbook or lecture notes</p></div>
+            <p id="db-status" class="db-status"><i></i> Checking storage…</p>
+            <label class="upload-box" id="upload-box" for="file-input">
+              <span class="upload-icon">↑</span>
+              <strong>Choose a PDF</strong>
+              <span>or drop it here</span>
+              <span id="selected-file-name" class="selected-file-name" hidden></span>
+              <span class="file-types">PDF files up to 20 MB</span>
+              <input id="file-input" type="file" accept="application/pdf,.pdf">
+            </label>
+            <div class="process-controls">
+              <label>Document type<select id="document-kind"><option value="textbook">Textbook</option><option value="lecture_notes">Lecture notes</option></select></label>
+              <label>Output<select id="output-mode"><option value="knowledge_graph">Knowledge graph</option><option value="linear">Linear reading path</option></select></label>
+              <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
+              <button id="process-button" type="button" disabled>Build knowledge graph</button>
+            </div>
+            <section id="processing-progress" class="processing-progress" aria-live="polite" hidden>
+              <div class="progress-heading"><strong id="progress-stage">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
+              <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress"></progress>
+              <p id="progress-message">Waiting to start.</p>
+              <ol id="progress-log" class="progress-log" aria-live="polite"></ol>
+            </section>
+            <p id="demo-note" class="demo-note">The graph is stored in Neo4j; reading paths are downloaded as CSV.</p>
+          </section>
+
+          <section id="files-panel" class="workspace-files" aria-labelledby="files-title">
+            <div class="section-heading"><div><h2 id="files-title">Files</h2><p>Uploads and downloadable results</p></div><span id="file-count" class="count">0 files</span></div>
+            <div id="file-list" class="file-list"><div class="empty-state">Files you upload will appear here.</div></div>
+          </section>
         </section>
       </main>
     </div>

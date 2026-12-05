@@ -46,6 +46,6 @@ generated chunks, outline, tree, and atoms.
 
 ## Setup
 
-Install Python dependencies from the repository root with `uv sync`; the embedding stack can be installed with `uv pip install sentence-transformers`. Configure `DATABASE_URL`, `OPENROUTER_API_KEY`, and the `NEO4J_*` values in the root `.env` file. To use a locally downloaded embedding model instead of the default Hugging Face download, set `EMBEDDING_MODEL_NAME` to its directory (for example `models/bge-large-en-v1.5`).
+Install Python dependencies from the repository root with `uv sync`. Configure `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN`, and the `NEO4J_*` values in the root `.env` file. PDF chunk embeddings use Cloudflare Workers AI (`@cf/baai/bge-large-en-v1.5` by default); no Hugging Face token or local embedding-model download is needed.
 
 For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
