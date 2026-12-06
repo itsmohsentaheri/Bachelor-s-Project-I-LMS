@@ -7,6 +7,14 @@ import re
 import sys
 from pathlib import Path
 
+# Quiz questions and chat replies can contain non-ASCII symbols.
+# Python inherits the Windows console code page when stdout is piped by Node,
+# so force UTF-8 before emitting the JSON response.
+for _stream in (sys.stdout, sys.stderr):
+    reconfigure = getattr(_stream, "reconfigure", None)
+    if reconfigure:
+        reconfigure(encoding="utf-8", errors="replace")
+
 project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])).resolve()
 agent_root = project / "src" / "agent"
 graph_package = agent_root / "gen_graph"

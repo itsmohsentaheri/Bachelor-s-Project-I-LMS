@@ -12,6 +12,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+# Node sends UTF-8 JSON over pipes. Windows' active console code page may not
+# represent punctuation present in imported node labels, so use UTF-8 for both
+# directions and keep diagnostics from failing on an unexpected surrogate.
+for _stream in (sys.stdin, sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
 project = Path(__import__("os").environ["BACHELOR_PROJECT_DIR"])
 sys.path.insert(0, str(project / "src" / "agent" / "gen_graph"))
 
@@ -211,16 +218,17 @@ def main() -> None:
     import os
     load_dotenv(project / ".env")
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        conn.executemany(
-            """INSERT INTO book_chunks (chunk_id, source_id, source_title, page_number, content, token_count, embedding)
-               VALUES (%s, %s, %s, 1, %s, %s, NULL)
-               ON CONFLICT (chunk_id) DO UPDATE SET source_id = EXCLUDED.source_id,
-                 source_title = EXCLUDED.source_title, content = EXCLUDED.content,
-                 token_count = EXCLUDED.token_count, embedding = NULL""",
-            [(chunk_id, source_id, course, f"{atom['title']}. {atom['learning_objective']}",
-              max(1, len((atom['title'] + atom['learning_objective']).split())))
-             for atom, chunk_id in zip(nodes, chunk_ids)],
-        )
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                """INSERT INTO book_chunks (chunk_id, source_id, source_title, page_number, content, token_count, embedding)
+                   VALUES (%s, %s, %s, 1, %s, %s, NULL)
+                   ON CONFLICT (chunk_id) DO UPDATE SET source_id = EXCLUDED.source_id,
+                     source_title = EXCLUDED.source_title, content = EXCLUDED.content,
+                     token_count = EXCLUDED.token_count, embedding = NULL""",
+                [(chunk_id, source_id, course, f"{atom['title']}. {atom['learning_objective']}",
+                  max(1, len((atom['title'] + atom['learning_objective']).split())))
+                 for atom, chunk_id in zip(nodes, chunk_ids)],
+            )
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=["temp_id", "title", "root", "learning_objective", "type", "difficulty_weight", "estimated_time_min", "prerequisites"])
     writer.writeheader()
