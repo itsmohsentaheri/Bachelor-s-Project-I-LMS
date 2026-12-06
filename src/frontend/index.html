@@ -26,7 +26,7 @@
         </section>
         <section class="workspace">
           <section class="agent-chat" aria-labelledby="agent-title">
-            <div class="agent-heading"><div><h2 id="agent-title">Ask the agent</h2><p>Ask about the selected document. The agent can inspect its graph and source passages.</p></div><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div>
+            <div class="agent-heading"><div><h2 id="agent-title">Ask the agent</h2><p>Ask about the selected document. The agent can inspect its graph and source passages.</p></div><div class="agent-actions"><button id="start-quiz" type="button" disabled>Take a quiz</button><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
             <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty">Select a processed document, then send a question.</div></div>
             <form id="agent-form" class="agent-form"><textarea id="agent-input" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
           </section>

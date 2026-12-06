@@ -54,6 +54,17 @@ def main() -> None:
     request = json.load(sys.stdin)
     document_id = request.get("document_id")
     authorized = authorize_document(document_id)
+    if request.get("action") in ("quiz_generate", "quiz_submit"):
+        from process.stages.stage_01_quiz import assess, generate
+        chat_id = request.get("chat_id")
+        if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
+            raise ValueError("A valid chat id is required for the quiz.")
+        if request["action"] == "quiz_generate":
+            result = generate(document_id, chat_id)
+        else:
+            result = assess(document_id, chat_id, request.get("quiz_id", ""), request.get("answers", []))
+        print(json.dumps({"ok": True, **result}, ensure_ascii=False))
+        return
     if request.get("action") == "graph":
         result = dispatch_tool("read_graph", {}, document_id)
         print(json.dumps({"ok": True, "graph": result}, ensure_ascii=False))

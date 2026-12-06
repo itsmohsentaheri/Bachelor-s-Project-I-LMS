@@ -364,7 +364,7 @@ async function processUpload(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph') {
+  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST for agent requests.' });
     try {
       const payload = await readJson(req);
@@ -377,13 +377,29 @@ const server = http.createServer(async (req, res) => {
       }
       const request = url.pathname.endsWith('/graph')
         ? { action: 'graph', document_id: payload.document_id }
-        : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
+        : url.pathname.endsWith('/quiz')
+          ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, answers: payload.answers }
+          : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
+      if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
       const result = await runAgentRequest(request);
       return json(res, 200, result);
     } catch (error) {
       const status = error.status || (/not available to the agent/i.test(error.message) ? 403 : 500);
       return json(res, status, { error: status === 500 ? error.message || 'Agent request failed.' : error.message });
     }
+  }
+  if (url.pathname === '/api/agent/quiz-report') {
+    if (req.method !== 'GET') return json(res, 405, { error: 'Use GET to download the quiz report.' });
+    const chatId = url.searchParams.get('chat_id') || '';
+    const documentId = url.searchParams.get('document_id') || '';
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[a-f0-9]{64}$/.test(documentId)) return json(res, 400, { error: 'Invalid quiz report request.' });
+    const report = path.resolve(project, '.agent_chats', chatId, 'documents', documentId, 'quiz.md');
+    try {
+      report.startsWith(path.resolve(project, '.agent_chats') + path.sep) || (() => { throw new Error('Invalid path'); })();
+      const content = await fs.readFile(report);
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': 'attachment; filename="quiz.md"' });
+      return res.end(content);
+    } catch { return json(res, 404, { error: 'Quiz report is not ready.' }); }
   }
   if (url.pathname === '/api/process') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to process a PDF.' });

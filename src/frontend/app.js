@@ -22,6 +22,7 @@ const agentMessages = document.getElementById('agent-messages');
 const agentDocument = document.getElementById('agent-document');
 const agentSend = document.getElementById('agent-send');
 const filesPanel = document.getElementById('files-panel');
+const startQuizButton = document.getElementById('start-quiz');
 const graphPanel = document.getElementById('graph-panel');
 const savedState = (() => { try { return JSON.parse(localStorage.getItem('lms-workspace') || '{}'); } catch { return {}; } })();
 let chats = Array.isArray(savedState.chats) ? savedState.chats : [];
@@ -31,6 +32,7 @@ let uploads = [];
 let selected = null;
 let dbReady = false;
 let lastHistoryKey = '';
+let activeQuiz = null;
 
 function saveWorkspace() {
   localStorage.setItem('lms-workspace', JSON.stringify({ chats, documents: savedDocs, activeChatId }));
@@ -70,9 +72,11 @@ function renderAgentMessages() {
   }
   agentDocument.value = chat?.documentId || '';
   agentSend.disabled = !chat?.documentId;
+  startQuizButton.disabled = !chat?.documentId;
 }
 
 function activateChat(id) {
+  activeQuiz = null;
   activeChatId = id;
   const chat = activeChat();
   selected = uploads.find(item => item.chatId === id) || null;
@@ -233,7 +237,8 @@ function addFiles(files) {
 function renderFiles() {
   const liveIds = new Set(uploads.map(item => item.result?.documentId).filter(Boolean));
   const archivedDocs = savedDocs.filter(doc => !liveIds.has(doc.id));
-  count.textContent = `${uploads.length + archivedDocs.length} ${(uploads.length + archivedDocs.length) === 1 ? 'file' : 'files'}`;
+  const totalFiles = uploads.length + archivedDocs.length + uploads.filter(item => item.quizReport).length;
+  count.textContent = `${totalFiles} ${totalFiles === 1 ? 'file' : 'files'}`;
   fileList.replaceChildren();
   if (!uploads.length && !archivedDocs.length) {
     const empty = document.createElement('div');
@@ -270,26 +275,122 @@ function renderFiles() {
       row.append(link);
     }
     fileList.append(row);
+    if (item.quizReport) {
+      const reportRow = document.createElement('div'); reportRow.className = 'file-row';
+      const reportIcon = document.createElement('span'); reportIcon.className = 'file-icon'; reportIcon.textContent = 'MD';
+      const reportInfo = document.createElement('div'); reportInfo.className = 'file-info';
+      const reportName = document.createElement('div'); reportName.className = 'file-name'; reportName.textContent = 'quiz.md';
+      const reportMeta = document.createElement('div'); reportMeta.className = 'file-meta'; reportMeta.textContent = 'Learner assessment · quiz report';
+      reportInfo.append(reportName, reportMeta);
+      const reportLink = document.createElement('a'); reportLink.className = 'download'; reportLink.href = item.quizReport; reportLink.download = 'quiz.md'; reportLink.textContent = 'Download';
+      reportRow.append(reportIcon, reportInfo, reportLink); fileList.append(reportRow);
+    }
   }
   for (const doc of archivedDocs) {
     const row = document.createElement('div');
     row.className = 'file-row';
     const icon = document.createElement('span');
     icon.className = 'file-icon';
-    icon.textContent = 'PDF';
+    icon.textContent = doc.quizReport ? 'MD' : 'PDF';
     const info = document.createElement('div');
     info.className = 'file-info';
     const name = document.createElement('div');
     name.className = 'file-name';
-    name.textContent = doc.name;
+    name.textContent = doc.quizReport ? 'quiz.md' : doc.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = 'Saved document · available to agent';
+    meta.textContent = doc.quizReport ? 'Learner assessment · quiz report' : 'Saved document · available to agent';
     info.append(name, meta);
     row.append(icon, info);
+    if (doc.quizReport) {
+      const link = document.createElement('a'); link.className = 'download'; link.href = doc.quizReport; link.download = 'quiz.md'; link.textContent = 'Download'; row.append(link);
+    }
     fileList.append(row);
   }
 }
+
+async function quizRequest(action, extra = {}) {
+  const chat = activeChat();
+  const response = await fetch('/api/agent/quiz', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...extra }) });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || 'The quiz request failed.');
+  return body;
+}
+
+function renderQuiz() {
+  if (!activeQuiz) return;
+  agentMessages.replaceChildren();
+  const card = document.createElement('section');
+  card.className = 'quiz-card';
+  const heading = document.createElement('div');
+  heading.className = 'quiz-progress';
+  heading.textContent = activeQuiz.review
+    ? `Results · ${activeQuiz.result.score} of ${activeQuiz.result.total} correct`
+    : `Question ${activeQuiz.index + 1} of ${activeQuiz.questions.length}`;
+  card.append(heading);
+  if (activeQuiz.loading) {
+    const p = document.createElement('p'); p.textContent = 'Preparing questions from the full document…'; card.append(p);
+  } else if (activeQuiz.error) {
+    const p = document.createElement('p'); p.textContent = activeQuiz.error; card.append(p);
+  } else if (activeQuiz.review) {
+    const score = document.createElement('h3'); score.textContent = `You scored ${activeQuiz.result.score}/${activeQuiz.result.total}`; card.append(score);
+    activeQuiz.questions.forEach((q, i) => {
+      const block = document.createElement('article'); block.className = 'quiz-review';
+      const prompt = document.createElement('strong'); prompt.textContent = `${i + 1}. ${q.question}`;
+      const details = document.createElement('p');
+      const answer = activeQuiz.result.review[i];
+      details.textContent = `Your answer: ${answer.selected} · Correct answer: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`;
+      block.append(prompt, details); card.append(block);
+    });
+    const link = document.createElement('a'); link.className = 'quiz-report-link'; link.href = activeQuiz.result.report_url; link.download = 'quiz.md'; link.textContent = 'Download quiz.md'; card.append(link);
+  } else {
+    const q = activeQuiz.questions[activeQuiz.index];
+    const title = document.createElement('h3'); title.textContent = q.question; card.append(title);
+    const options = document.createElement('div'); options.className = 'quiz-options';
+    for (const letter of 'ABCD') {
+      const label = document.createElement('label'); label.className = 'quiz-option';
+      const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'quiz-answer'; radio.value = letter; radio.checked = activeQuiz.answers[activeQuiz.index] === letter;
+      radio.addEventListener('change', () => { activeQuiz.answers[activeQuiz.index] = letter; renderQuiz(); });
+      const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`;
+      label.append(radio, text); options.append(label);
+    }
+    card.append(options);
+    const controls = document.createElement('div'); controls.className = 'quiz-controls';
+    if (activeQuiz.index > 0) { const back = document.createElement('button'); back.type = 'button'; back.textContent = 'Previous'; back.addEventListener('click', () => { activeQuiz.index--; renderQuiz(); }); controls.append(back); }
+    const next = document.createElement('button'); next.type = 'button'; next.className = 'primary'; next.textContent = activeQuiz.index === activeQuiz.questions.length - 1 ? 'Finish quiz' : 'Next';
+    next.disabled = !activeQuiz.answers[activeQuiz.index];
+    next.addEventListener('click', async () => {
+      if (activeQuiz.index < activeQuiz.questions.length - 1) { activeQuiz.index++; renderQuiz(); return; }
+      next.disabled = true; next.textContent = 'Reviewing…';
+      try {
+        activeQuiz.result = await quizRequest('quiz_submit', { quiz_id: activeQuiz.quizId, answers: activeQuiz.answers });
+        activeQuiz.review = true;
+        const chat = activeChat(); if (chat) chat.quizReport = activeQuiz.result.report_url;
+        const savedDoc = savedDocs.find(doc => doc.id === chat?.documentId);
+        if (savedDoc) savedDoc.quizReport = activeQuiz.result.report_url;
+        saveWorkspace();
+        const upload = uploads.find(item => item.result?.documentId === chat?.documentId);
+        if (upload) upload.quizReport = activeQuiz.result.report_url;
+        renderFiles();
+      } catch (error) { activeQuiz.error = error.message; }
+      renderQuiz();
+    }); controls.append(next); card.append(controls);
+  }
+  agentMessages.append(card);
+}
+
+startQuizButton.addEventListener('click', async () => {
+  startQuizButton.disabled = true;
+  activeQuiz = { loading: true, index: 0, answers: [], questions: [] };
+  renderQuiz();
+  try {
+    const quiz = await quizRequest('quiz_generate');
+    activeQuiz = { quizId: quiz.quiz_id, questions: quiz.questions, answers: [], index: 0, review: false };
+  } catch (error) { activeQuiz = { error: error.message, questions: [], answers: [] }; }
+  renderQuiz();
+  startQuizButton.disabled = !activeChat()?.documentId;
+});
 
 input.addEventListener('change', event => {
   addFiles(Array.from(event.target.files || []));
