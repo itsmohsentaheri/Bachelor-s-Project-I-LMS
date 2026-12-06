@@ -23,6 +23,8 @@ const agentDocument = document.getElementById('agent-document');
 const agentSend = document.getElementById('agent-send');
 const filesPanel = document.getElementById('files-panel');
 const startQuizButton = document.getElementById('start-quiz');
+const graphFileInput = document.getElementById('graph-file-input');
+const graphImportButton = document.getElementById('graph-import-button');
 const graphPanel = document.getElementById('graph-panel');
 const savedState = (() => { try { return JSON.parse(localStorage.getItem('lms-workspace') || '{}'); } catch { return {}; } })();
 let chats = Array.isArray(savedState.chats) ? savedState.chats : [];
@@ -83,7 +85,7 @@ function activateChat(id) {
   renderSelectedFileName();
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   document.querySelectorAll('.chat-item').forEach((entry, index) => entry.classList.toggle('active', chats[index]?.id === id));
-  processButton.disabled = !selected;
+  processButton.disabled = !selected || !selected.file.name.toLowerCase().endsWith('.pdf');
   saveWorkspace();
   renderChats();
   renderAgentMessages();
@@ -291,7 +293,7 @@ function renderFiles() {
     row.className = 'file-row';
     const icon = document.createElement('span');
     icon.className = 'file-icon';
-    icon.textContent = doc.quizReport ? 'MD' : 'PDF';
+    icon.textContent = doc.quizReport ? 'MD' : doc.graphDownloadUrl ? 'CSV' : 'PDF';
     const info = document.createElement('div');
     info.className = 'file-info';
     const name = document.createElement('div');
@@ -299,11 +301,13 @@ function renderFiles() {
     name.textContent = doc.quizReport ? 'quiz.md' : doc.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = doc.quizReport ? 'Learner assessment · quiz report' : 'Saved document · available to agent';
+    meta.textContent = doc.quizReport ? 'Learner assessment · quiz report' : doc.graphDownloadUrl ? 'Imported graph · available to agent' : 'Saved document · available to agent';
     info.append(name, meta);
     row.append(icon, info);
     if (doc.quizReport) {
       const link = document.createElement('a'); link.className = 'download'; link.href = doc.quizReport; link.download = 'quiz.md'; link.textContent = 'Download'; row.append(link);
+    } else if (doc.graphDownloadUrl) {
+      const link = document.createElement('a'); link.className = 'download'; link.href = doc.graphDownloadUrl; link.download = 'imported-graph.csv'; link.textContent = 'Download'; row.append(link);
     }
     fileList.append(row);
   }
@@ -395,6 +399,42 @@ startQuizButton.addEventListener('click', async () => {
 input.addEventListener('change', event => {
   addFiles(Array.from(event.target.files || []));
   input.value = '';
+});
+graphImportButton.addEventListener('click', () => graphFileInput.click());
+graphFileInput.addEventListener('change', async () => {
+  const file = graphFileInput.files?.[0];
+  graphFileInput.value = '';
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) { notice.textContent = 'Graph files must be smaller than 20 MB.'; return; }
+  graphImportButton.disabled = true;
+  graphImportButton.textContent = 'Importing graph…';
+  notice.textContent = 'Validating the graph and publishing it to Neo4j…';
+  try {
+    const response = await fetch('/api/graph-upload', { method: 'POST', headers: {
+      'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name)
+    }, body: file });
+    const responseText = await response.text();
+    let body;
+    try { body = JSON.parse(responseText); }
+    catch { throw new Error(/method not allowed|not found/i.test(responseText)
+      ? 'The running server does not have the graph import route yet. Restart the LMS backend, then try again.'
+      : `The server returned an unexpected response (${response.status}).`); }
+    if (!response.ok) throw new Error(body.error || 'The graph import failed.');
+    const chat = createChat(file.name, body.document_id);
+    chat.documentId = body.document_id;
+    const csvBlob = new Blob([body.csv], { type: 'text/csv;charset=utf-8' });
+    const item = { file, result: { url: body.download_url, name: `${file.name.replace(/\.[^.]+$/, '')}-graph.csv`, size: csvBlob.size, mode: 'knowledge_graph', documentId: body.document_id }, state: 'Graph imported', chatId: chat.id };
+    uploads.unshift(item); selected = item;
+    const saved = savedDocs.find(doc => doc.id === body.document_id);
+    if (saved) { saved.name = file.name; saved.graphDownloadUrl = body.download_url; }
+    else savedDocs.unshift({ id: body.document_id, name: file.name, graphDownloadUrl: body.download_url });
+    processButton.disabled = true;
+    saveWorkspace(); renderChats(); renderDocumentOptions(); renderAgentMessages(); renderFiles();
+    const cycleNote = body.removed_cycle_edges ? ` Removed ${body.removed_cycle_edges} cycle-forming link${body.removed_cycle_edges === 1 ? '' : 's'}.` : '';
+    notice.textContent = `Imported ${body.nodes} nodes and ${body.edges} edges.${cycleNote} The graph is ready in the agent, quiz, and graph view.`;
+    loadGraph(false);
+  } catch (error) { notice.textContent = error.message; }
+  finally { graphImportButton.disabled = false; graphImportButton.textContent = 'Import an existing graph'; }
 });
 for (const eventName of ['dragenter', 'dragover']) uploadBox.addEventListener(eventName, event => {
   event.preventDefault();

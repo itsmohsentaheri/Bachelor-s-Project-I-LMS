@@ -53,6 +53,10 @@ h1 { margin: 0; font-size: 27px; letter-spacing: -.7px; font-weight: 650; }
 .process-controls label:nth-of-type(3), .process-controls button { grid-column: 1 / -1; }
 .process-controls button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: #4267d5; color: #fff; cursor: pointer; font-size: 12px; }
 .process-controls button:disabled { opacity: .5; cursor: not-allowed; }
+.graph-import-controls { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eef0f4; }
+.graph-import-controls button { min-height: 34px; padding: 0 11px; border: 1px solid #dfe4ee; border-radius: 6px; background: #fff; color: #394b80; font: inherit; font-size: 11px; cursor: pointer; }
+.graph-import-controls button:disabled { opacity: .5; cursor: wait; }
+.graph-import-controls span { color: #9298a2; font-size: 10px; }
 .processing-progress { margin-top: 14px; padding: 13px 14px; border: 1px solid #e3e7ef; border-radius: 7px; background: #fafbfe; }
 .processing-progress[hidden] { display: none; }
 .progress-heading { display: flex; justify-content: space-between; gap: 12px; color: #3d4655; font-size: 11px; }

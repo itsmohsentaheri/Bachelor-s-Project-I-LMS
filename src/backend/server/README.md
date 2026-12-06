@@ -2,6 +2,8 @@
 
 The web app accepts PDF textbooks or lecture notes. After upload, Stage 0 extracts chunks; this backend creates embeddings and stores the chunks in PostgreSQL/pgvector. The graph stages retrieve only chunks from that upload. The user chooses a prerequisite knowledge graph (published to Neo4j) or a linear reading path (downloaded as CSV); both return a downloadable CSV.
 
+You can also import an existing graph from the workspace with **Import an existing graph**. Supported formats are the project's exported node CSV (including `temp_id`, `title`, `root`, and optional `prerequisites`), edge-list CSV (`from`/`to` or `source`/`target`), JSON (`nodes` and `edges` arrays), and GraphML. Graph edges point from prerequisite to dependent topic. Imported graphs are checked for malformed endpoints and cycles, then published to Neo4j and made available to the graph viewer, tutor, and quiz. The workspace keeps a normalized CSV download.
+
 ## Storage
 
 - **PostgreSQL + pgvector** stores ordinary LMS data and uploaded PDF chunks with their embeddings. The backend creates the chunk table and index when needed.

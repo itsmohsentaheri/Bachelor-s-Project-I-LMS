@@ -161,6 +161,32 @@ function runAgentRequest(payload) {
   });
 }
 
+function runGraphImport(filename, contentBase64) {
+  return new Promise((resolve, reject) => {
+    const python = findPython();
+    const agent = path.resolve(project, 'src', 'agent');
+    const genGraph = path.join(agent, 'gen_graph');
+    const env = { ...process.env, BACHELOR_PROJECT_DIR: project,
+      PYTHONPATH: [agent, genGraph, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+    const child = spawn(python, [path.join(root, 'import_graph.py')], { cwd: project, env, windowsHide: true });
+    let stdout = '', stderr = '';
+    const timer = setTimeout(() => child.kill(), 3 * 60 * 1000);
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+    child.stdout.on('data', data => { stdout = (stdout + data).slice(-20 * 1024 * 1024); });
+    child.stderr.on('data', data => { stderr = (stderr + data).slice(-4000); });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      const line = stdout.trim().split(/\r?\n/).reverse().find(item => item.startsWith('{'));
+      let result;
+      try { result = JSON.parse(line || ''); } catch { return reject(new Error(stderr.trim() || 'The graph importer returned an invalid response.')); }
+      if (code !== 0 || !result.ok) return reject(new Error(result.error || stderr.trim() || 'The graph import failed.'));
+      resolve(result);
+    });
+    child.stdin.end(JSON.stringify({ filename, content_base64: contentBase64 }));
+  });
+}
+
 // Probe PostgreSQL and Neo4j so connection problems appear before an upload.
 function databaseStatus() {
   return new Promise(resolve => {
@@ -364,6 +390,39 @@ async function processUpload(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/graph-upload') {
+    if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to import a graph.' });
+    const filename = decodeURIComponent(String(req.headers['x-file-name'] || 'graph.csv')).slice(0, 255);
+    const chunks = []; let size = 0;
+    try {
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > maxUpload) return json(res, 413, { error: 'Graph files must be smaller than 20 MB.' });
+        chunks.push(chunk);
+      }
+      if (!size) return json(res, 400, { error: 'Choose a non-empty graph file.' });
+      const contentBase64 = Buffer.concat(chunks).toString('base64');
+      const result = await runGraphImport(filename, contentBase64);
+      const exportDir = path.join(project, '.graph_imports');
+      await fs.mkdir(exportDir, { recursive: true });
+      await fs.writeFile(path.join(exportDir, `${result.document_id}.csv`), result.csv, 'utf8');
+      result.download_url = `/api/graph-download?id=${result.document_id}`;
+      return json(res, 200, result);
+    } catch (error) {
+      console.error('Graph import failed:', error);
+      return json(res, 500, { error: error.message || 'The graph could not be imported.' });
+    }
+  }
+  if (url.pathname === '/api/graph-download') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Use GET to download the graph.' });
+    const id = url.searchParams.get('id') || '';
+    if (!/^[a-f0-9]{64}$/.test(id)) return json(res, 400, { error: 'Invalid graph id.' });
+    try {
+      const content = await fs.readFile(path.join(project, '.graph_imports', `${id}.csv`));
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="imported-graph.csv"' });
+      return res.end(req.method === 'HEAD' ? undefined : content);
+    } catch { return json(res, 404, { error: 'Imported graph export was not found.' }); }
+  }
   if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST for agent requests.' });
     try {

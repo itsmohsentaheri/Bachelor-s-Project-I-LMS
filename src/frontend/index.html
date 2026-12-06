@@ -48,6 +48,11 @@
               <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
               <button id="process-button" type="button" disabled>Build knowledge graph</button>
             </div>
+            <div class="graph-import-controls">
+              <input id="graph-file-input" type="file" accept=".csv,.json,.jsonld,.graphml,.xml,text/csv,application/json,application/graphml+xml" hidden>
+              <button id="graph-import-button" type="button">Import an existing graph</button>
+              <span>CSV, JSON, or GraphML · up to 20 MB</span>
+            </div>
             <section id="processing-progress" class="processing-progress" aria-live="polite" hidden>
               <div class="progress-heading"><strong id="progress-stage">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
               <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress"></progress>
