@@ -16,7 +16,7 @@ from process.stages import stage_02_03_course as course
 
 class CourseTest(unittest.TestCase):
   def test_atom_requires_teaching_and_passing_agent_test(self):
-    graph = {"course": "Example", "topics": [
+    graph = {"course": "Example", "mode": "linear", "topics": [
         {"node_id": "atom-1", "title": "One", "learning_objective": "Understand one"},
         {"node_id": "atom-2", "title": "Two", "learning_objective": "Understand two"}]}
     questions = [{"question": f"Question {i}", "options": {k: k for k in "ABCD"},
@@ -25,14 +25,12 @@ class CourseTest(unittest.TestCase):
          patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
          patch.object(course, "_load_graph", return_value=graph), \
          patch.object(course, "_source", return_value="[Page 1] Source passage"), \
+         patch.object(course, "_chapter_source", return_value="[Page 1] Source passage"), \
          patch.object(course, "update_user_path"), \
          patch.object(course, "_complete", side_effect=lambda system, *_: json.dumps({"questions": questions})
                       if "assessment agent" in system else "A lesson [Page 1]"):
         document_id, chat_id = "a" * 64, "chat-12345"
-        self.assertFalse(course.read(document_id, chat_id)["opening_complete"])
-        with self.assertRaises(ValueError):
-            course.teach(document_id, chat_id, "atom-1")
-        course.mark_quiz(document_id, chat_id, False)
+        self.assertTrue(course.read(document_id, chat_id)["opening_complete"])
         course.teach(document_id, chat_id, "atom-1")
         public_test = course.test(document_id, chat_id, "atom-1")["atoms"][0]["test"]
         self.assertNotIn("answer", public_test["questions"][0])
@@ -43,7 +41,12 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(course.submit(document_id, chat_id, "atom-1", test_id, ["A"] * 3)["atoms"][0]["status"], "complete")
         course.teach(document_id, chat_id, "atom-2")
         test_id = course.test(document_id, chat_id, "atom-2")["atoms"][1]["test"]["id"]
-        self.assertTrue(course.submit(document_id, chat_id, "atom-2", test_id, ["A"] * 3)["ready_for_final"])
+        result = course.submit(document_id, chat_id, "atom-2", test_id, ["A"] * 3)
+        self.assertFalse(result["ready_for_final"])
+        chapter = result["chapters"][0]
+        quiz = course.chapter_quiz(document_id, chat_id, chapter["title"])["chapters"][0]["quiz"]
+        self.assertTrue(course.chapter_submit(document_id, chat_id, chapter["title"],
+                                              quiz["id"], ["A"] * len(quiz["questions"]))["ready_for_final"])
         self.assertEqual(course.read(document_id, chat_id)["atoms"][0]["attempts"], 2)
 
   def test_linear_course_gates_chapters_behind_a_chapter_quiz(self):
@@ -110,6 +113,53 @@ class CourseTest(unittest.TestCase):
         result = course.chapter_submit(document_id, chat_id, "Chapter 2",
                                        chapter_quiz["id"], ["A"] * course.CHAPTER_QUIZ_SIZE)
         self.assertTrue(result["ready_for_final"])
+
+  def test_knowledge_graph_onboarding_builds_a_personalized_plan(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": "a1", "title": "One", "learning_objective": "Understand one",
+         "topic": "Chapter 1", "chunk_ids": ["c1"]},
+        {"node_id": "a2", "title": "Two", "learning_objective": "Understand two",
+         "topic": "Chapter 1", "chunk_ids": ["c2"]},
+        {"node_id": "b1", "title": "Three", "learning_objective": "Understand three",
+         "topic": "Chapter 2", "chunk_ids": ["c3"]}]}
+    plan = {"chapters": [{"title": "Goal phase", "atom_ids": ["b1", "a1"],
+                          "why": "Start with the goal"}],
+            "rationale": "Personalized order."}
+
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course, "_source", return_value="[Page 1] Source passage"), \
+         patch.object(course, "_chapter_source", return_value="[Page 1] Source passage"), \
+         patch.object(course, "update_user_path"), \
+         patch.object(course, "_complete", return_value="A lesson [Page 1]"), \
+         patch.object(course.onboarding, "start",
+                      return_value={"reply": "What do you want to learn?", "done": False, "profile": {}}), \
+         patch.object(course.onboarding, "reply",
+                      return_value={"reply": "Thanks — I have enough.", "done": True,
+                                    "profile": {"goals": ["build a model"]}}), \
+         patch.object(course.onboarding, "build_plan", return_value=plan):
+        document_id, chat_id = "c" * 64, "chat-12345"
+        roadmap = course.read(document_id, chat_id)
+        self.assertEqual(roadmap["onboarding"]["status"], "not_started")
+        with self.assertRaises(ValueError):
+            course.teach(document_id, chat_id, "a1")
+
+        roadmap = course.onboarding_start(document_id, chat_id)
+        self.assertEqual(roadmap["onboarding"]["status"], "in_progress")
+        self.assertEqual(len(roadmap["onboarding"]["messages"]), 1)
+
+        roadmap = course.onboarding_reply(document_id, chat_id, "I want to build a model")
+        self.assertEqual(roadmap["onboarding"]["status"], "complete")
+        self.assertEqual(roadmap["chapters"][0]["title"], "Goal phase")
+        self.assertEqual(roadmap["chapters"][0]["atom_ids"], ["b1", "a1"])
+
+        course.teach(document_id, chat_id, "b1")
+        atom = next(item for item in course.read(document_id, chat_id)["atoms"]
+                    if item["node_id"] == "b1")
+        self.assertTrue(atom["lesson"])
+        with self.assertRaises(ValueError):
+            course.teach(document_id, chat_id, "a2")
 
 
 if __name__ == "__main__":

@@ -116,6 +116,9 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .course-card button { min-height: 34px; padding: 7px 12px; border: 1px solid #dfe4ee; border-radius: 6px; background: #fff; color: #394b80; cursor: pointer; }
 .course-card button.primary { border-color: #4267d5; background: #4267d5; color: #fff; }
 .course-card button:disabled { opacity: .5; cursor: wait; }
+.onboarding-messages { display: flex; flex-direction: column; gap: 9px; max-height: 340px; overflow-y: auto; margin: 10px 0; padding: 4px; }
+.onboarding-form { display: grid; gap: 8px; margin-top: 10px; }
+.onboarding-form textarea { width: 100%; padding: 10px; border: 1px solid #dfe4ee; border-radius: 7px; font: inherit; color: #343a46; resize: vertical; }
 .course-error { color: #a03a35 !important; }
 .atom-test { display: grid; gap: 14px; margin-top: 20px; }
 .atom-test fieldset { display: grid; gap: 7px; margin: 0; padding: 12px; border: 1px solid #e5e8ee; border-radius: 7px; }

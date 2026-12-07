@@ -22,7 +22,7 @@ from pathlib import Path
 from threading import RLock
 
 from agent_tools import _fetch_chunks, _load_graph, _search_chunks
-from process.stages import book_questions
+from process.stages import book_questions, onboarding
 from process.stages.stage_01_quiz import _complete
 from user_path import update_user_path
 
@@ -41,6 +41,41 @@ def _is_linear(graph: dict) -> bool:
     return (graph.get("mode") or "").strip().lower() == "linear"
 
 
+def _onboarding_state(state: dict) -> dict:
+    return state.setdefault("onboarding", {
+        "status": "not_started", "messages": [], "profile": {}, "plan": None,
+    })
+
+
+def _onboarding_complete(state: dict) -> bool:
+    return _onboarding_state(state).get("status") == "complete"
+
+
+def _chapters_mode(state: dict, graph: dict) -> bool:
+    return _is_linear(graph) or _onboarding_complete(state)
+
+
+def _chapters_for(state: dict, graph: dict) -> list[dict]:
+    """Use the personalized plan when onboarding produced one, else the book order."""
+    if _onboarding_complete(state):
+        plan = _onboarding_state(state).get("plan") or {}
+        atoms_by_id = {topic["node_id"]: topic for topic in graph.get("topics", [])}
+        chapters: list[dict] = []
+        for item in plan.get("chapters", []):
+            atoms = [atoms_by_id[atom_id] for atom_id in item.get("atom_ids", [])
+                     if atom_id in atoms_by_id]
+            if atoms:
+                chapters.append({
+                    "title": item.get("title") or f"Phase {len(chapters) + 1}",
+                    "index": len(chapters),
+                    "atoms": atoms,
+                    "why": item.get("why", ""),
+                })
+        if chapters:
+            return chapters
+    return _group_chapters(graph)
+
+
 def _group_chapters(graph: dict) -> list[dict]:
     """Atoms grouped by their parent topic, in table-of-contents order."""
     chapters: list[dict] = []
@@ -56,15 +91,15 @@ def _group_chapters(graph: dict) -> list[dict]:
     return chapters
 
 
-def _chapter_for(graph: dict, node_id: str) -> dict | None:
-    for chapter in _group_chapters(graph):
+def _chapter_for(state: dict, graph: dict, node_id: str) -> dict | None:
+    for chapter in _chapters_for(state, graph):
         if any(topic["node_id"] == node_id for topic in chapter["atoms"]):
             return chapter
     return None
 
 
-def _find_chapter(graph: dict, title: str) -> dict:
-    for chapter in _group_chapters(graph):
+def _find_chapter(state: dict, graph: dict, title: str) -> dict:
+    for chapter in _chapters_for(state, graph):
         if chapter["title"] == title:
             return chapter
     raise ValueError("Choose a chapter from this document's roadmap.")
@@ -74,7 +109,7 @@ def _chapter_unlocked(state: dict, graph: dict, index: int) -> bool:
     """A chapter unlocks only after the previous chapter's quiz is passed."""
     if index <= 0:
         return True
-    chapters = _group_chapters(graph)
+    chapters = _chapters_for(state, graph)
     if index >= len(chapters):
         return False
     previous = state["chapters"].get(chapters[index - 1]["title"], {})
@@ -97,6 +132,7 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
                  "chapters": {}, "atoms": {}}
     state.setdefault("chapters", {})
     state.setdefault("atoms", {})
+    _onboarding_state(state)
     # Linear courses start directly with teaching; there is no opening quiz.
     if _is_linear(graph):
         state["opening_complete"] = True
@@ -105,7 +141,7 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             "status": "not_started", "attempts": 0, "lesson": None,
             "score": None, "test": None,
         })
-    for chapter in _group_chapters(graph):
+    for chapter in _chapters_for(state, graph):
         state["chapters"].setdefault(chapter["title"], {
             "index": chapter["index"], "quiz": None, "quiz_complete": False,
             "score": None, "attempts": 0,
@@ -137,16 +173,20 @@ def _public_test(test: dict | None) -> dict | None:
 
 def _public(state: dict, graph: dict) -> dict:
     linear = _is_linear(graph)
+    chapters_mode = _chapters_mode(state, graph)
+    onboarding_state = _onboarding_state(state)
+    plan = onboarding_state.get("plan") or {}
     atoms: list[dict] = []
     chapters: list[dict] = []
-    for chapter in _group_chapters(graph):
+    for chapter in _chapters_for(state, graph):
         cstate = state["chapters"].get(chapter["title"], {})
         complete = _chapter_complete(state, chapter)
-        unlocked = _chapter_unlocked(state, graph, chapter["index"]) if linear else True
+        unlocked = _chapter_unlocked(state, graph, chapter["index"]) if chapters_mode else True
         chapters.append({
             "title": chapter["title"],
             "index": chapter["index"],
             "atom_ids": [topic["node_id"] for topic in chapter["atoms"]],
+            "why": chapter.get("why", ""),
             "complete": complete,
             "unlocked": unlocked,
             "quiz_ready": complete and not cstate.get("quiz_complete"),
@@ -163,14 +203,14 @@ def _public(state: dict, graph: dict) -> dict:
                 "objective": topic.get("learning_objective") or "",
                 "chapter": chapter["title"],
                 "chapter_index": chapter["index"],
-                "locked": linear and not unlocked,
+                "locked": chapters_mode and not unlocked,
                 "status": item["status"],
                 "attempts": item.get("attempts", 0),
                 "lesson": item.get("lesson"),
                 "score": item.get("score"),
                 "test": _public_test(item.get("test")),
             })
-    if linear:
+    if chapters_mode:
         ready = bool(chapters) and all(chapter["quiz_complete"] for chapter in chapters)
     else:
         ready = bool(atoms) and all(atom["status"] == "complete" for atom in atoms)
@@ -179,6 +219,13 @@ def _public(state: dict, graph: dict) -> dict:
         "mode": "linear" if linear else "knowledge_graph",
         "opening_complete": state["opening_complete"],
         "final_complete": state["final_complete"],
+        "onboarding": {
+            "status": "not_needed" if linear else onboarding_state.get("status", "not_started"),
+            "messages": onboarding_state.get("messages", []),
+            "profile": onboarding_state.get("profile", {}),
+            "plan": onboarding_state.get("plan"),
+            "skipped": plan.get("skipped", []),
+        },
         "atoms": atoms,
         "chapters": chapters,
         "ready_for_final": ready,
@@ -281,12 +328,15 @@ def _chapter_questions(document_id: str, chapter: dict) -> list[dict]:
 def teach(document_id: str, chat_id: str, node_id: str) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
-    chapter = _chapter_for(graph, node_id)
     with _LOCK:
         state = _state(document_id, chat_id, graph)
-        if not _is_linear(graph) and not state["opening_complete"]:
-            raise ValueError("Finish the opening quiz before starting the roadmap.")
-        if _is_linear(graph) and chapter and not _chapter_unlocked(state, graph, chapter["index"]):
+        chapter = _chapter_for(state, graph, node_id)
+        chapters_mode = _chapters_mode(state, graph)
+        if not chapters_mode:
+            raise ValueError("Finish onboarding before starting the course.")
+        if chapter is None:
+            raise ValueError("This atom is not part of your personalized plan.")
+        if chapter and not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
         source = _source(document_id, topic)
         if not source:
@@ -309,12 +359,15 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
 def test(document_id: str, chat_id: str, node_id: str) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
-    chapter = _chapter_for(graph, node_id)
     with _LOCK:
         state = _state(document_id, chat_id, graph)
-        if not _is_linear(graph) and not state["opening_complete"]:
-            raise ValueError("Finish the opening quiz before starting the roadmap.")
-        if _is_linear(graph) and chapter and not _chapter_unlocked(state, graph, chapter["index"]):
+        chapter = _chapter_for(state, graph, node_id)
+        chapters_mode = _chapters_mode(state, graph)
+        if not chapters_mode:
+            raise ValueError("Finish onboarding before starting the course.")
+        if chapter is None:
+            raise ValueError("This atom is not part of your personalized plan.")
+        if chapter and not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
         item = state["atoms"][node_id]
         if not item.get("lesson"):
@@ -353,11 +406,11 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
 
 def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
     graph = _load_graph(document_id)
-    if not _is_linear(graph):
-        raise ValueError("Chapter quizzes are part of the linear course.")
-    chapter = _find_chapter(graph, chapter_title)
     with _LOCK:
         state = _state(document_id, chat_id, graph)
+        if not _chapters_mode(state, graph):
+            raise ValueError("Finish onboarding before starting the course.")
+        chapter = _find_chapter(state, graph, chapter_title)
         if not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
         if not _chapter_complete(state, chapter):
@@ -374,11 +427,11 @@ def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
 def chapter_submit(document_id: str, chat_id: str, chapter_title: str,
                    quiz_id: str, answers: list) -> dict:
     graph = _load_graph(document_id)
-    if not _is_linear(graph):
-        raise ValueError("Chapter quizzes are part of the linear course.")
-    chapter = _find_chapter(graph, chapter_title)
     with _LOCK:
         state = _state(document_id, chat_id, graph)
+        if not _chapters_mode(state, graph):
+            raise ValueError("Finish onboarding before starting the course.")
+        chapter = _find_chapter(state, graph, chapter_title)
         cstate = state["chapters"][chapter["title"]]
         quiz = cstate.get("quiz")
         if not quiz or quiz["id"] != quiz_id:
@@ -394,3 +447,62 @@ def chapter_submit(document_id: str, chat_id: str, chapter_title: str,
         _save(document_id, chat_id, state)
         return {**_public(state, graph),
                 "result": {"score": score, "total": len(review), "review": review}}
+
+
+def onboarding_start(document_id: str, chat_id: str) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph):
+            raise ValueError("Onboarding is only used for knowledge-graph courses.")
+        ob = _onboarding_state(state)
+        if ob.get("status") == "complete":
+            return _public(state, graph)
+        if not ob.get("messages"):
+            first = onboarding.start(graph, _complete)
+            ob["messages"] = [{"role": "assistant", "content": first["reply"]}]
+            ob["status"] = "in_progress"
+            _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
+    message = (message or "").strip()
+    if not message:
+        raise ValueError("Write an answer to continue onboarding.")
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph):
+            raise ValueError("Onboarding is only used for knowledge-graph courses.")
+        ob = _onboarding_state(state)
+        if ob.get("status") == "complete":
+            return _public(state, graph)
+        if not ob.get("messages"):
+            raise ValueError("Start onboarding first.")
+        ob["messages"].append({"role": "user", "content": message[:2000]})
+        result = onboarding.reply(graph, ob["messages"], _complete)
+        ob["messages"].append({"role": "assistant", "content": result["reply"]})
+        if result["done"]:
+            ob["profile"] = result["profile"]
+            ob["plan"] = onboarding.build_plan(graph, result["profile"], _complete)
+            ob["status"] = "complete"
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def onboarding_build(document_id: str, chat_id: str) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph):
+            raise ValueError("Onboarding is only used for knowledge-graph courses.")
+        ob = _onboarding_state(state)
+        if ob.get("status") == "complete":
+            return _public(state, graph)
+        if not ob.get("profile"):
+            raise ValueError("Answer the onboarding questions first.")
+        ob["plan"] = onboarding.build_plan(graph, ob["profile"], _complete)
+        ob["status"] = "complete"
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
