@@ -423,7 +423,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(req.method === 'HEAD' ? undefined : content);
     } catch { return json(res, 404, { error: 'Imported graph export was not found.' }); }
   }
-  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz') {
+  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz' || url.pathname === '/api/agent/roadmap') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST for agent requests.' });
     try {
       const payload = await readJson(req);
@@ -436,10 +436,11 @@ const server = http.createServer(async (req, res) => {
       }
       const request = url.pathname.endsWith('/graph')
         ? { action: 'graph', document_id: payload.document_id }
-        : url.pathname.endsWith('/quiz')
-          ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, answers: payload.answers }
+        : url.pathname.endsWith('/quiz') || url.pathname.endsWith('/roadmap')
+          ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, answers: payload.answers }
           : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
-      if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
+      if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit', 'final_quiz_generate', 'final_quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
+      if (url.pathname.endsWith('/roadmap') && !['roadmap', 'teach', 'atom_test', 'atom_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
       const result = await runAgentRequest(request);
       return json(res, 200, result);
     } catch (error) {
@@ -452,11 +453,12 @@ const server = http.createServer(async (req, res) => {
     const chatId = url.searchParams.get('chat_id') || '';
     const documentId = url.searchParams.get('document_id') || '';
     if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[a-f0-9]{64}$/.test(documentId)) return json(res, 400, { error: 'Invalid quiz report request.' });
-    const report = path.resolve(project, '.agent_chats', chatId, 'documents', documentId, 'quiz.md');
+    const filename = url.searchParams.get('kind') === 'final' ? 'final-quiz.md' : 'quiz.md';
+    const report = path.resolve(project, '.agent_chats', chatId, 'documents', documentId, filename);
     try {
       report.startsWith(path.resolve(project, '.agent_chats') + path.sep) || (() => { throw new Error('Invalid path'); })();
       const content = await fs.readFile(report);
-      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': 'attachment; filename="quiz.md"' });
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${filename}"` });
       return res.end(content);
     } catch { return json(res, 404, { error: 'Quiz report is not ready.' }); }
   }

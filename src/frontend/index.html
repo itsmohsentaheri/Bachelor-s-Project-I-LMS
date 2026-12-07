@@ -19,15 +19,20 @@
       </aside>
 
       <main class="main">
-        <header class="topbar"><span>Workspace</span><div class="topbar-actions"><button id="files-toggle" type="button" aria-expanded="true">Files</button><button id="graph-toggle" type="button" aria-expanded="false">Graph</button><span class="status"><i></i> Ready</span></div></header>
+        <header class="topbar"><span>Workspace</span><div class="topbar-actions"><button id="files-toggle" type="button" aria-expanded="true">Files</button><button id="graph-toggle" type="button" aria-expanded="false">Graph</button><button id="roadmap-toggle" type="button" aria-expanded="false">Roadmap</button><span class="status"><i></i> Ready</span></div></header>
+        <section id="roadmap-panel" class="top-panel roadmap-panel" hidden>
+          <div class="section-heading"><div><h2>Course roadmap</h2><p id="roadmap-caption">Choose a document to see its atoms.</p></div></div>
+          <div id="roadmap-list" class="roadmap-list"></div>
+        </section>
         <section id="graph-panel" class="top-panel graph-panel" hidden>
           <div class="section-heading"><div><h2>Knowledge graph</h2><p id="graph-caption">Select a processed document to inspect its topics and prerequisites.</p></div></div>
           <div id="graph-content" class="graph-content"><div class="empty-state">The selected document’s graph will appear here.</div></div>
         </section>
         <section class="workspace">
           <section class="agent-chat" aria-labelledby="agent-title">
-            <div class="agent-heading"><div><h2 id="agent-title">Ask the agent</h2><p>Ask about the selected document. The agent can inspect its graph and source passages.</p></div><div class="agent-actions"><button id="start-quiz" type="button" disabled>Take a quiz</button><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
-            <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty">Select a processed document, then send a question.</div></div>
+            <div class="agent-heading"><div><h2 id="agent-title">Course</h2><p>Follow the roadmap for lessons and tests. Use chat when you need help.</p></div><div class="agent-actions"><button id="help-toggle" type="button" aria-expanded="false">Need help? Open chat</button><button id="start-quiz" type="button" disabled>Opening quiz</button><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
+            <div id="course-view" class="course-view" hidden></div>
+            <div id="agent-messages" class="agent-messages" aria-live="polite" hidden><div class="agent-empty">Select a processed document, then send a question.</div></div>
             <form id="agent-form" class="agent-form"><textarea id="agent-input" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
           </section>
 

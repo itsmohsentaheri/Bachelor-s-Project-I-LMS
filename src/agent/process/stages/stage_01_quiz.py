@@ -47,7 +47,11 @@ def _json(raw: str) -> dict[str, Any]:
     return json.loads(raw[start:end + 1])
 
 
-def generate(document_id: str, chat_id: str) -> dict[str, Any]:
+def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, Any]:
+    if final:
+        from process.stages.stage_02_03_course import read
+        if not read(document_id, chat_id)["ready_for_final"]:
+            raise ValueError("Complete every atom before taking the final quiz.")
     text, title = _all_text(document_id)
     if not text.strip():
         raise ValueError("This document has no readable text to quiz.")
@@ -81,7 +85,7 @@ def generate(document_id: str, chat_id: str) -> dict[str, Any]:
     quiz_id = __import__("secrets").token_urlsafe(18)
     base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id
     base.mkdir(parents=True, exist_ok=True)
-    (base / f"quiz-{quiz_id}.json").write_text(json.dumps({"title": title, "questions": cleaned}, ensure_ascii=False), encoding="utf-8")
+    (base / f"quiz-{quiz_id}.json").write_text(json.dumps({"title": title, "questions": cleaned, "final": final}, ensure_ascii=False), encoding="utf-8")
     return {"quiz_id": quiz_id, "title": title, "questions": [{k: q[k] for k in ("question", "options", "topic")} for q in cleaned]}
 
 
@@ -91,6 +95,10 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
     base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id
     path = base / f"quiz-{quiz_id}.json"
     quiz = json.loads(path.read_text(encoding="utf-8"))
+    if quiz.get("final"):
+        from process.stages.stage_02_03_course import read
+        if not read(document_id, chat_id)["ready_for_final"]:
+            raise ValueError("Complete every atom before submitting the final quiz.")
     questions = quiz["questions"]
     if len(answers) != len(questions):
         raise ValueError("Answer every question before submitting the quiz.")
@@ -113,6 +121,9 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
     for heading, key in (("Strengths", "strengths"), ("Areas to work on", "gaps"), ("Recommended next steps", "recommendations")):
         lines.extend(["", f"## {heading}"])
         lines.extend(f"- {item}" for item in analysis.get(key, []) if isinstance(item, str))
-    (base / "quiz.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    report_name = "final-quiz.md" if quiz.get("final") else "quiz.md"
+    (base / report_name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    from process.stages.stage_02_03_course import mark_quiz
+    mark_quiz(document_id, chat_id, bool(quiz.get("final")))
     path.unlink(missing_ok=True)
-    return {"score": score, "total": len(reviewed), "review": [{"selected": q["selected"], "answer": q["answer"], "explanation": q["explanation"]} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}"}
+    return {"score": score, "total": len(reviewed), "review": [{"selected": q["selected"], "answer": q["answer"], "explanation": q["explanation"]} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}&kind={'final' if quiz.get('final') else 'opening'}"}

@@ -62,15 +62,31 @@ def main() -> None:
     request = json.load(sys.stdin)
     document_id = request.get("document_id")
     authorized = authorize_document(document_id)
-    if request.get("action") in ("quiz_generate", "quiz_submit"):
+    if request.get("action") in ("quiz_generate", "quiz_submit", "final_quiz_generate", "final_quiz_submit"):
         from process.stages.stage_01_quiz import assess, generate
         chat_id = request.get("chat_id")
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
             raise ValueError("A valid chat id is required for the quiz.")
-        if request["action"] == "quiz_generate":
-            result = generate(document_id, chat_id)
+        if request["action"] in ("quiz_generate", "final_quiz_generate"):
+            result = generate(document_id, chat_id, request["action"] == "final_quiz_generate")
         else:
             result = assess(document_id, chat_id, request.get("quiz_id", ""), request.get("answers", []))
+        print(json.dumps({"ok": True, **result}, ensure_ascii=False))
+        return
+    if request.get("action") in ("roadmap", "teach", "atom_test", "atom_submit"):
+        from process.stages import stage_02_03_course as course
+        chat_id = request.get("chat_id")
+        if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
+            raise ValueError("A valid chat id is required for the roadmap.")
+        action = request["action"]
+        if action == "roadmap":
+            result = course.read(document_id, chat_id)
+        elif action == "teach":
+            result = course.teach(document_id, chat_id, request.get("node_id", ""))
+        elif action == "atom_test":
+            result = course.test(document_id, chat_id, request.get("node_id", ""))
+        else:
+            result = course.submit(document_id, chat_id, request.get("node_id", ""), request.get("test_id", ""), request.get("answers", []))
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
     if request.get("action") == "graph":

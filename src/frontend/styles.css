@@ -26,6 +26,10 @@ button { font: inherit; }
 .graph-topic p { margin: 5px 0 0; color: #7c8390; font-size: 11px; line-height: 1.5; }
 .graph-edge-heading { margin: 10px 0 0; color: #555d6a; font-size: 11px; }
 .graph-edge { padding: 8px 10px; border-radius: 6px; background: #f6f7fa; color: #646c78; font-size: 10px; }
+.roadmap-list { display: grid; gap: 7px; }
+.roadmap-atom { width: 100%; padding: 11px 12px; border: 1px solid #e5e8ee; border-radius: 7px; background: #fff; color: #424957; text-align: left; font-size: 12px; cursor: pointer; }
+.roadmap-atom.complete { border-color: #6c8df0; background: #4267d5; color: #fff; }
+.roadmap-atom.selected { outline: 2px solid #b5c5fa; outline-offset: 1px; }
 .status { display: inline-flex; align-items: center; gap: 7px; color: #707783; }
 .status i { width: 7px; height: 7px; border-radius: 50%; background: #41ae78; }
 .workspace { width: calc(100% - 48px); min-height: calc(100vh - 106px); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(250px, .9fr); grid-template-rows: minmax(300px, 1.2fr) minmax(170px, .8fr); gap: 14px; }
@@ -98,10 +102,25 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .db-status.bad i { background: #d2504a; }
 .db-status.bad { color: #a03a35; border-color: #f0c8c6; background: #fdf3f2; }
 .agent-chat { border: 1px solid #e5e8ee; border-radius: 10px; background: #fff; overflow: hidden; }
+.course-view { flex: 1; min-height: 180px; padding: 17px; overflow-y: auto; background: #fcfcfd; }
+.course-view[hidden] { display: none; }
+.course-card { width: min(100%, 760px); margin: 0 auto; padding: 20px; border: 1px solid #e5e8ee; border-radius: 10px; background: #fff; color: #343a46; font-size: 13px; line-height: 1.6; }
+.course-card h3 { margin: 10px 0; font-size: 18px; }
+.course-card p { color: #667085; }
+.course-lesson { margin: 20px 0; padding: 16px; border-left: 3px solid #4267d5; background: #f7f9ff; white-space: pre-wrap; line-height: 1.7; }
+.course-controls { display: flex; flex-wrap: wrap; gap: 9px; margin: 16px 0; }
+.course-card button { min-height: 34px; padding: 7px 12px; border: 1px solid #dfe4ee; border-radius: 6px; background: #fff; color: #394b80; cursor: pointer; }
+.course-card button.primary { border-color: #4267d5; background: #4267d5; color: #fff; }
+.course-card button:disabled { opacity: .5; cursor: wait; }
+.course-error { color: #a03a35 !important; }
+.atom-test { display: grid; gap: 14px; margin-top: 20px; }
+.atom-test fieldset { display: grid; gap: 7px; margin: 0; padding: 12px; border: 1px solid #e5e8ee; border-radius: 7px; }
+.atom-test legend { padding: 0 4px; font-weight: 600; }
+.course-final { display: grid; gap: 10px; margin-top: 20px; padding: 16px; border-radius: 7px; background: #f1f5ff; }
 .agent-heading { padding: 15px 16px 12px; display: flex; align-items: center; justify-content: space-between; gap: 15px; border-bottom: 1px solid #eef0f4; }
 .agent-heading p { margin: 5px 0 0; color: #858b97; font-size: 11px; line-height: 1.45; }
 .agent-heading label { min-width: 180px; display: grid; gap: 5px; color: #737b88; font-size: 10px; }
-.agent-actions { display: flex; align-items: end; gap: 9px; }
+.agent-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }
 .agent-actions > button, .quiz-controls button, .quiz-report-link { min-height: 34px; padding: 0 12px; border: 1px solid #dfe4ee; border-radius: 6px; color: #394b80; background: #fff; font: inherit; font-size: 11px; cursor: pointer; }
 .agent-actions > button:disabled, .quiz-controls button:disabled { opacity: .5; cursor: not-allowed; }
 .quiz-card { width: min(100%, 680px); margin: auto; padding: 20px; border: 1px solid #e5e8ee; border-radius: 10px; background: white; color: #343a46; }
@@ -117,6 +136,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .quiz-report-link { display: inline-flex; align-items: center; margin-top: 18px; text-decoration: none; }
 .agent-heading select { height: 34px; padding: 0 9px; border: 1px solid #e2e5ea; border-radius: 6px; background: #fff; color: #333944; font: inherit; }
 .agent-messages { flex: 1; min-height: 100px; max-height: none; padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; background: #fcfcfd; }
+.agent-messages[hidden], .agent-form[hidden] { display: none; }
 .agent-empty { margin: auto; color: #999faa; text-align: center; font-size: 11px; }
 .agent-message { max-width: 88%; padding: 9px 11px; border-radius: 9px; color: #404653; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-message.user { align-self: flex-end; background: #eaf0ff; color: #2f468b; }

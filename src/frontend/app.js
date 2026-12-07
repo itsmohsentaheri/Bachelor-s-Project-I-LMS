@@ -17,6 +17,7 @@ const progressElapsed = document.getElementById('progress-elapsed');
 const progressMessage = document.getElementById('progress-message');
 const progressLog = document.getElementById('progress-log');
 const agentForm = document.getElementById('agent-form');
+const helpToggle = document.getElementById('help-toggle');
 const agentInput = document.getElementById('agent-input');
 const agentMessages = document.getElementById('agent-messages');
 const agentDocument = document.getElementById('agent-document');
@@ -26,6 +27,10 @@ const startQuizButton = document.getElementById('start-quiz');
 const graphFileInput = document.getElementById('graph-file-input');
 const graphImportButton = document.getElementById('graph-import-button');
 const graphPanel = document.getElementById('graph-panel');
+const roadmapPanel = document.getElementById('roadmap-panel');
+const roadmapList = document.getElementById('roadmap-list');
+const roadmapCaption = document.getElementById('roadmap-caption');
+const courseView = document.getElementById('course-view');
 const savedState = (() => { try { return JSON.parse(localStorage.getItem('lms-workspace') || '{}'); } catch { return {}; } })();
 let chats = Array.isArray(savedState.chats) ? savedState.chats : [];
 let savedDocs = Array.isArray(savedState.documents) ? savedState.documents : [];
@@ -35,6 +40,11 @@ let selected = null;
 let dbReady = false;
 let lastHistoryKey = '';
 let activeQuiz = null;
+let roadmap = null;
+let selectedAtomId = null;
+let atomAnswers = [];
+let atomResult = null;
+let courseBusy = false;
 
 function saveWorkspace() {
   localStorage.setItem('lms-workspace', JSON.stringify({ chats, documents: savedDocs, activeChatId }));
@@ -79,6 +89,8 @@ function renderAgentMessages() {
 
 function activateChat(id) {
   activeQuiz = null;
+  roadmap = null;
+  selectedAtomId = null;
   activeChatId = id;
   const chat = activeChat();
   selected = uploads.find(item => item.chatId === id) || null;
@@ -89,7 +101,9 @@ function activateChat(id) {
   saveWorkspace();
   renderChats();
   renderAgentMessages();
-  if (chat?.documentId) loadGraph(false);
+  renderCourse();
+  renderFiles();
+  if (chat?.documentId) { loadGraph(false); loadRoadmap(); }
 }
 
 function createChat(title, documentId = '') {
@@ -118,6 +132,15 @@ function renderDocumentOptions() {
 renderChats();
 renderDocumentOptions();
 renderAgentMessages();
+loadRoadmap();
+agentForm.hidden = true;
+helpToggle.addEventListener('click', () => {
+  const open = agentMessages.hidden;
+  agentMessages.hidden = !open;
+  agentForm.hidden = !open;
+  helpToggle.textContent = open ? 'Close chat' : 'Need help? Open chat';
+  helpToggle.setAttribute('aria-expanded', String(open));
+});
 
 function modeLabel() {
   return outputMode.value === 'linear' ? 'reading path' : 'knowledge graph';
@@ -239,7 +262,7 @@ function addFiles(files) {
 function renderFiles() {
   const liveIds = new Set(uploads.map(item => item.result?.documentId).filter(Boolean));
   const archivedDocs = savedDocs.filter(doc => !liveIds.has(doc.id));
-  const totalFiles = uploads.length + archivedDocs.length + uploads.filter(item => item.quizReport).length;
+  const totalFiles = uploads.length + archivedDocs.length + uploads.filter(item => item.quizReport).length + (activeChat()?.finalQuizReport ? 1 : 0);
   count.textContent = `${totalFiles} ${totalFiles === 1 ? 'file' : 'files'}`;
   fileList.replaceChildren();
   if (!uploads.length && !archivedDocs.length) {
@@ -311,6 +334,17 @@ function renderFiles() {
     }
     fileList.append(row);
   }
+  const finalUrl = activeChat()?.finalQuizReport;
+  if (finalUrl) {
+    const row = document.createElement('div'); row.className = 'file-row';
+    const icon = document.createElement('span'); icon.className = 'file-icon'; icon.textContent = 'MD';
+    const info = document.createElement('div'); info.className = 'file-info';
+    const name = document.createElement('div'); name.className = 'file-name'; name.textContent = 'final-quiz.md';
+    const meta = document.createElement('div'); meta.className = 'file-meta'; meta.textContent = 'Final course assessment';
+    info.append(name, meta);
+    const link = document.createElement('a'); link.className = 'download'; link.href = finalUrl; link.download = 'final-quiz.md'; link.textContent = 'Download';
+    row.append(icon, info, link); fileList.append(row);
+  }
 }
 
 async function quizRequest(action, extra = {}) {
@@ -322,9 +356,132 @@ async function quizRequest(action, extra = {}) {
   return body;
 }
 
+async function roadmapRequest(action, extra = {}) {
+  const chat = activeChat();
+  const response = await fetch('/api/agent/roadmap', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...extra }) });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || 'The roadmap request failed.');
+  return body;
+}
+
+function courseButton(label, action, primary = false) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = label;
+  if (primary) button.className = 'primary';
+  button.disabled = courseBusy;
+  button.addEventListener('click', action);
+  return button;
+}
+
+async function loadRoadmap() {
+  const chat = activeChat();
+  if (!chat?.documentId) { roadmap = null; renderRoadmap(); renderCourse(); return; }
+  const chatId = chat.id, documentId = chat.documentId;
+  try {
+    const result = await roadmapRequest('roadmap');
+    if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
+    roadmap = result;
+    if (!selectedAtomId || !roadmap.atoms.some(atom => atom.node_id === selectedAtomId)) {
+      selectedAtomId = roadmap.atoms.find(atom => atom.status !== 'complete')?.node_id || roadmap.atoms[0]?.node_id || null;
+    }
+    renderRoadmap(); renderCourse();
+  } catch (error) {
+    roadmapCaption.textContent = error.message;
+    roadmapList.replaceChildren();
+    courseView.textContent = error.message;
+    courseView.hidden = false;
+  }
+}
+
+function renderRoadmap() {
+  roadmapList.replaceChildren();
+  if (!roadmap) { roadmapCaption.textContent = 'Choose a processed document to see its atoms.'; return; }
+  const done = roadmap.atoms.filter(atom => atom.status === 'complete').length;
+  roadmapCaption.textContent = `Opening quiz ${roadmap.opening_complete ? 'done' : 'first'} · ${done}/${roadmap.atoms.length} atoms complete`;
+  roadmap.atoms.forEach((atom, index) => {
+    const row = courseButton(`${index + 1}. ${atom.title}`, () => {
+      selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; renderRoadmap(); renderCourse();
+      roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+    });
+    row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}`;
+    row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+    roadmapList.append(row);
+  });
+}
+
+async function courseAction(action, extra = {}) {
+  const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
+  courseBusy = true; renderCourse();
+  try {
+    const result = await roadmapRequest(action, { node_id: selectedAtomId, ...extra });
+    if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
+    roadmap = result; atomResult = result.result || null; atomAnswers = [];
+    renderRoadmap();
+  } catch (error) { atomResult = { error: error.message }; }
+  finally { courseBusy = false; renderCourse(); }
+}
+
+function renderCourse() {
+  courseView.replaceChildren();
+  if (!activeChat()?.documentId) { courseView.hidden = true; return; }
+  courseView.hidden = false;
+  if (!roadmap) { courseView.textContent = 'Open Roadmap to load your course.'; return; }
+  if (!roadmap.opening_complete) {
+    const intro = document.createElement('div'); intro.className = 'course-card';
+    intro.innerHTML = '<div class="quiz-progress">Stage 1 · Opening quiz</div><h3>Start with a course quiz</h3><p>Your answers create quiz.md. The atom lessons unlock after you finish.</p>';
+    intro.append(courseButton('Take opening quiz', () => startQuiz(false), true)); courseView.append(intro); return;
+  }
+  const atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
+  if (!atom) { courseView.textContent = 'No atoms are available in this graph.'; return; }
+  const card = document.createElement('div'); card.className = 'course-card';
+  const heading = document.createElement('div'); heading.className = 'quiz-progress';
+  heading.textContent = `Stages 2–3 · Atom ${roadmap.atoms.indexOf(atom) + 1} of ${roadmap.atoms.length} · ${atom.status.replace('_', ' ')}`;
+  const title = document.createElement('h3'); title.textContent = atom.title;
+  const objective = document.createElement('p'); objective.textContent = atom.objective;
+  card.append(heading, title, objective);
+  if (atomResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = atomResult.error; card.append(error); }
+  if (atom.lesson) { const lesson = document.createElement('div'); lesson.className = 'course-lesson'; lesson.textContent = atom.lesson; card.append(lesson); }
+  const controls = document.createElement('div'); controls.className = 'course-controls';
+  controls.append(courseButton(atom.lesson ? 'Rework · explain again' : 'Teach this atom', () => courseAction('teach'), true));
+  if (atom.lesson && !atom.test) controls.append(courseButton(atom.status === 'complete' ? 'Retest' : 'Start agent test', () => courseAction('atom_test')));
+  card.append(controls);
+  if (atom.test) {
+    const form = document.createElement('div'); form.className = 'atom-test';
+    atom.test.questions.forEach((q, index) => {
+      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+      for (const letter of 'ABCD') {
+        const label = document.createElement('label'); label.className = 'quiz-option';
+        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${index}`; radio.value = letter; radio.checked = atomAnswers[index] === letter;
+        radio.addEventListener('change', () => { atomAnswers[index] = letter; renderCourse(); });
+        const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+      }
+      form.append(block);
+    });
+    const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
+    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit); card.append(form);
+  }
+  if (atomResult?.review) {
+    const score = document.createElement('h3'); score.textContent = `Test score: ${atomResult.score}%`; card.append(score);
+    atomResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+    if (atom.status !== 'complete') { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.'; card.append(hint); }
+  }
+  const next = roadmap.atoms.find(item => item.status !== 'complete' && item.node_id !== atom.node_id);
+  if (atom.status === 'complete' && next) card.append(courseButton(`Next atom: ${next.title}`, () => { selectedAtomId = next.node_id; atomResult = null; renderRoadmap(); renderCourse(); }, true));
+  if (roadmap.ready_for_final) {
+    const final = document.createElement('div'); final.className = 'course-final';
+    final.textContent = roadmap.final_complete ? 'Final quiz complete. Your final-quiz.md is available below.' : 'All atoms complete. Take the final agent quiz.';
+    if (!roadmap.final_complete) final.append(courseButton('Take final quiz', () => startQuiz(true), true));
+    if (roadmap.final_complete) { const link = document.createElement('a'); link.href = `/api/agent/quiz-report?chat_id=${encodeURIComponent(activeChat().id)}&document_id=${encodeURIComponent(activeChat().documentId)}&kind=final`; link.download = 'final-quiz.md'; link.textContent = 'Download final-quiz.md'; final.append(link); }
+    card.append(final);
+  }
+  courseView.append(card);
+}
+
 function renderQuiz() {
   if (!activeQuiz) return;
-  agentMessages.replaceChildren();
+  courseView.hidden = false;
+  courseView.replaceChildren();
   const card = document.createElement('section');
   card.className = 'quiz-card';
   const heading = document.createElement('div');
@@ -347,7 +504,9 @@ function renderQuiz() {
       details.textContent = `Your answer: ${answer.selected} · Correct answer: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`;
       block.append(prompt, details); card.append(block);
     });
-    const link = document.createElement('a'); link.className = 'quiz-report-link'; link.href = activeQuiz.result.report_url; link.download = 'quiz.md'; link.textContent = 'Download quiz.md'; card.append(link);
+    const reportName = activeQuiz.final ? 'final-quiz.md' : 'quiz.md';
+    const link = document.createElement('a'); link.className = 'quiz-report-link'; link.href = activeQuiz.result.report_url; link.download = reportName; link.textContent = `Download ${reportName}`; card.append(link);
+    card.append(courseButton('Return to roadmap', () => { activeQuiz = null; loadRoadmap(); }));
   } else {
     const q = activeQuiz.questions[activeQuiz.index];
     const title = document.createElement('h3'); title.textContent = q.question; card.append(title);
@@ -368,33 +527,34 @@ function renderQuiz() {
       if (activeQuiz.index < activeQuiz.questions.length - 1) { activeQuiz.index++; renderQuiz(); return; }
       next.disabled = true; next.textContent = 'Reviewing…';
       try {
-        activeQuiz.result = await quizRequest('quiz_submit', { quiz_id: activeQuiz.quizId, answers: activeQuiz.answers });
+        activeQuiz.result = await quizRequest(activeQuiz.final ? 'final_quiz_submit' : 'quiz_submit', { quiz_id: activeQuiz.quizId, answers: activeQuiz.answers });
         activeQuiz.review = true;
-        const chat = activeChat(); if (chat) chat.quizReport = activeQuiz.result.report_url;
+        const chat = activeChat(); if (chat) { if (activeQuiz.final) chat.finalQuizReport = activeQuiz.result.report_url; else chat.quizReport = activeQuiz.result.report_url; }
         const savedDoc = savedDocs.find(doc => doc.id === chat?.documentId);
-        if (savedDoc) savedDoc.quizReport = activeQuiz.result.report_url;
+        if (savedDoc && !activeQuiz.final) savedDoc.quizReport = activeQuiz.result.report_url;
         saveWorkspace();
         const upload = uploads.find(item => item.result?.documentId === chat?.documentId);
-        if (upload) upload.quizReport = activeQuiz.result.report_url;
+        if (upload && !activeQuiz.final) upload.quizReport = activeQuiz.result.report_url;
         renderFiles();
       } catch (error) { activeQuiz.error = error.message; }
       renderQuiz();
     }); controls.append(next); card.append(controls);
   }
-  agentMessages.append(card);
+  courseView.append(card);
 }
 
-startQuizButton.addEventListener('click', async () => {
+async function startQuiz(final = false) {
   startQuizButton.disabled = true;
-  activeQuiz = { loading: true, index: 0, answers: [], questions: [] };
+  activeQuiz = { loading: true, final, index: 0, answers: [], questions: [] };
   renderQuiz();
   try {
-    const quiz = await quizRequest('quiz_generate');
-    activeQuiz = { quizId: quiz.quiz_id, questions: quiz.questions, answers: [], index: 0, review: false };
-  } catch (error) { activeQuiz = { error: error.message, questions: [], answers: [] }; }
+    const quiz = await quizRequest(final ? 'final_quiz_generate' : 'quiz_generate');
+    activeQuiz = { quizId: quiz.quiz_id, final, questions: quiz.questions, answers: [], index: 0, review: false };
+  } catch (error) { activeQuiz = { error: error.message, final, questions: [], answers: [] }; }
   renderQuiz();
   startQuizButton.disabled = !activeChat()?.documentId;
-});
+}
+startQuizButton.addEventListener('click', () => startQuiz(false));
 
 input.addEventListener('change', event => {
   addFiles(Array.from(event.target.files || []));
@@ -429,7 +589,7 @@ graphFileInput.addEventListener('change', async () => {
     if (saved) { saved.name = file.name; saved.graphDownloadUrl = body.download_url; }
     else savedDocs.unshift({ id: body.document_id, name: file.name, graphDownloadUrl: body.download_url });
     processButton.disabled = true;
-    saveWorkspace(); renderChats(); renderDocumentOptions(); renderAgentMessages(); renderFiles();
+    saveWorkspace(); renderChats(); renderDocumentOptions(); renderAgentMessages(); renderFiles(); loadRoadmap();
     const cycleNote = body.removed_cycle_edges ? ` Removed ${body.removed_cycle_edges} cycle-forming link${body.removed_cycle_edges === 1 ? '' : 's'}.` : '';
     notice.textContent = `Imported ${body.nodes} nodes and ${body.edges} edges.${cycleNote} The graph is ready in the agent, quiz, and graph view.`;
     loadGraph(false);
@@ -511,6 +671,7 @@ processButton.addEventListener('click', async () => {
       saveWorkspace();
       renderDocumentOptions();
       renderAgentMessages();
+      loadRoadmap();
     }
     const doneMessage = mode === 'linear'
       ? 'Linear reading path CSV is ready.'
@@ -550,6 +711,8 @@ agentDocument.addEventListener('change', () => {
   saveWorkspace();
   renderChats();
   renderAgentMessages();
+  roadmap = null; selectedAtomId = null; atomResult = null; activeQuiz = null;
+  loadRoadmap();
 });
 
 agentForm.addEventListener('submit', async event => {
@@ -648,12 +811,24 @@ document.getElementById('files-toggle').addEventListener('click', event => {
   const open = filesPanel.hidden;
   filesPanel.hidden = !open;
   graphPanel.hidden = true;
+  roadmapPanel.hidden = true;
   event.currentTarget.setAttribute('aria-expanded', String(open));
   document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
+  document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
 });
 document.getElementById('graph-toggle').addEventListener('click', event => {
   const open = graphPanel.hidden;
   graphPanel.hidden = !open;
+  roadmapPanel.hidden = true;
+  document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
   event.currentTarget.setAttribute('aria-expanded', String(open));
   if (open) loadGraph();
+});
+document.getElementById('roadmap-toggle').addEventListener('click', event => {
+  const open = roadmapPanel.hidden;
+  roadmapPanel.hidden = !open;
+  graphPanel.hidden = true;
+  document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
+  event.currentTarget.setAttribute('aria-expanded', String(open));
+  if (open) loadRoadmap();
 });
