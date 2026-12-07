@@ -11,7 +11,7 @@ generated knowledge graph moves to Neo4j.
 
 Graph model
 -----------
-    (:GraphVersion {version, status, course, kind, notes, created_at, frozen_at})
+    (:GraphVersion {version, status, course, kind, mode, notes, created_at, frozen_at})
     (:Topic      {graph_version, title})                     -- one per syllabus chapter
     (:Atom       {node_id, graph_version, title, learning_objective, type,
                   difficulty_weight, estimated_time_min, needs_review,
@@ -271,7 +271,7 @@ def _reject_invalid(node_rows: list[dict], edge_rows: list[dict], version: int) 
 
 def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: int,
                 course: str = "", kind: str = "", notes: str = "",
-                source_id: Optional[str] = None) -> dict:
+                source_id: Optional[str] = None, mode: str = "") -> dict:
     """Insert and freeze one graph version in a single transaction.
 
     ``node_rows`` / ``edge_rows`` are the dicts built by ``freeze.build_node_rows`` /
@@ -283,7 +283,7 @@ def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: 
     _reject_invalid(node_rows, edge_rows, version)
     ensure_constraints(session)
     session.execute_write(_store_graph_tx, node_rows, edge_rows, version,
-                          course, kind, notes, source_id)
+                          course, kind, notes, source_id, mode)
     topics = {r["parent_topic"] for r in node_rows if r.get("parent_topic")}
     return {
         "version": version,
@@ -295,7 +295,7 @@ def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: 
 
 def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: int,
                     course: str, kind: str, notes: str,
-                    source_id: Optional[str]) -> None:
+                    source_id: Optional[str], mode: str = "") -> None:
     """The unit of work executed inside one write transaction."""
     existing = tx.run(
         "MATCH (g:GraphVersion {version: $version}) RETURN g.status AS status",
@@ -314,10 +314,11 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
                       g.course = $course,
                       g.kind = $kind,
                       g.notes = $notes,
-                      g.source_id = $source_id
+                      g.source_id = $source_id,
+                      g.mode = $mode
         """,
         version=version, course=course, kind=kind, notes=notes,
-        source_id=source_id,
+        source_id=source_id, mode=mode,
     )
 
     # Preserve table-of-contents order: first appearance in the document-ordered

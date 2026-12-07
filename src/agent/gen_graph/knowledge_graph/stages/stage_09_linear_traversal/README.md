@@ -12,6 +12,11 @@ Both modes share Stages 0-5 (chunking, outline extraction, decomposition, and
 atom metadata). Stage 9 only runs for the linear mode and needs no prerequisite,
 cross-branch, or validation work.
 
+After building the reading path, the web pipeline also publishes the linear
+atoms to Neo4j with `mode = "linear"` and no `PREREQUISITE_OF` edges. The tutor
+needs that atom list (and its chapter/`parent_topic`) to teach and test the
+course chapter by chapter.
+
 ## How the order is defined
 
 The order is already captured by the generation pipeline:
