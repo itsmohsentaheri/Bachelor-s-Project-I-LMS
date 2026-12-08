@@ -6,7 +6,7 @@ You can also import an existing graph from the workspace with **Import an existi
 
 ## Storage
 
-- **PostgreSQL + pgvector** stores ordinary LMS data and uploaded PDF chunks with their embeddings. The backend creates the chunk table and index when needed.
+- **PostgreSQL + pgvector** stores ordinary LMS data and uploaded PDF chunks with their embeddings. The backend creates the chunk table and index when needed. Original uploads and generated CSVs are retained as bytes in the `chat_files` table and served through `/api/file` when saved chats reopen.
 - **Neo4j** stores versioned learning graphs: course topics, learning atoms, and prerequisite relationships.
 
 Copy the repository root `.env.example` to `.env`, then fill in `DATABASE_URL`, the credentials for your selected provider, and the `NEO4J_*` values. `SOURCE=gapgpt` selects GapGPT for tutor chat and graph generation; `SOURCE=cloudflare` selects Cloudflare Workers AI. GapGPT uses `AGENT_BASE_URL`, `AGENT_API_KEY`, and `AGENT_MODEL`. Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN`, and `LLM_MODEL` (tutor chat can override this with `AGENT_CLOUDFLARE_MODEL`). Embeddings have a separate `EMBEDDING_SOURCE` switch. The PostgreSQL user needs permission to create the pgvector extension and chunk table, and to insert and query rows. Neo4j must be reachable and version 5 or newer.

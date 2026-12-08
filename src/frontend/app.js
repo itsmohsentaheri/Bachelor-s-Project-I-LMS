@@ -157,7 +157,7 @@ function saveWorkspace() {
       uploads: uploads.map(item => ({ id: item.id, chatId: item.chatId, state: item.state,
         file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
         result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
-        quizReport: item.quizReport })) }));
+        sourceUrl: item.sourceUrl, quizReport: item.quizReport })) }));
   } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; }
 }
 
@@ -425,6 +425,15 @@ function addFiles(files) {
     uploads.unshift(item);
     selected = item;
     storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; });
+    item.uploadPromise = fetch(`/api/file?id=${encodeURIComponent(item.id)}&kind=source`, { method: 'POST', headers: {
+      'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name)
+    }, body: file }).then(async response => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Could not save the uploaded PDF.');
+      item.sourceUrl = body.url;
+      saveWorkspace();
+      if (activeChatId === item.chatId) renderFiles();
+    }).catch(error => { notice.textContent = `Could not retain ${file.name} on the server: ${error.message}`; });
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   saveChatView();
@@ -469,6 +478,22 @@ function renderFiles() {
     state.textContent = item.resultUnavailable ? 'Result file unavailable'
       : item.sourceUnavailable && !item.result ? 'Source file unavailable' : item.state;
     row.append(icon, info, state);
+    if (item.sourceUrl || item.id) {
+      const sourceLink = document.createElement('a');
+      sourceLink.className = 'download'; sourceLink.href = item.sourceUrl || '#';
+      sourceLink.download = item.file.name; sourceLink.textContent = 'Download original';
+      if (!item.sourceUrl) sourceLink.addEventListener('click', async event => {
+        event.preventDefault();
+        try {
+          const source = await restoreFile(`${item.id}:source`);
+          if (!source) throw new Error('The saved original is missing from this browser.');
+          const temporary = URL.createObjectURL(source);
+          const link = document.createElement('a'); link.href = temporary; link.download = item.file.name;
+          link.click(); setTimeout(() => URL.revokeObjectURL(temporary), 60000);
+        } catch (error) { notice.textContent = error.message; }
+      });
+      row.append(sourceLink);
+    }
     if (item.result) {
       const link = document.createElement('a');
       link.className = 'download';
@@ -523,6 +548,11 @@ function renderFiles() {
     meta.textContent = doc.quizReport ? 'Learner assessment · quiz report' : doc.graphDownloadUrl ? 'Imported graph · available to agent' : 'Saved document · available to agent';
     info.append(name, meta);
     row.append(icon, info);
+    if (doc.sourceUrl) {
+      const sourceLink = document.createElement('a'); sourceLink.className = 'download';
+      sourceLink.href = doc.sourceUrl; sourceLink.download = doc.name;
+      sourceLink.textContent = 'Download original'; row.append(sourceLink);
+    }
     if (doc.quizReport) {
       const link = document.createElement('a'); link.className = 'download'; link.href = doc.quizReport; link.download = 'quiz.md'; link.textContent = 'Download'; row.append(link);
     } else if (doc.graphDownloadUrl) {
@@ -1066,15 +1096,15 @@ graphFileInput.addEventListener('change', async () => {
     chat.documentId = body.document_id;
     chat.courseName = file.name.replace(/\.[^.]+$/, '');
     const csvBlob = new Blob([body.csv], { type: 'text/csv;charset=utf-8' });
-    const item = { file, result: { url: body.download_url, name: `${file.name.replace(/\.[^.]+$/, '')}-graph.csv`, size: csvBlob.size, mode: 'knowledge_graph', documentId: body.document_id }, state: 'Graph imported', chatId: chat.id };
+    const item = { file, sourceUrl: body.source_url, result: { url: body.download_url, name: `${file.name.replace(/\.[^.]+$/, '')}-graph.csv`, size: csvBlob.size, mode: 'knowledge_graph', documentId: body.document_id }, state: 'Graph imported', chatId: chat.id };
     item.id = chat.id;
     uploads.unshift(item); selected = item;
     storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; });
     courseName.value = file.name.replace(/\.[^.]+$/, '');
     saveChatView();
     const saved = savedDocs.find(doc => doc.id === body.document_id);
-    if (saved) { saved.name = file.name; saved.graphDownloadUrl = body.download_url; }
-    else savedDocs.unshift({ id: body.document_id, name: file.name, graphDownloadUrl: body.download_url });
+    if (saved) { saved.name = file.name; saved.graphDownloadUrl = body.download_url; saved.sourceUrl = body.source_url; }
+    else savedDocs.unshift({ id: body.document_id, name: file.name, graphDownloadUrl: body.download_url, sourceUrl: body.source_url });
     processButton.disabled = true;
     saveWorkspace(); renderChats(); renderDocumentOptions(); renderAgentMessages(); renderFiles();
     renderGraphPreview(); renderRoadmapPreview(); scheduleOutline(chat);
@@ -1112,7 +1142,11 @@ processButton.addEventListener('click', async () => {
     processButton.disabled = true;
     processButton.textContent = 'Preparing file…';
     try {
-      const file = item.id && await restoreFile(`${item.id}:source`);
+      let file = item.id && await restoreFile(`${item.id}:source`);
+      if (!file && item.sourceUrl) {
+        const response = await fetch(item.sourceUrl);
+        if (response.ok) file = new File([await response.blob()], item.file.name, { type: item.file.type || 'application/pdf', lastModified: item.file.lastModified || Date.now() });
+      }
       if (!file) throw new Error('The saved PDF is missing. Upload it again to process it.');
       item.file = file;
       item.missingFile = false;
@@ -1140,7 +1174,8 @@ processButton.addEventListener('click', async () => {
   const progressWatcher = watchProgress(jobId, () => keepWatching, processingChatId);
   try {
     const params = new URLSearchParams({ kind, name, mode });
-    const { blob, disposition, documentId } = await new Promise((resolve, reject) => {
+    if (item.uploadPromise) await item.uploadPromise;
+    const { blob, disposition, documentId, resultUrl } = await new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open('POST', `/api/process?${params}`);
       request.responseType = 'blob';
@@ -1149,12 +1184,13 @@ processButton.addEventListener('click', async () => {
       request.setRequestHeader('X-File-Last-Modified', String(item.file.lastModified || ''));
       request.setRequestHeader('X-File-Type', item.file.type || 'application/pdf');
       request.setRequestHeader('X-Job-Id', jobId);
+      request.setRequestHeader('X-Chat-Id', processingChatId);
       request.upload.addEventListener('progress', event => {
         if (event.lengthComputable && activeChatId === processingChatId) showProgress({ stage: 'Uploading PDF', percent: 5 * event.loaded / event.total, message: `Uploading PDF: ${formatSize(event.loaded)} of ${formatSize(event.total)}.` });
       });
       request.addEventListener('load', async () => {
         if (request.status >= 200 && request.status < 300) {
-          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '', documentId: request.getResponseHeader('X-Document-Id') || '' });
+          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '', documentId: request.getResponseHeader('X-Document-Id') || '', resultUrl: request.getResponseHeader('X-Result-Url') || '' });
           return;
         }
         let body = {};
@@ -1167,7 +1203,8 @@ processButton.addEventListener('click', async () => {
     });
     const match = disposition.match(/filename="?([^";]+)"?/i);
     const resultSuffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
-    item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode, documentId };
+    item.result = { url: resultUrl || URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode, documentId };
+    if (resultUrl) item.sourceUrl = item.sourceUrl || `/api/file?id=${encodeURIComponent(item.id)}&kind=source`;
     storeFile(`${item.id}:result`, blob).catch(error => { notice.textContent = `Could not save the CSV: ${error.message}`; });
     item.state = 'Ready to download';
     const chat = chats.find(entry => entry.id === item.chatId);
@@ -1176,8 +1213,8 @@ processButton.addEventListener('click', async () => {
       chat.outline = null;
       graphDetailsCache.delete(documentId);
       const existing = savedDocs.find(doc => doc.id === documentId);
-      if (existing) existing.name = item.file.name;
-      else savedDocs.unshift({ id: documentId, name: item.file.name });
+      if (existing) { existing.name = item.file.name; existing.sourceUrl = item.sourceUrl; }
+      else savedDocs.unshift({ id: documentId, name: item.file.name, sourceUrl: item.sourceUrl });
       saveWorkspace();
       renderDocumentOptions();
       if (activeChatId === processingChatId) {

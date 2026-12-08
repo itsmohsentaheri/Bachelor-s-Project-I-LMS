@@ -115,6 +115,29 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+function storedFile(id, kind, filename, contents) {
+  return new Promise((resolve, reject) => {
+    const args = [path.join(root, 'stored_files.py'), contents ? 'put' : 'get', id, kind];
+    if (contents) args.push(filename);
+    const child = spawn(findPython(), args, { cwd: project,
+      env: { ...process.env, BACHELOR_PROJECT_DIR: project }, windowsHide: true });
+    const output = []; let errorText = '';
+    child.stdout.on('data', chunk => output.push(chunk));
+    child.stderr.on('data', chunk => { errorText = (errorText + chunk).slice(-2000); });
+    child.on('error', reject);
+    child.on('close', code => {
+      if (code === 0) return resolve(Buffer.concat(output));
+      if (code !== 2) console.error('File storage failed:', errorText);
+      reject(Object.assign(new Error(code === 2 ? 'Saved file was not found.' : 'File storage is unavailable.'), { status: code === 2 ? 404 : 503 }));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(contents);
+  });
+}
+
+const validFileId = id => /^[A-Za-z0-9_-]{8,80}$/.test(id);
+const fileUrl = (id, kind) => '/api/file?id=' + encodeURIComponent(id) + '&kind=' + kind;
+
 async function readJson(req, maxBytes = maxAgentRequest) {
   const chunks = [];
   let size = 0;
@@ -262,6 +285,7 @@ async function processUpload(req, res, url) {
   // continue from the last completed stage. The content hash prevents a file
   // with the same name and size but different contents from reusing a run.
   const fileName = decodeURIComponent(String(req.headers['x-file-name'] || 'upload.pdf')).slice(0, 255);
+  const chatId = String(req.headers['x-chat-id'] || '');
   const fileMetadata = {
     name: fileName,
     size,
@@ -360,12 +384,17 @@ async function processUpload(req, res, url) {
     }
     const base = name.normalize('NFKD').replace(/[^\w -]/g, '').trim().replace(/[ -]+/g, '-') || 'course';
     const suffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
+    if (validFileId(chatId)) {
+      await storedFile(chatId, 'source', fileName, Buffer.concat(chunks));
+      await storedFile(chatId, 'result', base + suffix, contents);
+    }
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${base}${suffix}"`,
       'Content-Length': contents.length,
       'X-Document-Id': contentHash,
-      'Access-Control-Expose-Headers': 'X-Document-Id',
+      'X-Result-Url': validFileId(chatId) ? fileUrl(chatId, 'result') : '',
+      'Access-Control-Expose-Headers': 'X-Document-Id, X-Result-Url',
       'Cache-Control': 'no-store'
     });
     res.end(contents);
@@ -390,6 +419,38 @@ async function processUpload(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/file') {
+    const id = url.searchParams.get('id') || '';
+    const kind = url.searchParams.get('kind') || '';
+    if (!validFileId(id) || !['source', 'result', 'graph_source', 'graph_result'].includes(kind)) return json(res, 400, { error: 'Invalid file request.' });
+    if (req.method === 'POST' && kind === 'source') {
+      if (!/^application\/pdf(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Upload a PDF file.' });
+      const chunks = []; let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > maxUpload) return json(res, 413, { error: 'The PDF must be smaller than 20 MB.' });
+        chunks.push(chunk);
+      }
+      if (!size) return json(res, 400, { error: 'The uploaded PDF is empty.' });
+      try {
+        const filename = decodeURIComponent(String(req.headers['x-file-name'] || 'upload.pdf')).slice(0, 255).replace(/[\\/"\r\n]/g, '_');
+        await storedFile(id, kind, filename, Buffer.concat(chunks));
+        return json(res, 200, { url: fileUrl(id, kind) });
+      } catch (error) { return json(res, 503, { error: error.message }); }
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Use GET to download a saved file.' });
+    try {
+      const stored = await storedFile(id, kind);
+      const separator = stored.indexOf(10);
+      if (separator < 0) throw new Error('Saved file is invalid.');
+      const filename = Buffer.from(stored.subarray(0, separator).toString(), 'hex').toString('utf8');
+      const content = stored.subarray(separator + 1);
+      const safeName = filename.replace(/[\\/"\r\n]/g, '_');
+      res.writeHead(200, { 'Content-Type': kind.endsWith('source') ? (kind === 'source' ? 'application/pdf' : 'application/octet-stream') : 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename*=UTF-8\'\'' + encodeURIComponent(safeName), 'Content-Length': content.length });
+      return res.end(req.method === 'HEAD' ? undefined : content);
+    } catch (error) { return json(res, error.status || 503, { error: error.message }); }
+  }
   if (url.pathname === '/api/graph-upload') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to import a graph.' });
     const filename = decodeURIComponent(String(req.headers['x-file-name'] || 'graph.csv')).slice(0, 255);
@@ -403,10 +464,13 @@ const server = http.createServer(async (req, res) => {
       if (!size) return json(res, 400, { error: 'Choose a non-empty graph file.' });
       const contentBase64 = Buffer.concat(chunks).toString('base64');
       const result = await runGraphImport(filename, contentBase64);
+      await storedFile(result.document_id, 'graph_source', filename, Buffer.concat(chunks));
+      await storedFile(result.document_id, 'graph_result', 'imported-graph.csv', Buffer.from(result.csv));
       const exportDir = path.join(project, '.graph_imports');
       await fs.mkdir(exportDir, { recursive: true });
       await fs.writeFile(path.join(exportDir, `${result.document_id}.csv`), result.csv, 'utf8');
-      result.download_url = `/api/graph-download?id=${result.document_id}`;
+      result.download_url = fileUrl(result.document_id, 'graph_result');
+      result.source_url = fileUrl(result.document_id, 'graph_source');
       return json(res, 200, result);
     } catch (error) {
       console.error('Graph import failed:', error);

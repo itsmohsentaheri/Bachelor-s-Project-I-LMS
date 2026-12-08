@@ -65,9 +65,11 @@ The full state machine, API actions, and data shapes are documented in
 
 The browser saves each sidebar chat's messages, selected document, upload
 settings, draft, quiz, and open panel. Uploaded source files and generated CSVs
-are stored in IndexedDB so they can be reopened after a refresh; chat metadata
-is stored in localStorage. This history belongs to the current browser profile
-and is removed if that site's browser data is cleared.
+are retained in PostgreSQL when uploaded or generated, with download links saved
+alongside the chat metadata in localStorage. IndexedDB remains a local fallback
+for files saved by older versions of the app. Chat history still belongs to the
+current browser profile and is removed if that site's browser data is cleared;
+the server does not automatically delete the stored file bytes when a chat is closed.
 
 After the page finishes loading or a document finishes processing, a lightweight
 outline request saves only topic and chapter names for that chat. The Graph and
