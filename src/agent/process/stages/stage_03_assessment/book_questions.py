@@ -1,4 +1,4 @@
-"""Build tests from the book's own questions, falling back to its own text.
+"""Stage 3: build tests from the book's own questions, falling back to its own text.
 
 The learner flow prefers questions the textbook already asks (end-of-chapter
 exercises, review questions, numbered problems). Only when no usable book

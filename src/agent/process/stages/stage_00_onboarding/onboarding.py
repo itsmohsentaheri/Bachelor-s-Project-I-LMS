@@ -1,4 +1,4 @@
-"""Adaptive onboarding interview and personalized knowledge-tree planning.
+"""Stage 0: adaptive onboarding interview and personalized knowledge-tree planning.
 
 Knowledge-graph courses start by drawing out the learner's goals, needs, and
 the material that matters to them through a short conversation. The resulting

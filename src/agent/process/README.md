@@ -4,9 +4,12 @@ This process assesses a learner against the complete text stored for one uploade
 
 ## Stages
 
+- `stages/stage_00_onboarding/onboarding.py` interviews knowledge-graph learners and builds their personalized prerequisite-aware chapter plan.
 - `stages/stage_01_quiz.py` creates a document-wide multiple-choice quiz, accepts the learner's selections after they finish, scores the result, and writes `.agent_chats/<chat>/documents/<document>/quiz.md`.
 - `stages/stage_02_03_course.py` follows the published atom order. For each atom, a teaching agent writes a source-grounded explanation, then an assessment agent creates three questions. An atom becomes complete after a score of at least 80%; learners can rework or retest it. Progress and active tests live in `.agent_chats/<chat>/documents/<document>/course.json`.
-- `stages/book_questions.py` extracts questions the book already asks (numbered exercises, review questions, question sentences). Atom tests and chapter quizzes use those first; only when the book has no usable question does the assessment agent write one from the book's own text.
+- `stages/stage_03_assessment/book_questions.py` extracts questions the book already asks (numbered exercises, review questions, question sentences). Atom tests and chapter quizzes use those first; only when the book has no usable question does the assessment agent write one from the book's own text.
+
+The stage package exposes `onboarding` and `book_questions` for existing callers. Source tests under `tests/` stay version-controlled; only their generated cache and coverage output are ignored.
 
 ## Linear courses
 

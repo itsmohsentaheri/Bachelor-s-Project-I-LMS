@@ -27,7 +27,7 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 - .python-version — Selects the Python version used by version managers.
 - PROJECT_FILE_INVENTORY.md — This exhaustive inventory, refreshed after moving source and data files.
 - pyproject.toml — Python package metadata, runtime dependencies, and build backend; uv_build expects this project configuration at the root.
-- pytest.ini — Root-discovered pytest settings; pythonpath and testpaths target the relocated package under src/agent/gen_graph.
+- pytest.ini — Root-discovered pytest settings; pythonpath and testpaths cover graph and learner-process tests.
 - README.md — Top-level project layout, storage, and setup overview.
 - uv.lock — Locked Python dependency versions for reproducible installs; kept beside pyproject.toml for uv.
 
@@ -140,6 +140,15 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 - src/agent/gen_graph/knowledge_graph/tests/test_schemas.py — Automated tests for the schemas behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_syllabus_extract.py — Automated tests for the syllabus extract behavior.
 - src/agent/gen_graph/knowledge_graph/tests/test_validate.py — Automated tests for the validate behavior.
+
+### src/agent/process
+
+- src/agent/process/README.md — Learner assessment stage order and course flows.
+- src/agent/process/stages/stage_00_onboarding/ — Adaptive learner interview and personalized plan (`onboarding.py`).
+- src/agent/process/stages/stage_01_quiz.py — Document-wide opening and final quizzes.
+- src/agent/process/stages/stage_02_03_course.py — Atom lessons, tests, chapter quizzes, and progression.
+- src/agent/process/stages/stage_03_assessment/ — Book-grounded question selection (`book_questions.py`).
+- src/agent/process/tests/ — Version-controlled unit tests for onboarding, lessons, assessments, and outlines.
 
 ### src/backend/server
 
