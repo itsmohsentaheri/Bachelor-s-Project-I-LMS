@@ -151,6 +151,10 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .agent-message { max-width: 88%; padding: 9px 11px; border-radius: 9px; color: #404653; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-message.user { align-self: flex-end; background: #eaf0ff; color: #2f468b; }
 .agent-message.assistant { align-self: flex-start; border: 1px solid #e9ebef; background: #fff; }
+.message-status { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11px; color: #5269a4; }
+.message-spinner { width: 11px; height: 11px; flex: none; border: 2px solid #b8c7ec; border-top-color: #4267d5; border-radius: 50%; animation: message-spin .8s linear infinite; }
+@keyframes message-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .message-spinner { animation: none; } }
 .agent-form { display: flex; align-items: end; gap: 9px; padding: 11px; border-top: 1px solid #eef0f4; }
 .agent-form textarea { flex: 1; min-height: 39px; max-height: 110px; resize: vertical; padding: 10px; border: 1px solid #e2e5ea; border-radius: 7px; color: #333944; font: inherit; font-size: 12px; }
 .agent-form button { height: 38px; padding: 0 15px; border: 0; border-radius: 6px; background: #4267d5; color: #fff; cursor: pointer; font-size: 12px; }

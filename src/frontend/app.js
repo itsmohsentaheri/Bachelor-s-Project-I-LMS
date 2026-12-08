@@ -185,10 +185,24 @@ function renderAgentMessages() {
     empty.textContent = chat?.documentId ? 'Ask a question about this document.' : 'Select a processed document, then send a question.';
     agentMessages.append(empty);
   } else {
-    for (const message of chat.messages) {
+    for (const [index, message] of chat.messages.entries()) {
       const bubble = document.createElement('div');
       bubble.className = `agent-message ${message.role}`;
-      bubble.textContent = message.content;
+      const content = document.createElement('div');
+      content.textContent = message.content;
+      bubble.append(content);
+      if (message.role === 'user' && index === chat.messages.length - 1 && pendingChats.has(chat.id)) {
+        const status = document.createElement('div');
+        status.className = 'message-status';
+        status.setAttribute('role', 'status');
+        const spinner = document.createElement('span');
+        spinner.className = 'message-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = 'Prompt sent · Waiting for a reply…';
+        status.append(spinner, label);
+        bubble.append(status);
+      }
       agentMessages.append(bubble);
     }
     agentMessages.scrollTop = agentMessages.scrollHeight;
@@ -1290,8 +1304,6 @@ agentForm.addEventListener('submit', async event => {
   agentInput.value = '';
   chat.draft = '';
   agentSend.disabled = true;
-  const reply = { role: 'assistant', content: 'Thinking…' };
-  chat.messages.push(reply);
   saveWorkspace();
   renderChats();
   renderAgentMessages();
@@ -1299,13 +1311,13 @@ agentForm.addEventListener('submit', async event => {
   try {
     const response = await fetch('/api/agent/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat.id, document_id: chat.documentId, messages: chat.messages.slice(0, -1) })
+      body: JSON.stringify({ chat_id: chat.id, document_id: chat.documentId, messages: chat.messages })
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'The agent request failed.');
-    reply.content = body.reply || 'The agent returned an empty response.';
+    chat.messages.push({ role: 'assistant', content: body.reply || 'The agent returned an empty response.' });
   } catch (error) {
-    reply.content = `Could not get an answer: ${error.message}`;
+    chat.messages.push({ role: 'assistant', content: `Could not get an answer: ${error.message}` });
   } finally {
     pendingChats.delete(chat.id);
     saveWorkspace();
