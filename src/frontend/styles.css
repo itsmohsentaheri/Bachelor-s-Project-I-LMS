@@ -22,6 +22,8 @@ button { font: inherit; }
 .graph-content { display: grid; gap: 8px; }
 .graph-topic-list { display: grid; gap: 7px; }
 .graph-topic { padding: 10px 11px; border: 1px solid #eceef2; border-radius: 7px; background: #fcfcfd; }
+.graph-preview-topic { width: 100%; color: #353c48; text-align: left; font-size: 12px; cursor: pointer; }
+.graph-preview-topic:hover, .roadmap-atom:hover { border-color: #9aabe5; }
 .graph-topic strong { color: #353c48; font-size: 12px; }
 .graph-topic p { margin: 5px 0 0; color: #7c8390; font-size: 11px; line-height: 1.5; }
 .graph-edge-heading { margin: 10px 0 0; color: #555d6a; font-size: 11px; }

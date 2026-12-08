@@ -423,7 +423,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(req.method === 'HEAD' ? undefined : content);
     } catch { return json(res, 404, { error: 'Imported graph export was not found.' }); }
   }
-  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz' || url.pathname === '/api/agent/roadmap') {
+  if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz' || url.pathname === '/api/agent/roadmap' || url.pathname === '/api/agent/outline') {
     if (req.method !== 'POST') return json(res, 405, { error: 'Use POST for agent requests.' });
     try {
       const payload = await readJson(req);
@@ -434,11 +434,13 @@ const server = http.createServer(async (req, res) => {
           (typeof payload.chat_id !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(payload.chat_id))) {
         return json(res, 400, { error: 'A valid chat id is required for the learning record.' });
       }
-      const request = url.pathname.endsWith('/graph')
-        ? { action: 'graph', document_id: payload.document_id }
-        : url.pathname.endsWith('/quiz') || url.pathname.endsWith('/roadmap')
-          ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, chapter: payload.chapter, message: payload.message, answers: payload.answers }
-          : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
+      const request = url.pathname.endsWith('/outline')
+        ? { action: 'outline', document_id: payload.document_id, chat_id: payload.chat_id }
+        : url.pathname.endsWith('/graph')
+          ? { action: 'graph', document_id: payload.document_id }
+          : url.pathname.endsWith('/quiz') || url.pathname.endsWith('/roadmap')
+            ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, chapter: payload.chapter, message: payload.message, answers: payload.answers }
+            : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
       if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit', 'final_quiz_generate', 'final_quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
       if (url.pathname.endsWith('/roadmap') && !['roadmap', 'teach', 'atom_test', 'atom_submit', 'chapter_quiz', 'chapter_submit', 'onboarding_start', 'onboarding_reply', 'onboarding_build'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
       const result = await runAgentRequest(request);

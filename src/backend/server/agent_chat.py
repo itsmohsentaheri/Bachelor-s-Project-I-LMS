@@ -22,7 +22,7 @@ sys.path.insert(0, str(agent_root))
 sys.path.insert(0, str(graph_package))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from agent_tools import allowed_tools, authorize_document, dispatch_tool
+from agent_tools import allowed_tools, authorize_document, dispatch_tool, load_outline
 from tools import TOOL_DEFINITIONS
 
 
@@ -62,6 +62,12 @@ def main() -> None:
     request = json.load(sys.stdin)
     document_id = request.get("document_id")
     authorized = authorize_document(document_id)
+    if request.get('action') == 'outline':
+        chat_id = request.get('chat_id')
+        if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
+            raise ValueError('A valid chat id is required for the outline.')
+        print(json.dumps({'ok': True, 'outline': load_outline(document_id, chat_id)}, ensure_ascii=False))
+        return
     if request.get("action") in ("quiz_generate", "quiz_submit", "final_quiz_generate", "final_quiz_submit"):
         from process.stages.stage_01_quiz import assess, generate
         chat_id = request.get("chat_id")

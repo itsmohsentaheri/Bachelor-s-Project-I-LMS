@@ -88,6 +88,48 @@ def _load_graph(document_id: str) -> dict[str, Any]:
                 "mode": graph["mode"] or "knowledge_graph", "topics": topics, "prerequisites": edges}
 
 
+def load_outline(document_id: str, chat_id: str) -> dict[str, Any]:
+    from knowledge_graph.stages.stage_08_review_publish import neo4j_store
+
+    with neo4j_store.open_session() as session:
+        graph = session.run(
+            '''MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'})
+            RETURN g.version AS version, g.course AS course, g.mode AS mode
+            ORDER BY g.version DESC LIMIT 1''',
+            source_id=document_id,
+        ).single()
+        if graph is None:
+            raise LookupError('No published knowledge graph is available for this document yet.')
+        topics = [dict(record) for record in session.run(
+            '''MATCH (a:Atom {graph_version: $version})
+            RETURN a.node_id AS node_id, a.title AS title, a.parent_topic AS topic
+            ORDER BY coalesce(a.toc_order, 2147483647), a.title''',
+            version=int(graph['version']),
+        )]
+
+    chapters = []
+    by_title = {}
+    for topic in topics:
+        title = (topic.get('topic') or '').strip() or 'Course'
+        if title not in by_title:
+            by_title[title] = {'title': title, 'atom_ids': []}
+            chapters.append(by_title[title])
+        by_title[title]['atom_ids'].append(topic['node_id'])
+    state_path = _PROJECT_ROOT / '.agent_chats' / chat_id / 'documents' / document_id / 'course.json'
+    if state_path.is_file():
+        state = json.loads(state_path.read_text(encoding='utf-8'))
+        onboarding = state.get('onboarding') or {}
+        if onboarding.get('status') == 'complete':
+            topic_ids = {topic['node_id'] for topic in topics}
+            planned = [{'title': item.get('title') or f'Phase {index + 1}',
+                        'atom_ids': [atom_id for atom_id in item.get('atom_ids', []) if atom_id in topic_ids]}
+                       for index, item in enumerate((onboarding.get('plan') or {}).get('chapters', []))]
+            if any(item['atom_ids'] for item in planned):
+                chapters = [item for item in planned if item['atom_ids']]
+    return {'document_id': document_id, 'course': graph['course'],
+            'mode': graph['mode'] or 'knowledge_graph', 'topics': topics, 'chapters': chapters}
+
+
 def _search_chunks(document_id: str, query: str, limit: int = 5) -> list[dict[str, Any]]:
     query = query.strip()
     if not query or len(query) > 1000:

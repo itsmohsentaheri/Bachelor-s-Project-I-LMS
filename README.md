@@ -69,6 +69,13 @@ are stored in IndexedDB so they can be reopened after a refresh; chat metadata
 is stored in localStorage. This history belongs to the current browser profile
 and is removed if that site's browser data is cleared.
 
+After the page finishes loading or a document finishes processing, a lightweight
+outline request saves only topic and chapter names for that chat. The Graph and
+Roadmap panels show these names immediately; full graph details and course
+progress are fetched only when a topic or the full course is opened.
+The Files panel uses saved filenames immediately and reads saved file contents
+only when a PDF is processed or a CSV is downloaded.
+
 ## Layout
 
 - `src/frontend/` contains the browser interface.
