@@ -61,6 +61,14 @@ The full state machine, API actions, and data shapes are documented in
 [`docs/process_flow.md`](docs/process_flow.md) with a rendered diagram
 (`docs/process_flow.svg` / `.png`).
 
+## Browser history
+
+The browser saves each sidebar chat's messages, selected document, upload
+settings, draft, quiz, and open panel. Uploaded source files and generated CSVs
+are stored in IndexedDB so they can be reopened after a refresh; chat metadata
+is stored in localStorage. This history belongs to the current browser profile
+and is removed if that site's browser data is cleared.
+
 ## Layout
 
 - `src/frontend/` contains the browser interface.

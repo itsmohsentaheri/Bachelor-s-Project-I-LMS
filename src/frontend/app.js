@@ -31,11 +31,15 @@ const roadmapPanel = document.getElementById('roadmap-panel');
 const roadmapList = document.getElementById('roadmap-list');
 const roadmapCaption = document.getElementById('roadmap-caption');
 const courseView = document.getElementById('course-view');
+const documentKind = document.getElementById('document-kind');
 const savedState = (() => { try { return JSON.parse(localStorage.getItem('lms-workspace') || '{}'); } catch { return {}; } })();
 let chats = Array.isArray(savedState.chats) ? savedState.chats : [];
 let savedDocs = Array.isArray(savedState.documents) ? savedState.documents : [];
 let activeChatId = savedState.activeChatId || chats[0]?.id || '';
-let uploads = [];
+let uploads = (Array.isArray(savedState.uploads) ? savedState.uploads : []).map(item => ({
+  ...item, file: { ...item.file }, result: item.result ? { ...item.result } : null,
+  missingFile: true
+}));
 let selected = null;
 let dbReady = false;
 let lastHistoryKey = '';
@@ -49,9 +53,63 @@ let chapterResult = null;
 let onboardingError = null;
 const onboardingAutoStarted = new Set();
 let courseBusy = false;
+const pendingChats = new Set();
+
+function openFileStore() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('lms-chat-files', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('files');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function storeFile(key, file) {
+  const database = await openFileStore();
+  try {
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction('files', 'readwrite');
+      transaction.objectStore('files').put(file, key);
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally { database.close(); }
+}
+
+async function restoreFile(key) {
+  const database = await openFileStore();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = database.transaction('files', 'readonly').objectStore('files').get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  } finally { database.close(); }
+}
+
+function saveChatView() {
+  const chat = activeChat();
+  if (!chat) return;
+  chat.courseName = courseName.value;
+  chat.outputMode = outputMode.value;
+  chat.documentKind = documentKind.value;
+  chat.draft = agentInput.value;
+  chat.selectedAtomId = selectedAtomId;
+  chat.quiz = activeQuiz?.loading ? null : activeQuiz;
+  chat.openPanel = !filesPanel.hidden ? 'files' : !graphPanel.hidden ? 'graph' : !roadmapPanel.hidden ? 'roadmap' : '';
+  chat.helpOpen = !agentMessages.hidden;
+  saveWorkspace();
+}
 
 function saveWorkspace() {
-  localStorage.setItem('lms-workspace', JSON.stringify({ chats, documents: savedDocs, activeChatId }));
+  try {
+    localStorage.setItem('lms-workspace', JSON.stringify({ chats, documents: savedDocs, activeChatId,
+      uploads: uploads.map(item => ({ id: item.id, chatId: item.chatId, state: item.state,
+        file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
+        result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
+        quizReport: item.quizReport })) }));
+  } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; }
 }
 
 function activeChat() { return chats.find(chat => chat.id === activeChatId) || null; }
@@ -87,24 +145,42 @@ function renderAgentMessages() {
     agentMessages.scrollTop = agentMessages.scrollHeight;
   }
   agentDocument.value = chat?.documentId || '';
-  agentSend.disabled = !chat?.documentId;
+  agentSend.disabled = !chat?.documentId || pendingChats.has(chat.id);
   startQuizButton.disabled = !chat?.documentId;
 }
 
-function activateChat(id) {
-  activeQuiz = null;
+function activateChat(id, initial = false) {
+  if (!chats.some(chat => chat.id === id)) return;
+  if (!initial) saveChatView();
   roadmap = null;
-  selectedAtomId = null;
   chapterAnswers = [];
   chapterResult = null;
   onboardingError = null;
   activeChatId = id;
   const chat = activeChat();
+  activeQuiz = chat.quiz || null;
+  selectedAtomId = chat.selectedAtomId || null;
   selected = uploads.find(item => item.chatId === id) || null;
   renderSelectedFileName();
-  if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
-  document.querySelectorAll('.chat-item').forEach((entry, index) => entry.classList.toggle('active', chats[index]?.id === id));
-  processButton.disabled = !selected || !selected.file.name.toLowerCase().endsWith('.pdf');
+  courseName.value = chat.courseName ?? selected?.file.name.replace(/\.pdf$/i, '') ?? '';
+  outputMode.value = chat.outputMode || 'knowledge_graph';
+  documentKind.value = chat.documentKind || 'textbook';
+  agentInput.value = chat.draft || '';
+  const panel = chat.openPanel ?? 'files';
+  filesPanel.hidden = panel !== 'files';
+  graphPanel.hidden = panel !== 'graph';
+  roadmapPanel.hidden = panel !== 'roadmap';
+  for (const name of ['files', 'graph', 'roadmap']) {
+    document.getElementById(`${name}-toggle`).setAttribute('aria-expanded', String(panel === name));
+  }
+  agentMessages.hidden = !chat.helpOpen;
+  agentForm.hidden = !chat.helpOpen;
+  helpToggle.textContent = chat.helpOpen ? 'Close chat' : 'Need help? Open chat';
+  helpToggle.setAttribute('aria-expanded', String(!!chat.helpOpen));
+  updateProcessButton();
+  processButton.disabled = !selected || selected.missingFile || selected.state === 'Processing' || !selected.file.name.toLowerCase().endsWith('.pdf');
+  if (chat.progress) { resetProgressLog(); showProgress(chat.progress); }
+  else progressBox.hidden = true;
   saveWorkspace();
   renderChats();
   renderAgentMessages();
@@ -114,12 +190,37 @@ function activateChat(id) {
 }
 
 function createChat(title, documentId = '') {
+  saveChatView();
   const id = window.crypto?.randomUUID ? window.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  chats.unshift({ id, title: title || 'New chat', documentId, messages: [] });
+  chats.unshift({ id, title: title || 'New chat', documentId, messages: [], courseName: '', outputMode: 'knowledge_graph', documentKind: 'textbook' });
   activeChatId = id;
+  selected = null;
+  courseName.value = '';
+  outputMode.value = 'knowledge_graph';
+  documentKind.value = 'textbook';
+  agentInput.value = '';
+  activeQuiz = null;
+  selectedAtomId = null;
+  roadmap = null;
+  progressBox.hidden = true;
+  filesPanel.hidden = false;
+  graphPanel.hidden = true;
+  roadmapPanel.hidden = true;
+  agentMessages.hidden = true;
+  agentForm.hidden = true;
+  helpToggle.textContent = 'Need help? Open chat';
+  helpToggle.setAttribute('aria-expanded', 'false');
+  for (const name of ['files', 'graph', 'roadmap']) {
+    document.getElementById(`${name}-toggle`).setAttribute('aria-expanded', String(name === 'files'));
+  }
+  renderSelectedFileName();
+  updateProcessButton();
+  processButton.disabled = true;
   saveWorkspace();
   renderChats();
   renderAgentMessages();
+  renderCourse();
+  renderFiles();
   return chats[0];
 }
 
@@ -133,20 +234,37 @@ function renderDocumentOptions() {
   agentDocument.replaceChildren(new Option('Choose a document', ''));
   for (const doc of savedDocs) agentDocument.add(new Option(doc.name, doc.id));
   agentDocument.value = current;
-  agentSend.disabled = !current;
+  agentSend.disabled = !current || pendingChats.has(activeChat()?.id);
 }
 
+agentForm.hidden = true;
 renderChats();
 renderDocumentOptions();
 renderAgentMessages();
-loadRoadmap();
-agentForm.hidden = true;
+if (activeChatId) activateChat(activeChatId, true);
+Promise.all(uploads.map(async item => {
+  if (!item.id) return;
+  try {
+    const [file, result] = await Promise.all([restoreFile(`${item.id}:source`), restoreFile(`${item.id}:result`)]);
+    if (file) { item.file = file; item.missingFile = false; }
+    if (result && item.result) item.result.url = URL.createObjectURL(result);
+    if (item.state === 'Processing') {
+      item.state = 'Interrupted — process again';
+      const chat = chats.find(entry => entry.id === item.chatId);
+      if (chat) chat.progress = { stage: 'Interrupted', percent: 0, message: 'Processing was interrupted. Process the saved file again.' };
+      saveWorkspace();
+    }
+  } catch (error) { notice.textContent = `Could not restore saved files: ${error.message}`; }
+  if (item.chatId === activeChatId) activateChat(activeChatId);
+  else renderFiles();
+})).then(() => renderFiles());
 helpToggle.addEventListener('click', () => {
   const open = agentMessages.hidden;
   agentMessages.hidden = !open;
   agentForm.hidden = !open;
   helpToggle.textContent = open ? 'Close chat' : 'Need help? Open chat';
   helpToggle.setAttribute('aria-expanded', String(open));
+  saveChatView();
 });
 
 function modeLabel() {
@@ -156,7 +274,10 @@ function modeLabel() {
 function updateProcessButton() {
   processButton.textContent = outputMode.value === 'linear' ? 'Build reading path' : 'Build knowledge graph';
 }
-outputMode.addEventListener('change', updateProcessButton);
+outputMode.addEventListener('change', () => { updateProcessButton(); saveChatView(); });
+documentKind.addEventListener('change', saveChatView);
+courseName.addEventListener('input', saveChatView);
+agentInput.addEventListener('input', saveChatView);
 updateProcessButton();
 
 function renderHistory(history, currentMessage) {
@@ -201,14 +322,18 @@ function showProgress({ stage, percent, message, elapsedSeconds, history }) {
   renderHistory(history, message);
 }
 
-async function watchProgress(jobId, isActive) {
+async function watchProgress(jobId, isActive, chatId) {
   while (isActive()) {
     try {
       const response = await fetch(`/api/progress?id=${encodeURIComponent(jobId)}`, { cache: 'no-store' });
       if (response.ok) {
         const state = await response.json();
-        showProgress(state);
-        if (state.resumed) notice.textContent = 'This file matches a previous upload. Resuming from its saved progress.';
+        const chat = chats.find(entry => entry.id === chatId);
+        if (chat) { chat.progress = state; saveWorkspace(); }
+        if (activeChatId === chatId) {
+          showProgress(state);
+          if (state.resumed) notice.textContent = 'This file matches a previous upload. Resuming from its saved progress.';
+        }
         if (state.status === 'complete' || state.status === 'failed') return;
       }
     } catch { /* the upload request will report a server disconnect */ }
@@ -254,11 +379,14 @@ function addFiles(files) {
       continue;
     }
     const chat = createChat(file.name, '');
-    const item = { file, result: null, state: 'Ready to process', chatId: chat.id };
+    chat.courseName = file.name.replace(/\.pdf$/i, '');
+    const item = { id: chat.id, file, result: null, state: 'Ready to process', chatId: chat.id };
     uploads.unshift(item);
     selected = item;
+    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; });
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
+  saveChatView();
   renderSelectedFileName();
   processButton.disabled = !selected;
   notice.textContent = selected ? `PDF selected. Build its ${modeLabel()} when ready.` : notice.textContent;
@@ -267,19 +395,20 @@ function addFiles(files) {
 }
 
 function renderFiles() {
-  const liveIds = new Set(uploads.map(item => item.result?.documentId).filter(Boolean));
-  const archivedDocs = savedDocs.filter(doc => !liveIds.has(doc.id));
-  const totalFiles = uploads.length + archivedDocs.length + uploads.filter(item => item.quizReport).length + (activeChat()?.finalQuizReport ? 1 : 0);
+  const chat = activeChat();
+  const chatUploads = uploads.filter(item => item.chatId === chat?.id);
+  const archivedDocs = savedDocs.filter(doc => doc.id === chat?.documentId && !chatUploads.some(item => item.result?.documentId === doc.id));
+  const totalFiles = chatUploads.length + archivedDocs.length + chatUploads.filter(item => item.quizReport).length + (chat?.finalQuizReport ? 1 : 0);
   count.textContent = `${totalFiles} ${totalFiles === 1 ? 'file' : 'files'}`;
   fileList.replaceChildren();
-  if (!uploads.length && !archivedDocs.length) {
+  if (!chatUploads.length && !archivedDocs.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent = 'Files you upload will appear here.';
     fileList.append(empty);
     return;
   }
-  for (const item of uploads) {
+  for (const item of chatUploads) {
     const row = document.createElement('div');
     row.className = 'file-row';
     const icon = document.createElement('span');
@@ -296,9 +425,10 @@ function renderFiles() {
     info.append(name, meta);
     const state = document.createElement('span');
     state.className = 'file-state';
-    state.textContent = item.state;
+    state.textContent = item.result && !item.result.url ? 'Result file unavailable'
+      : item.missingFile && !item.result ? 'Source file unavailable' : item.state;
     row.append(icon, info, state);
-    if (item.result) {
+    if (item.result?.url) {
       const link = document.createElement('a');
       link.className = 'download';
       link.href = item.result.url;
@@ -404,14 +534,20 @@ async function loadRoadmap() {
     }
     renderRoadmap(); renderCourse();
   } catch (error) {
+    if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     roadmapCaption.textContent = error.message;
     roadmapList.replaceChildren();
+    if (activeQuiz) return;
     courseView.textContent = error.message;
     courseView.hidden = false;
   }
 }
 
 function renderRoadmap() {
+  if (activeChat() && activeChat().selectedAtomId !== selectedAtomId) {
+    activeChat().selectedAtomId = selectedAtomId;
+    saveWorkspace();
+  }
   roadmapList.replaceChildren();
   if (!roadmap) { roadmapCaption.textContent = 'Choose a processed document to see its atoms.'; return; }
   const done = roadmap.atoms.filter(atom => atom.status === 'complete').length;
@@ -557,6 +693,7 @@ function renderCourse() {
   courseView.replaceChildren();
   if (!activeChat()?.documentId) { courseView.hidden = true; return; }
   courseView.hidden = false;
+  if (activeQuiz) { renderQuiz(); return; }
   if (!roadmap) { courseView.textContent = 'Open Roadmap to load your course.'; return; }
   const linear = roadmap.mode === 'linear';
   const onboardingState = roadmap.onboarding || {};
@@ -679,6 +816,10 @@ function renderCourse() {
 }
 
 function renderQuiz() {
+  if (activeChat()) {
+    activeChat().quiz = activeQuiz?.loading ? null : activeQuiz;
+    saveWorkspace();
+  }
   if (!activeQuiz) return;
   courseView.hidden = false;
   courseView.replaceChildren();
@@ -686,7 +827,7 @@ function renderQuiz() {
   card.className = 'quiz-card';
   const heading = document.createElement('div');
   heading.className = 'quiz-progress';
-  heading.textContent = activeQuiz.review
+  heading.textContent = activeQuiz.error ? 'Quiz unavailable' : activeQuiz.review
     ? `Results · ${activeQuiz.result.score} of ${activeQuiz.result.total} correct`
     : `Question ${activeQuiz.index + 1} of ${activeQuiz.questions.length}`;
   card.append(heading);
@@ -706,7 +847,7 @@ function renderQuiz() {
     });
     const reportName = activeQuiz.final ? 'final-quiz.md' : 'quiz.md';
     const link = document.createElement('a'); link.className = 'quiz-report-link'; link.href = activeQuiz.result.report_url; link.download = reportName; link.textContent = `Download ${reportName}`; card.append(link);
-    card.append(courseButton('Return to roadmap', () => { activeQuiz = null; loadRoadmap(); }));
+    card.append(courseButton('Return to roadmap', () => { activeQuiz = null; saveChatView(); loadRoadmap(); }));
   } else {
     const q = activeQuiz.questions[activeQuiz.index];
     const title = document.createElement('h3'); title.textContent = q.question; card.append(title);
@@ -726,33 +867,36 @@ function renderQuiz() {
     next.addEventListener('click', async () => {
       if (activeQuiz.index < activeQuiz.questions.length - 1) { activeQuiz.index++; renderQuiz(); return; }
       next.disabled = true; next.textContent = 'Reviewing…';
+      const quizState = activeQuiz, chat = activeChat();
       try {
-        activeQuiz.result = await quizRequest(activeQuiz.final ? 'final_quiz_submit' : 'quiz_submit', { quiz_id: activeQuiz.quizId, answers: activeQuiz.answers });
-        activeQuiz.review = true;
-        const chat = activeChat(); if (chat) { if (activeQuiz.final) chat.finalQuizReport = activeQuiz.result.report_url; else chat.quizReport = activeQuiz.result.report_url; }
+        quizState.result = await quizRequest(quizState.final ? 'final_quiz_submit' : 'quiz_submit', { quiz_id: quizState.quizId, answers: quizState.answers });
+        quizState.review = true;
+        if (quizState.final) chat.finalQuizReport = quizState.result.report_url; else chat.quizReport = quizState.result.report_url;
         const savedDoc = savedDocs.find(doc => doc.id === chat?.documentId);
-        if (savedDoc && !activeQuiz.final) savedDoc.quizReport = activeQuiz.result.report_url;
+        if (savedDoc && !quizState.final) savedDoc.quizReport = quizState.result.report_url;
         saveWorkspace();
-        const upload = uploads.find(item => item.result?.documentId === chat?.documentId);
-        if (upload && !activeQuiz.final) upload.quizReport = activeQuiz.result.report_url;
-        renderFiles();
-      } catch (error) { activeQuiz.error = error.message; }
-      renderQuiz();
+        const upload = uploads.find(item => item.chatId === chat.id);
+        if (upload && !quizState.final) upload.quizReport = quizState.result.report_url;
+        saveWorkspace();
+        if (activeChatId === chat.id) renderFiles();
+      } catch (error) { quizState.error = error.message; }
+      if (activeChatId === chat.id) renderQuiz();
     }); controls.append(next); card.append(controls);
   }
   courseView.append(card);
 }
 
 async function startQuiz(final = false) {
+  const chat = activeChat();
   startQuizButton.disabled = true;
   activeQuiz = { loading: true, final, index: 0, answers: [], questions: [] };
   renderQuiz();
   try {
     const quiz = await quizRequest(final ? 'final_quiz_generate' : 'quiz_generate');
-    activeQuiz = { quizId: quiz.quiz_id, final, questions: quiz.questions, answers: [], index: 0, review: false };
-  } catch (error) { activeQuiz = { error: error.message, final, questions: [], answers: [] }; }
-  renderQuiz();
-  startQuizButton.disabled = !activeChat()?.documentId;
+    chat.quiz = { quizId: quiz.quiz_id, final, questions: quiz.questions, answers: [], index: 0, review: false };
+  } catch (error) { chat.quiz = { error: error.message, final, questions: [], answers: [] }; }
+  if (activeChatId === chat.id) { activeQuiz = chat.quiz; renderQuiz(); startQuizButton.disabled = !chat.documentId; }
+  else saveWorkspace();
 }
 startQuizButton.addEventListener('click', () => startQuiz(false));
 
@@ -782,9 +926,14 @@ graphFileInput.addEventListener('change', async () => {
     if (!response.ok) throw new Error(body.error || 'The graph import failed.');
     const chat = createChat(file.name, body.document_id);
     chat.documentId = body.document_id;
+    chat.courseName = file.name.replace(/\.[^.]+$/, '');
     const csvBlob = new Blob([body.csv], { type: 'text/csv;charset=utf-8' });
     const item = { file, result: { url: body.download_url, name: `${file.name.replace(/\.[^.]+$/, '')}-graph.csv`, size: csvBlob.size, mode: 'knowledge_graph', documentId: body.document_id }, state: 'Graph imported', chatId: chat.id };
+    item.id = chat.id;
     uploads.unshift(item); selected = item;
+    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; });
+    courseName.value = file.name.replace(/\.[^.]+$/, '');
+    saveChatView();
     const saved = savedDocs.find(doc => doc.id === body.document_id);
     if (saved) { saved.name = file.name; saved.graphDownloadUrl = body.download_url; }
     else savedDocs.unshift({ id: body.document_id, name: file.name, graphDownloadUrl: body.download_url });
@@ -806,8 +955,9 @@ for (const eventName of ['dragleave', 'drop']) uploadBox.addEventListener(eventN
 });
 uploadBox.addEventListener('drop', event => addFiles(Array.from(event.dataTransfer.files || [])));
 processButton.addEventListener('click', async () => {
-  if (!selected || processButton.disabled) return;
+  if (!selected || selected.missingFile || processButton.disabled) return;
   const item = selected;
+  const processingChatId = activeChatId;
   const name = courseName.value.trim();
   const mode = outputMode.value;
   if (!name) {
@@ -822,6 +972,9 @@ processButton.addEventListener('click', async () => {
   processButton.disabled = true;
   processButton.textContent = 'Building…';
   item.state = 'Processing';
+  const processingChat = chats.find(chat => chat.id === processingChatId);
+  processingChat.progress = { stage: 'Uploading PDF', percent: 0, message: 'Sending the PDF to the server.' };
+  saveWorkspace();
   resetProgressLog();
   const jobId = window.crypto?.randomUUID
     ? window.crypto.randomUUID()
@@ -830,7 +983,7 @@ processButton.addEventListener('click', async () => {
   notice.textContent = 'Processing has started. Progress and the current stage are shown below.';
   renderFiles();
   let keepWatching = true;
-  const progressWatcher = watchProgress(jobId, () => keepWatching);
+  const progressWatcher = watchProgress(jobId, () => keepWatching, processingChatId);
   try {
     const params = new URLSearchParams({ kind: document.getElementById('document-kind').value, name, mode });
     const { blob, disposition, documentId } = await new Promise((resolve, reject) => {
@@ -843,7 +996,7 @@ processButton.addEventListener('click', async () => {
       request.setRequestHeader('X-File-Type', item.file.type || 'application/pdf');
       request.setRequestHeader('X-Job-Id', jobId);
       request.upload.addEventListener('progress', event => {
-        if (event.lengthComputable) showProgress({ stage: 'Uploading PDF', percent: 5 * event.loaded / event.total, message: `Uploading PDF: ${formatSize(event.loaded)} of ${formatSize(event.total)}.` });
+        if (event.lengthComputable && activeChatId === processingChatId) showProgress({ stage: 'Uploading PDF', percent: 5 * event.loaded / event.total, message: `Uploading PDF: ${formatSize(event.loaded)} of ${formatSize(event.total)}.` });
       });
       request.addEventListener('load', async () => {
         if (request.status >= 200 && request.status < 300) {
@@ -861,6 +1014,7 @@ processButton.addEventListener('click', async () => {
     const match = disposition.match(/filename="?([^";]+)"?/i);
     const resultSuffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
     item.result = { url: URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode, documentId };
+    storeFile(`${item.id}:result`, blob).catch(error => { notice.textContent = `Could not save the CSV: ${error.message}`; });
     item.state = 'Ready to download';
     const chat = chats.find(entry => entry.id === item.chatId);
     if (chat && documentId) {
@@ -870,27 +1024,35 @@ processButton.addEventListener('click', async () => {
       else savedDocs.unshift({ id: documentId, name: item.file.name });
       saveWorkspace();
       renderDocumentOptions();
-      renderAgentMessages();
-      loadRoadmap();
+      if (activeChatId === processingChatId) { renderAgentMessages(); loadRoadmap(); }
     }
+    saveWorkspace();
     const doneMessage = mode === 'linear'
       ? 'Linear course ready. Start teaching from the roadmap.'
       : 'Graph saved to Neo4j and CSV is ready.';
-    showProgress({ stage: 'Complete', percent: 100, message: doneMessage });
-    notice.textContent = mode === 'linear'
-      ? 'Linear course ready. Download the reading path CSV from the file list, then follow the roadmap.'
-      : 'Graph stored in Neo4j. Download the CSV from the file list.';
+    processingChat.progress = { stage: 'Complete', percent: 100, message: doneMessage };
+    saveWorkspace();
+    if (activeChatId === processingChatId) {
+      showProgress({ stage: 'Complete', percent: 100, message: doneMessage });
+      notice.textContent = mode === 'linear'
+        ? 'Linear course ready. Download the reading path CSV from the file list, then follow the roadmap.'
+        : 'Graph stored in Neo4j. Download the CSV from the file list.';
+    }
     renderFiles();
   } catch (error) {
     item.state = 'Failed';
-    progressStage.textContent = 'Failed';
-    progressMessage.textContent = error.message;
-    notice.textContent = error.message;
+    processingChat.progress = { stage: 'Failed', percent: 0, message: error.message };
+    saveWorkspace();
+    if (activeChatId === processingChatId) {
+      progressStage.textContent = 'Failed';
+      progressMessage.textContent = error.message;
+      notice.textContent = error.message;
+    }
   } finally {
     keepWatching = false;
     await progressWatcher;
     updateProcessButton();
-    processButton.disabled = !selected;
+    processButton.disabled = !selected || selected.missingFile || selected.state === 'Processing' || !selected.file.name.toLowerCase().endsWith('.pdf');
     renderFiles();
   }
 });
@@ -912,6 +1074,8 @@ agentDocument.addEventListener('change', () => {
   renderChats();
   renderAgentMessages();
   roadmap = null; selectedAtomId = null; atomResult = null; activeQuiz = null;
+  chat.quiz = null; chat.selectedAtomId = null;
+  saveWorkspace();
   loadRoadmap();
 });
 
@@ -919,13 +1083,16 @@ agentForm.addEventListener('submit', async event => {
   event.preventDefault();
   const chat = activeChat();
   const text = agentInput.value.trim();
-  if (!text || !chat || !chat.documentId || agentSend.disabled) return;
+  if (!text || !chat || !chat.documentId || pendingChats.has(chat.id) || agentSend.disabled) return;
+  pendingChats.add(chat.id);
   chat.messages ||= [];
   chat.messages.push({ role: 'user', content: text });
   if (chat.title === 'New chat') chat.title = text.slice(0, 42);
   agentInput.value = '';
+  chat.draft = '';
   agentSend.disabled = true;
-  chat.messages.push({ role: 'assistant', content: 'Thinking…' });
+  const reply = { role: 'assistant', content: 'Thinking…' };
+  chat.messages.push(reply);
   saveWorkspace();
   renderChats();
   renderAgentMessages();
@@ -937,13 +1104,13 @@ agentForm.addEventListener('submit', async event => {
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'The agent request failed.');
-    chat.messages[chat.messages.length - 1].content = body.reply || 'The agent returned an empty response.';
+    reply.content = body.reply || 'The agent returned an empty response.';
   } catch (error) {
-    chat.messages[chat.messages.length - 1].content = `Could not get an answer: ${error.message}`;
+    reply.content = `Could not get an answer: ${error.message}`;
   } finally {
+    pendingChats.delete(chat.id);
     saveWorkspace();
-    renderAgentMessages();
-    agentSend.disabled = !chat.documentId;
+    if (activeChatId === chat.id) renderAgentMessages();
   }
 });
 
@@ -971,6 +1138,7 @@ async function loadGraph(showErrors = true) {
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'Could not load the graph.');
+    if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
     const graph = body.graph;
     caption.textContent = `${graph.course || 'Course'} · ${graph.topics.length} topics · ${graph.prerequisites.length} prerequisite links`;
     const list = document.createElement('div');
@@ -999,6 +1167,7 @@ async function loadGraph(showErrors = true) {
     }
     content.replaceChildren(list);
   } catch (error) {
+    if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
     content.innerHTML = '';
     const empty = document.createElement('div');
     empty.className = 'empty-state';
@@ -1015,6 +1184,7 @@ document.getElementById('files-toggle').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-expanded', String(open));
   document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
   document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+  saveChatView();
 });
 document.getElementById('graph-toggle').addEventListener('click', event => {
   const open = graphPanel.hidden;
@@ -1022,6 +1192,7 @@ document.getElementById('graph-toggle').addEventListener('click', event => {
   roadmapPanel.hidden = true;
   document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
   event.currentTarget.setAttribute('aria-expanded', String(open));
+  saveChatView();
   if (open) loadGraph();
 });
 document.getElementById('roadmap-toggle').addEventListener('click', event => {
@@ -1030,5 +1201,6 @@ document.getElementById('roadmap-toggle').addEventListener('click', event => {
   graphPanel.hidden = true;
   document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
   event.currentTarget.setAttribute('aria-expanded', String(open));
+  saveChatView();
   if (open) loadRoadmap();
 });
