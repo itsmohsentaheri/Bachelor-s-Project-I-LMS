@@ -9,31 +9,84 @@ with pgvector. Each upload produces one of two outputs:
 - **Linear reading path** — the same topics and atoms walked in the book's
   table-of-contents order, exported as CSV/JSON for sequential reading.
 
+Both outputs feed an agent-led tutor: it teaches one atom at a time, tests it,
+and gates the next chapter behind a quiz.
+
+## How a course runs
+
+Every upload is chunked and embedded once (Stage 0) and stored in
+PostgreSQL/pgvector. The graph stages then work only on that upload's chunks.
+
+**Building the course**
+
+- **Linear** uploads run Stages 0-5 and Stage 9, which walks the tree in
+  document order and writes `reading_path.json` plus
+  `<course>-reading-path.csv`. Atoms are published to Neo4j with
+  `mode = "linear"` and no prerequisite edges.
+- **Knowledge graph** uploads run Stages 0-8: prerequisites, cross-branch
+  links, validation, and a versioned publish to Neo4j.
+
+**Teaching**
+
+Both modes use the same chapter loop:
+
+1. Teach one atom from the book's own passages (explanation, worked example,
+   recap, page citations; no outside knowledge).
+2. Immediately test that atom with three questions. A score of 80% or more
+   completes it; the learner can rework or retest.
+3. When every atom in a chapter is complete, take the chapter quiz (five
+   questions). Passing it unlocks the next chapter.
+4. After the last chapter quiz, the final quiz becomes available.
+
+**Knowledge-graph onboarding**
+
+Knowledge-graph courses start with an adaptive interview instead of an opening
+quiz. The agent asks one question at a time to learn the learner's goals,
+needs, prior knowledge, available time, and focus topics. The resulting profile
+drives plan-time pruning: `onboarding.build_plan` keeps the atoms that serve
+those goals, records the rest in `plan.skipped` with a reason, and re-inserts
+the prerequisites of every selected atom so no lesson has a gap. If no goals
+were captured, the full course is used. Atoms outside the plan cannot be
+taught. The learner then follows the same chapter loop as linear mode.
+
+**Assessment policy**
+
+Questions are book-first. The assessment agent reuses the book's own questions
+verbatim when it can find them (numbered questions, question sentences, or
+exercise sections) and only generates a question from the book's own text when
+the book has none. Each question is tagged `origin: "book" | "generated"` so
+the UI can show where it came from.
+
+The full state machine, API actions, and data shapes are documented in
+[`docs/process_flow.md`](docs/process_flow.md) with a rendered diagram
+(`docs/process_flow.svg` / `.png`).
+
 ## Layout
 
 - `src/frontend/` contains the browser interface.
-- `src/backend/server/` contains the Node.js web server, its Python processing helpers, and server setup instructions.
-- `src/agent/gen_graph/knowledge_graph/` contains the Python graph pipeline package.
-- `src/data/courses/` contains course outlines. Each LLM prompt template is stored beside its stage implementation.
-- `src/data/graph_runs/` contains saved graph checkpoints and review artifacts.
-- `src/data/neo4j_simulation/` contains offline simulation outputs.
+- `src/backend/server/` contains the Node.js web server, its Python processing
+  helpers, and server setup instructions.
+- `src/agent/gen_graph/knowledge_graph/` contains the Python graph pipeline
+  package.
+- `src/agent/process/` contains the tutor: onboarding, chapter teaching, atom
+  tests, chapter quizzes, and book-first question building.
+- `docs/` contains the process-flow documentation and diagrams.
 
 The pipeline package contains ten numbered stage directories in `stages/`; each
-has its code and a `README.md`. Stage 0 chunks each uploaded PDF, then the
-backend stores its chunks and embeddings in PostgreSQL. Shared PostgreSQL code
-is in `db/`, LLM support is in `llm/`, and automated checks are in `tests/`.
+has its code and a `README.md`, and each LLM prompt template is stored beside
+its stage implementation. Shared PostgreSQL code is in `db/`, LLM support is in
+`llm/`, and automated checks are in `tests/`.
+
+Generated artifacts are not committed: graph checkpoints and LLM caches live in
+`.graph_jobs/<fingerprint>/`, and per-chat learner progress lives in
+`.agent_chats/<chat_id>/documents/<document_id>/course.json`.
 
 ## Output modes
 
-Stages 0-5 are shared by both modes: PDF chunking, outline extraction, topic
-decomposition, and atom metadata.
-
-- **Knowledge graph** (`--mode knowledge_graph`, default): Stages 6-8 find
-  prerequisites, add cross-branch links, validate the graph, and publish a
-  versioned graph to Neo4j. The download is `<course>-graph.csv`.
-- **Linear reading path** (`--mode linear`): Stage 9
-  (`stages/stage_09_linear_traversal/`) walks the same tree in document order
-  and writes `reading_path.json` plus `<course>-reading-path.csv`.
+- **Knowledge graph** (`--mode knowledge_graph`, default) downloads
+  `<course>-graph.csv`.
+- **Linear reading path** (`--mode linear`) downloads
+  `<course>-reading-path.csv` and also writes `reading_path.json`.
 
 The web UI exposes this choice as an **Output** selector. Because both modes
 share `graph_work/`, switching modes for the same PDF reuses the already
@@ -49,3 +102,20 @@ generated chunks, outline, tree, and atoms.
 Copy `.env.example` to `.env`, fill in the database credentials and the API credentials for your selected provider, then install Python dependencies from the repository root with `uv sync`. Set `SOURCE=gapgpt` or `SOURCE=cloudflare` to choose the tutor and graph-generation API. Set `EMBEDDING_SOURCE` separately to choose the embedding provider; GapGPT embedding models must produce 1,024 dimensions for the existing database schema. Switching embedding models requires regenerating stored chunk embeddings. Keep real credentials in `.env`; do not add them to `.env.example`.
 
 For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
+
+## Tests
+
+Run the tutor tests from the repository root:
+
+```bash
+.venv/bin/python -m pytest src/agent/process/tests -q
+```
+
+The graph pipeline tests need the pipeline package on the import path. The
+`gate` and `settings` tests require live PostgreSQL/Neo4j credentials, so skip
+them for an offline run:
+
+```bash
+PYTHONPATH=src/agent/gen_graph:src .venv/bin/python -m pytest \
+  src/agent/gen_graph/knowledge_graph/tests -q -k 'not gate and not settings'
+```
