@@ -73,7 +73,9 @@ def main() -> None:
             result = assess(document_id, chat_id, request.get("quiz_id", ""), request.get("answers", []))
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
-    if request.get("action") in ("roadmap", "teach", "atom_test", "atom_submit"):
+    if request.get("action") in ("roadmap", "teach", "atom_test", "atom_submit",
+                                 "chapter_quiz", "chapter_submit",
+                                 "onboarding_start", "onboarding_reply", "onboarding_build"):
         from process.stages import stage_02_03_course as course
         chat_id = request.get("chat_id")
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
@@ -85,8 +87,19 @@ def main() -> None:
             result = course.teach(document_id, chat_id, request.get("node_id", ""))
         elif action == "atom_test":
             result = course.test(document_id, chat_id, request.get("node_id", ""))
-        else:
+        elif action == "atom_submit":
             result = course.submit(document_id, chat_id, request.get("node_id", ""), request.get("test_id", ""), request.get("answers", []))
+        elif action == "chapter_quiz":
+            result = course.chapter_quiz(document_id, chat_id, request.get("chapter", ""))
+        elif action == "chapter_submit":
+            result = course.chapter_submit(document_id, chat_id, request.get("chapter", ""),
+                                           request.get("quiz_id", ""), request.get("answers", []))
+        elif action == "onboarding_start":
+            result = course.onboarding_start(document_id, chat_id)
+        elif action == "onboarding_reply":
+            result = course.onboarding_reply(document_id, chat_id, request.get("message", ""))
+        else:
+            result = course.onboarding_build(document_id, chat_id)
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
     if request.get("action") == "graph":

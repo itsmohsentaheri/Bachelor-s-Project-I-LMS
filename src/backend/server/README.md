@@ -30,7 +30,8 @@ The Python executable is found via `PATH` (`python3` first on Linux/macOS, `pyth
 ## Upload flow
 
 - The endpoint accepts PDFs up to 20 MB.
-- The upload chooses an output mode: `knowledge_graph` (default) or `linear`. Both share Stages 0-5 and the same `graph_work/` directory; the knowledge graph continues through prerequisites, validation, and Neo4j (`graph.csv`), while the linear mode runs Stage 9 and returns `reading_path.csv`.
+- The upload chooses an output mode: `knowledge_graph` (default) or `linear`. Both share Stages 0-5 and the same `graph_work/` directory; the knowledge graph continues through prerequisites, validation, and Neo4j (`graph.csv`), while the linear mode runs Stage 9, returns `reading_path.csv`, and publishes its atoms to Neo4j with `mode = "linear"` so the tutor can teach the course chapter by chapter.
+- Knowledge-graph courses begin with an adaptive onboarding interview. The resulting profile builds a personalized chapter plan from the published atoms, then teaching follows the same chapter flow as linear mode.
 - The stage code extracts page-aware chunks. This backend embeds and stores them in PostgreSQL, then scopes graph retrieval to that PDF's SHA-256 document ID.
 - Graph checkpoints and LLM caches are kept in `.graph_jobs/`, isolated by a fingerprint of the PDF contents and upload metadata. Re-uploading the same file resumes from saved checkpoints and skips chunks already embedded in PostgreSQL. PostgreSQL keeps the chunks; Neo4j keeps the graph; the user receives the CSV download.
 - If PostgreSQL or Neo4j is unavailable, the request fails before any LLM calls.

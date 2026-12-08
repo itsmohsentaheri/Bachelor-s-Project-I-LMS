@@ -30,6 +30,10 @@ button { font: inherit; }
 .roadmap-atom { width: 100%; padding: 11px 12px; border: 1px solid #e5e8ee; border-radius: 7px; background: #fff; color: #424957; text-align: left; font-size: 12px; cursor: pointer; }
 .roadmap-atom.complete { border-color: #6c8df0; background: #4267d5; color: #fff; }
 .roadmap-atom.selected { outline: 2px solid #b5c5fa; outline-offset: 1px; }
+.roadmap-atom.locked { opacity: .55; cursor: not-allowed; }
+.roadmap-chapter { margin-top: 10px; padding: 6px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #6879b5; }
+.roadmap-chapter:first-child { margin-top: 0; }
+.roadmap-chapter.locked { color: #9aa2b1; }
 .status { display: inline-flex; align-items: center; gap: 7px; color: #707783; }
 .status i { width: 7px; height: 7px; border-radius: 50%; background: #41ae78; }
 .workspace { width: calc(100% - 48px); min-height: calc(100vh - 106px); margin: 24px auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(250px, .9fr); grid-template-rows: minmax(300px, 1.2fr) minmax(170px, .8fr); gap: 14px; }
@@ -112,6 +116,9 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .course-card button { min-height: 34px; padding: 7px 12px; border: 1px solid #dfe4ee; border-radius: 6px; background: #fff; color: #394b80; cursor: pointer; }
 .course-card button.primary { border-color: #4267d5; background: #4267d5; color: #fff; }
 .course-card button:disabled { opacity: .5; cursor: wait; }
+.onboarding-messages { display: flex; flex-direction: column; gap: 9px; max-height: 340px; overflow-y: auto; margin: 10px 0; padding: 4px; }
+.onboarding-form { display: grid; gap: 8px; margin-top: 10px; }
+.onboarding-form textarea { width: 100%; padding: 10px; border: 1px solid #dfe4ee; border-radius: 7px; font: inherit; color: #343a46; resize: vertical; }
 .course-error { color: #a03a35 !important; }
 .atom-test { display: grid; gap: 14px; margin-top: 20px; }
 .atom-test fieldset { display: grid; gap: 7px; margin: 0; padding: 12px; border: 1px solid #e5e8ee; border-radius: 7px; }
@@ -129,6 +136,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .quiz-options { display: grid; gap: 9px; }
 .quiz-option { display: flex; gap: 10px; padding: 12px; border: 1px solid #e5e8ee; border-radius: 7px; color: #454c59; font-size: 13px; line-height: 1.5; cursor: pointer; }
 .quiz-option:has(input:checked) { border-color: #7187dc; background: #f5f7ff; }
+.quiz-origin { margin: 2px 0 8px; font-size: 11px; color: #7a8394; }
 .quiz-controls { display: flex; justify-content: space-between; margin-top: 20px; }
 .quiz-controls .primary { border-color: #4267d5; background: #4267d5; color: white; }
 .quiz-review { margin-top: 14px; padding: 12px; border-radius: 7px; background: #f8f9fc; font-size: 12px; line-height: 1.5; }

@@ -63,7 +63,8 @@ def _load_graph(document_id: str) -> dict[str, Any]:
     with neo4j_store.open_session() as session:
         graph = session.run(
             "MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'}) "
-            "RETURN g.version AS version, g.course AS course ORDER BY g.version DESC LIMIT 1",
+            "RETURN g.version AS version, g.course AS course, g.mode AS mode "
+            "ORDER BY g.version DESC LIMIT 1",
             source_id=document_id,
         ).single()
         if graph is None:
@@ -83,7 +84,8 @@ def _load_graph(document_id: str) -> dict[str, Any]:
             "ORDER BY a.title, b.title",
             version=version,
         )]
-        return {"document_id": document_id, "version": version, "course": graph["course"], "topics": topics, "prerequisites": edges}
+        return {"document_id": document_id, "version": version, "course": graph["course"],
+                "mode": graph["mode"] or "knowledge_graph", "topics": topics, "prerequisites": edges}
 
 
 def _search_chunks(document_id: str, query: str, limit: int = 5) -> list[dict[str, Any]]:

@@ -49,7 +49,7 @@ class _FakeSession:
         return _Result(None)
 
     def execute_write(self, work, *args):
-        def run_with_edge_count(tx, node_rows, edge_rows, version, course, kind, notes):
+        def run_with_edge_count(tx, node_rows, edge_rows, version, course, kind, notes, source_id, mode=""):
             original_run = tx.run
 
             def run(query, **params):
@@ -58,7 +58,7 @@ class _FakeSession:
                 return original_run(query, **params)
 
             tx.run = run
-            return work(tx, node_rows, edge_rows, version, course, kind, notes)
+            return work(tx, node_rows, edge_rows, version, course, kind, notes, source_id, mode)
 
         return run_with_edge_count(self.tx, *args)
 
@@ -188,7 +188,18 @@ def test_store_graph_writes_version_topics_atoms_edges():
     version_params = next(p for q, p in session.tx.calls if "MERGE (g:GraphVersion" in q)
     assert version_params["course"] == "Computer Networks"
     assert version_params["kind"] == "textbook"
+    assert version_params["mode"] == ""
     assert queries[-1].__contains__("status = 'frozen'")  # freeze is the final write
+
+
+def test_store_graph_records_linear_mode():
+    session = _FakeSession()
+    neo4j_store.store_graph(
+        session, [node("n_1", version=2)], [], version=2, course="Course",
+        kind="textbook", mode="linear",
+    )
+    version_params = next(p for q, p in session.tx.calls if "MERGE (g:GraphVersion" in q)
+    assert version_params["mode"] == "linear"
 
 
 def test_store_graph_rejects_duplicate_node_ids():
@@ -233,7 +244,7 @@ def test_store_graph_rejects_edge_count_mismatch():
     class _DroppingSession(_FakeSession):
         # simulates a server where an edge silently did not attach
         def execute_write(self, work, *args):
-            def run(tx, node_rows, edge_rows, version, course, kind, notes):
+            def run(tx, node_rows, edge_rows, version, course, kind, notes, source_id, mode=""):
                 original_run = tx.run
 
                 def run_with_drop(query, **params):
@@ -242,7 +253,7 @@ def test_store_graph_rejects_edge_count_mismatch():
                     return original_run(query, **params)
 
                 tx.run = run_with_drop
-                return work(tx, node_rows, edge_rows, version, course, kind, notes)
+                return work(tx, node_rows, edge_rows, version, course, kind, notes, source_id, mode)
 
             return run(self.tx, *args)
 

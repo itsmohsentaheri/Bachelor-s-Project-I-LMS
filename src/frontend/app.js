@@ -44,6 +44,10 @@ let roadmap = null;
 let selectedAtomId = null;
 let atomAnswers = [];
 let atomResult = null;
+let chapterAnswers = [];
+let chapterResult = null;
+let onboardingError = null;
+const onboardingAutoStarted = new Set();
 let courseBusy = false;
 
 function saveWorkspace() {
@@ -91,6 +95,9 @@ function activateChat(id) {
   activeQuiz = null;
   roadmap = null;
   selectedAtomId = null;
+  chapterAnswers = [];
+  chapterResult = null;
+  onboardingError = null;
   activeChatId = id;
   const chat = activeChat();
   selected = uploads.find(item => item.chatId === id) || null;
@@ -383,7 +390,17 @@ async function loadRoadmap() {
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     roadmap = result;
     if (!selectedAtomId || !roadmap.atoms.some(atom => atom.node_id === selectedAtomId)) {
-      selectedAtomId = roadmap.atoms.find(atom => atom.status !== 'complete')?.node_id || roadmap.atoms[0]?.node_id || null;
+      selectedAtomId = roadmap.atoms.find(atom => atom.status !== 'complete' && !atom.locked)?.node_id
+        || roadmap.atoms.find(atom => !atom.locked)?.node_id
+        || roadmap.atoms[0]?.node_id || null;
+    }
+    const onboardingState = roadmap.onboarding || {};
+    if (roadmap.mode === 'knowledge_graph' && onboardingState.status === 'not_started') {
+      const key = `${chatId}:${documentId}`;
+      if (!onboardingAutoStarted.has(key)) {
+        onboardingAutoStarted.add(key);
+        onboardingAction('onboarding_start');
+      }
     }
     renderRoadmap(); renderCourse();
   } catch (error) {
@@ -398,7 +415,44 @@ function renderRoadmap() {
   roadmapList.replaceChildren();
   if (!roadmap) { roadmapCaption.textContent = 'Choose a processed document to see its atoms.'; return; }
   const done = roadmap.atoms.filter(atom => atom.status === 'complete').length;
-  roadmapCaption.textContent = `Opening quiz ${roadmap.opening_complete ? 'done' : 'first'} · ${done}/${roadmap.atoms.length} atoms complete`;
+  const onboardingState = roadmap.onboarding || {};
+  const chaptersMode = roadmap.mode === 'linear' || onboardingState.status === 'complete';
+  if (!chaptersMode) {
+    roadmapCaption.textContent = 'Tell the agent about your goals to build a personalized roadmap.';
+    return;
+  }
+  if (roadmap.chapters?.length) {
+    const current = roadmap.chapters.find(chapter => chapter.unlocked && !chapter.quiz_complete);
+    const skipped = Array.isArray(onboardingState.skipped) ? onboardingState.skipped : [];
+    const skippedNote = skipped.length ? ` · ${skipped.length} skipped for your goals` : '';
+    roadmapCaption.textContent = current
+      ? `Chapter ${current.index + 1} of ${roadmap.chapters.length} · ${done}/${roadmap.atoms.length} atoms complete${skippedNote}`
+      : `All chapters complete · ${done}/${roadmap.atoms.length} atoms${skippedNote}`;
+    for (const chapter of roadmap.chapters) {
+      const heading = document.createElement('div');
+      heading.className = `roadmap-chapter${chapter.complete ? ' complete' : ''}${chapter.unlocked ? '' : ' locked'}`;
+      const suffix = chapter.quiz_complete ? ' ✓'
+        : chapter.complete ? ' · chapter quiz due'
+          : chapter.unlocked ? '' : ' · locked';
+      heading.textContent = `Chapter ${chapter.index + 1} · ${chapter.title}${suffix}`;
+      roadmapList.append(heading);
+      for (const atomId of chapter.atom_ids) {
+        const atom = roadmap.atoms.find(item => item.node_id === atomId);
+        if (!atom) continue;
+        const row = courseButton(atom.title, () => {
+          selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; chapterResult = null; chapterAnswers = [];
+          renderRoadmap(); renderCourse();
+          roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+        });
+        row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
+        row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+        row.disabled = courseBusy || atom.locked;
+        roadmapList.append(row);
+      }
+    }
+    return;
+  }
+  roadmapCaption.textContent = `${done}/${roadmap.atoms.length} atoms complete`;
   roadmap.atoms.forEach((atom, index) => {
     const row = courseButton(`${index + 1}. ${atom.title}`, () => {
       selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; renderRoadmap(); renderCourse();
@@ -417,9 +471,86 @@ async function courseAction(action, extra = {}) {
     const result = await roadmapRequest(action, { node_id: selectedAtomId, ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     roadmap = result; atomResult = result.result || null; atomAnswers = [];
+    if (action === 'teach') {
+      const atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
+      if (atom && !atom.test) {
+        try { roadmap = await roadmapRequest('atom_test', { node_id: selectedAtomId }); }
+        catch { /* the lesson is saved; the learner can retry the test */ }
+      }
+    }
     renderRoadmap();
   } catch (error) { atomResult = { error: error.message }; }
   finally { courseBusy = false; renderCourse(); }
+}
+
+async function chapterAction(action, chapter, extra = {}) {
+  const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
+  courseBusy = true; renderCourse();
+  try {
+    const result = await roadmapRequest(action, { chapter, ...extra });
+    if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
+    roadmap = result; chapterResult = result.result || null; chapterAnswers = [];
+    renderRoadmap();
+  } catch (error) { chapterResult = { error: error.message }; }
+  finally { courseBusy = false; renderCourse(); }
+}
+
+async function onboardingAction(action, extra = {}) {
+  const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
+  courseBusy = true; onboardingError = null; renderCourse();
+  try {
+    const result = await roadmapRequest(action, extra);
+    if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
+    roadmap = result;
+    renderRoadmap();
+  } catch (error) { onboardingError = error.message; }
+  finally { courseBusy = false; renderCourse(); }
+}
+
+function renderOnboarding() {
+  const onboardingState = roadmap.onboarding || {};
+  const card = document.createElement('div'); card.className = 'course-card onboarding-card';
+  const heading = document.createElement('div'); heading.className = 'quiz-progress';
+  heading.textContent = 'Onboarding · shape your course';
+  const intro = document.createElement('p');
+  intro.textContent = 'A few questions so the agent can build a roadmap around your goals.';
+  card.append(heading, intro);
+  const log = document.createElement('div'); log.className = 'onboarding-messages';
+  const messages = onboardingState.messages || [];
+  if (!messages.length) {
+    const empty = document.createElement('p');
+    empty.textContent = courseBusy ? 'Preparing the first question…' : 'Starting onboarding…';
+    log.append(empty);
+  }
+  for (const message of messages) {
+    const bubble = document.createElement('div');
+    bubble.className = `agent-message ${message.role}`;
+    bubble.textContent = message.content;
+    log.append(bubble);
+  }
+  card.append(log);
+  if (onboardingError) {
+    const error = document.createElement('p'); error.className = 'course-error';
+    error.textContent = onboardingError; card.append(error);
+    if (onboardingState.status === 'not_started') {
+      card.append(courseButton('Retry onboarding', () => onboardingAction('onboarding_start'), true));
+    }
+  }
+  if (onboardingState.status !== 'complete') {
+    const form = document.createElement('div'); form.className = 'onboarding-form';
+    const input = document.createElement('textarea');
+    input.rows = 2; input.maxLength = 2000; input.placeholder = 'Type your answer…'; input.disabled = courseBusy;
+    const send = courseButton('Send answer', () => {
+      const text = input.value.trim();
+      if (text) onboardingAction('onboarding_reply', { message: text });
+    }, true);
+    send.disabled = courseBusy;
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send.click(); }
+    });
+    form.append(input, send); card.append(form);
+  }
+  courseView.append(card);
 }
 
 function renderCourse() {
@@ -427,19 +558,45 @@ function renderCourse() {
   if (!activeChat()?.documentId) { courseView.hidden = true; return; }
   courseView.hidden = false;
   if (!roadmap) { courseView.textContent = 'Open Roadmap to load your course.'; return; }
-  if (!roadmap.opening_complete) {
-    const intro = document.createElement('div'); intro.className = 'course-card';
-    intro.innerHTML = '<div class="quiz-progress">Stage 1 · Opening quiz</div><h3>Start with a course quiz</h3><p>Your answers create quiz.md. The atom lessons unlock after you finish.</p>';
-    intro.append(courseButton('Take opening quiz', () => startQuiz(false), true)); courseView.append(intro); return;
-  }
+  const linear = roadmap.mode === 'linear';
+  const onboardingState = roadmap.onboarding || {};
+  const chaptersMode = linear || onboardingState.status === 'complete';
+  startQuizButton.hidden = true;
+  if (!chaptersMode) { renderOnboarding(); return; }
   const atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
   if (!atom) { courseView.textContent = 'No atoms are available in this graph.'; return; }
+  const chapter = chaptersMode ? roadmap.chapters.find(item => item.title === atom.chapter) : null;
   const card = document.createElement('div'); card.className = 'course-card';
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
-  heading.textContent = `Stages 2–3 · Atom ${roadmap.atoms.indexOf(atom) + 1} of ${roadmap.atoms.length} · ${atom.status.replace('_', ' ')}`;
+  heading.textContent = chaptersMode && chapter
+    ? `Chapter ${chapter.index + 1} · Atom ${chapter.atom_ids.indexOf(atom.node_id) + 1} of ${chapter.atom_ids.length} · ${atom.status.replace('_', ' ')}`
+    : `Stages 2–3 · Atom ${roadmap.atoms.indexOf(atom) + 1} of ${roadmap.atoms.length} · ${atom.status.replace('_', ' ')}`;
   const title = document.createElement('h3'); title.textContent = atom.title;
   const objective = document.createElement('p'); objective.textContent = atom.objective;
   card.append(heading, title, objective);
+  const goals = !linear && Array.isArray(roadmap.onboarding?.profile?.goals)
+    ? roadmap.onboarding.profile.goals : [];
+  if (goals.length) {
+    const note = document.createElement('p'); note.className = 'quiz-origin';
+    note.textContent = `Your plan focuses on: ${goals.join(', ')}`;
+    card.append(note);
+  }
+  const skipped = !linear && Array.isArray(roadmap.onboarding?.skipped) ? roadmap.onboarding.skipped : [];
+  if (skipped.length) {
+    const note = document.createElement('p'); note.className = 'quiz-origin';
+    const titles = skipped.slice(0, 3).map(item => item.title).join(', ');
+    note.textContent = `Skipped ${skipped.length} atom${skipped.length === 1 ? '' : 's'} that do not serve your goals: ${titles}${skipped.length > 3 ? ', …' : ''}`;
+    card.append(note);
+  }
+  if (chapter?.why) {
+    const why = document.createElement('p'); why.className = 'quiz-origin';
+    why.textContent = chapter.why; card.append(why);
+  }
+  if (atom.locked) {
+    const locked = document.createElement('p'); locked.className = 'course-error';
+    locked.textContent = 'Finish the previous chapter’s quiz to unlock this chapter.';
+    card.append(locked); courseView.append(card); return;
+  }
   if (atomResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = atomResult.error; card.append(error); }
   if (atom.lesson) { const lesson = document.createElement('div'); lesson.className = 'course-lesson'; lesson.textContent = atom.lesson; card.append(lesson); }
   const controls = document.createElement('div'); controls.className = 'course-controls';
@@ -450,6 +607,7 @@ function renderCourse() {
     const form = document.createElement('div'); form.className = 'atom-test';
     atom.test.questions.forEach((q, index) => {
       const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+      if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
       for (const letter of 'ABCD') {
         const label = document.createElement('label'); label.className = 'quiz-option';
         const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${index}`; radio.value = letter; radio.checked = atomAnswers[index] === letter;
@@ -466,7 +624,49 @@ function renderCourse() {
     atomResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
     if (atom.status !== 'complete') { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.'; card.append(hint); }
   }
-  const next = roadmap.atoms.find(item => item.status !== 'complete' && item.node_id !== atom.node_id);
+  if (chaptersMode && chapter) {
+    if (chapter.quiz) {
+      const quiz = document.createElement('div'); quiz.className = 'atom-test';
+      const quizHeading = document.createElement('h3');
+      quizHeading.textContent = `Chapter ${chapter.index + 1} quiz · ${chapter.quiz.questions.length} questions`;
+      quiz.append(quizHeading);
+      chapter.quiz.questions.forEach((q, index) => {
+        const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+        if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
+        for (const letter of 'ABCD') {
+          const label = document.createElement('label'); label.className = 'quiz-option';
+          const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `chapter-${index}`; radio.value = letter; radio.checked = chapterAnswers[index] === letter;
+          radio.addEventListener('change', () => { chapterAnswers[index] = letter; renderCourse(); });
+          const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+        }
+        quiz.append(block);
+      });
+      const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
+      submit.disabled = courseBusy || chapterAnswers.filter(Boolean).length !== chapter.quiz.questions.length;
+      quiz.append(submit); card.append(quiz);
+    } else if (chapter.complete && !chapter.quiz_complete) {
+      const quiz = document.createElement('div'); quiz.className = 'course-final';
+      quiz.textContent = `Chapter ${chapter.index + 1} complete. Pass the chapter quiz to unlock the next chapter.`;
+      quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
+      card.append(quiz);
+    }
+    if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
+    if (chapterResult?.review) {
+      const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
+      chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+      if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
+    }
+    if (chapter.quiz_complete) {
+      const nextChapter = roadmap.chapters[chapter.index + 1];
+      if (nextChapter) card.append(courseButton(`Start chapter ${nextChapter.index + 1}: ${nextChapter.title}`, () => {
+        selectedAtomId = nextChapter.atom_ids[0]; atomResult = null; chapterResult = null; chapterAnswers = [];
+        renderRoadmap(); renderCourse();
+      }, true));
+    }
+  }
+  const next = chaptersMode && chapter
+    ? roadmap.atoms.find(item => item.chapter === chapter.title && item.status !== 'complete' && item.node_id !== atom.node_id)
+    : roadmap.atoms.find(item => item.status !== 'complete' && item.node_id !== atom.node_id);
   if (atom.status === 'complete' && next) card.append(courseButton(`Next atom: ${next.title}`, () => { selectedAtomId = next.node_id; atomResult = null; renderRoadmap(); renderCourse(); }, true));
   if (roadmap.ready_for_final) {
     const final = document.createElement('div'); final.className = 'course-final';
@@ -674,11 +874,11 @@ processButton.addEventListener('click', async () => {
       loadRoadmap();
     }
     const doneMessage = mode === 'linear'
-      ? 'Linear reading path CSV is ready.'
+      ? 'Linear course ready. Start teaching from the roadmap.'
       : 'Graph saved to Neo4j and CSV is ready.';
     showProgress({ stage: 'Complete', percent: 100, message: doneMessage });
     notice.textContent = mode === 'linear'
-      ? 'Reading path ready. Download the CSV from the file list.'
+      ? 'Linear course ready. Download the reading path CSV from the file list, then follow the roadmap.'
       : 'Graph stored in Neo4j. Download the CSV from the file list.';
     renderFiles();
   } catch (error) {

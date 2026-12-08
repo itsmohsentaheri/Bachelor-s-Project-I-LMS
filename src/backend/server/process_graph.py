@@ -42,6 +42,7 @@ _STAGE_STARTS = {
     "Connecting related topics": (86, "Connecting related topics across chapters."),
     "Checking graph": (92, "Checking graph structure and removing invalid links."),
     "Storing graph in Neo4j": (96, "Uploading the finished graph to Neo4j."),
+    "Storing linear course in Neo4j": (98, "Publishing the linear course atoms to Neo4j."),
     "Writing CSV": (99, "Preparing the downloadable CSV."),
     "Writing reading path": (99, "Preparing the downloadable reading path."),
 }
@@ -383,9 +384,10 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     else:
         _progress("Adding topic details", 86, "Reusing saved topic details.")
 
-    # Two outputs share Stages 0-5. The linear mode stops here and walks the
-    # topic tree in book order; the knowledge-graph mode continues with
-    # prerequisites, cross-branch links, validation, and the Neo4j publish.
+    # Two outputs share Stages 0-5. The linear mode walks the topic tree in book
+    # order and publishes its atoms (no prerequisite edges) so the tutor can
+    # teach them; the knowledge-graph mode continues with prerequisites,
+    # cross-branch links, validation, and the Neo4j publish.
     if mode == "linear":
         _stage("Building linear reading path")
         from knowledge_graph.stages.stage_09_linear_traversal import linear
@@ -405,6 +407,40 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                       f"Built a linear reading path with {len(steps)} steps.")
         else:
             _progress("Writing reading path", 99, "Reusing the saved linear reading path.")
+
+        # The tutor still needs the atom list to teach and test the course, so
+        # publish the linear atoms (without prerequisite edges) to Neo4j. A
+        # separate marker keeps this version distinct from a knowledge-graph
+        # publish of the same PDF.
+        _stage("Storing linear course in Neo4j")
+        atoms = json.loads(atoms_path.read_text(encoding="utf-8"))
+        unique_atoms, _id_map = freeze.dedupe_atoms(atoms)
+        with neo4j_store.open_session() as session:
+            latest = session.run(
+                "MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'}) "
+                "RETURN g.mode AS mode ORDER BY g.version DESC LIMIT 1",
+                source_id=source_id,
+            ).single()
+            already_linear = latest is not None and latest["mode"] == "linear"
+            if not already_linear:
+                version = neo4j_store.next_version(session)
+                node_rows, _ = freeze.build_node_rows(unique_atoms, version)
+                published = neo4j_store.store_graph(
+                    session, node_rows, [], version,
+                    course=course_name, kind=kind, notes="linear reading path",
+                    source_id=source_id, mode="linear",
+                )
+                mark_stage_complete("neo4j_linear")
+                _progress(
+                    "Storing linear course in Neo4j",
+                    99,
+                    f"Stored linear course version {version}: {published['n_nodes']} atoms, "
+                    f"{published['n_topics']} chapters.",
+                )
+            else:
+                neo4j_store.bind_source_id(session, source_id)
+                _progress("Storing linear course in Neo4j", 99,
+                          "This linear course was already stored in Neo4j.")
         return
 
     _stage("Connecting related topics")
@@ -466,6 +502,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             published = neo4j_store.store_graph(
                 session, node_rows, edge_rows, version,
                 course=course_name, kind=kind, source_id=source_id,
+                mode="knowledge_graph",
             )
         mark_stage_complete("neo4j")
         print(f"= stored in Neo4j: graph version {version} "
@@ -509,7 +546,7 @@ def main() -> None:
     try:
         _progress("Starting graph processor", 5, "PDF received. Starting processing.")
         build_graph(args.source, args.output, args.kind, args.name, args.mode)
-        done = ("Linear reading path CSV is ready." if args.mode == "linear"
+        done = ("Linear course ready. Start teaching from the roadmap." if args.mode == "linear"
                 else "Graph saved to Neo4j and CSV is ready.")
         _progress("Complete", 100, done)
     except SystemExit:
