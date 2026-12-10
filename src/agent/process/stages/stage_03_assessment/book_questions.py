@@ -126,7 +126,8 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
         return []
     system = (
         "You are an assessment agent. Use only the supplied book text. "
-        f"Choose up to {count} questions that the book itself asks about the topic. "
+        f"Use as many relevant questions from the candidate list as possible, up to {count}. "
+        "Do not create new question stems while usable book questions remain. "
         "Copy each chosen question verbatim from the candidate list; do not rewrite it. "
         "For each chosen question, write four options A-D grounded in the book text, "
         "with exactly one correct answer and plausible distractors. "
@@ -145,17 +146,21 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
     except Exception:
         return []
 
-    allowed = {_norm(candidate) for candidate in candidates}
+    allowed = {_norm(candidate): candidate for candidate in candidates}
     questions: list[dict] = []
+    seen: set[str] = set()
     for item in data.get("questions", [])[:count]:
         if not isinstance(item, dict):
             continue
         question = _clean(item.get("question", ""))
-        if _norm(question) not in allowed:
+        key = _norm(question)
+        if key not in allowed or key in seen:
             continue
         mcq = _valid_mcq(item)
         if mcq:
-            questions.append({**mcq, "origin": "book", "source_quote": question})
+            seen.add(key)
+            questions.append({**mcq, "question": allowed[key], "origin": "book",
+                              "source_quote": allowed[key]})
     return questions
 
 
@@ -164,7 +169,8 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
     if count <= 0:
         return []
     system = (
-        "You are an assessment agent. Create multiple-choice questions using ONLY the "
+        "You are an assessment agent. Only when the book provides too few usable questions, "
+        "create multiple-choice questions using ONLY the "
         "supplied book text. Do not use outside knowledge and do not invent facts. "
         f"Create up to {count} varied questions that check understanding of the topic. "
         "Return JSON only: {questions:[{question:string, options:{A:string,B:string,"

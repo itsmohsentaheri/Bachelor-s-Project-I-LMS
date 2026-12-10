@@ -10,6 +10,7 @@ from typing import Any
 from agent_tools import authorize_document
 from knowledge_graph.db.models import BookChunk
 from knowledge_graph.db.session import SessionLocal
+from process.stages.stage_03_assessment import book_questions
 
 
 def _llm():
@@ -55,20 +56,13 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
     text, title = _all_text(document_id)
     if not text.strip():
         raise ValueError("This document has no readable text to quiz.")
-    # Send the complete extracted document to the quiz writer, in bounded slices
-    # for very large books, then merge questions so every portion is sampled.
     slices = [text[i:i + 24000] for i in range(0, len(text), 24000)]
     questions: list[dict[str, Any]] = []
     for index, excerpt in enumerate(slices):
-        data = _json(_complete(
-            "Create multiple-choice assessment questions based only on the supplied course text. "
-            "Return JSON: {questions:[{question:string, options:{A:string,B:string,C:string,D:string}, "
-            "answer:string, topic:string, explanation:string}]}. Each question has exactly four options, "
-            "one correct answer letter, plausible distractors, and a concise explanation. Do not include markdown.",
-            f"Document: {title}. Section {index + 1}/{len(slices)}. Create up to 8 varied questions sampling the key concepts in this section.\n\n{excerpt}",
-            5000,
-        ))
-        questions.extend(data.get("questions", []))
+        topic = f"{title} (section {index + 1}/{len(slices)})"
+        for question in book_questions.build_questions(excerpt, excerpt, _complete, 8, topic):
+            questions.append({**question, "topic": topic})
+    questions.sort(key=lambda question: question["origin"] != "book")
     if not questions:
         raise ValueError("The agent did not produce any quiz questions.")
     cleaned = []

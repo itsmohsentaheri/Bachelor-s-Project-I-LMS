@@ -219,7 +219,7 @@ flowchart TD
 |---|---|---|
 | Atom test | Book questions from the chapter's passages + exercise sections | Generated from the atom's book text |
 | Chapter quiz | Book questions from the whole chapter + exercise sections | Generated from the chapter's book text |
-| Final quiz | Whole-document text slices | Generated from each slice |
+| Final quiz | Book questions from each whole-document text slice | Generated from the slice when book questions are insufficient |
 
 **Extraction heuristics**
 
