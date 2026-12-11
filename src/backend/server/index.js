@@ -503,10 +503,10 @@ const server = http.createServer(async (req, res) => {
         : url.pathname.endsWith('/graph')
           ? { action: 'graph', document_id: payload.document_id }
           : url.pathname.endsWith('/quiz') || url.pathname.endsWith('/roadmap')
-            ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, chapter: payload.chapter, message: payload.message, answers: payload.answers }
+            ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, chapter: payload.chapter, message: payload.message, answers: payload.answers, unit_id: payload.unit_id, reason: payload.reason, force: payload.force }
             : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
       if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit', 'final_quiz_generate', 'final_quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
-      if (url.pathname.endsWith('/roadmap') && !['roadmap', 'teach', 'atom_test', 'atom_submit', 'chapter_quiz', 'chapter_submit', 'onboarding_start', 'onboarding_reply', 'onboarding_build'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
+      if (url.pathname.endsWith('/roadmap') && !['roadmap', 'teach', 'teach_unit', 'teaching_plan', 'expand_atom', 'atom_test', 'atom_submit', 'chapter_quiz', 'chapter_submit', 'onboarding_start', 'onboarding_reply', 'onboarding_build'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
       const result = await runAgentRequest(request);
       return json(res, 200, result);
     } catch (error) {

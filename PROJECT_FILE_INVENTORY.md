@@ -146,9 +146,10 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 - src/agent/process/README.md — Learner assessment stage order and course flows.
 - src/agent/process/stages/stage_00_onboarding/ — Adaptive learner interview and personalized plan (`onboarding.py`).
 - src/agent/process/stages/stage_01_quiz.py — Document-wide opening and final quizzes.
-- src/agent/process/stages/stage_02_03_course.py — Atom lessons, tests, chapter quizzes, and progression.
+- src/agent/process/stages/stage_02_03_course.py — Adaptive unit teaching, atom tests, chapter quizzes, expansion, and progression.
+- src/agent/process/stages/stage_02_adaptive_teaching/ — Chapter scoring, unit grouping, teaching plans, depth-aware lessons, and expansion prompts (`config.py`, `chapter_analyzer.py`, `grouping.py`, `planner.py`, `teacher.py`, `README.md`).
 - src/agent/process/stages/stage_03_assessment/ — Book-grounded question selection (`book_questions.py`).
-- src/agent/process/tests/ — Version-controlled unit tests for onboarding, lessons, assessments, and outlines.
+- src/agent/process/tests/ — Version-controlled unit tests for onboarding, lessons, assessments, outlines, and adaptive teaching (`test_adaptive_scoring.py`, `test_adaptive_grouping.py`, `test_adaptive_planner.py`, `test_adaptive_course.py`).
 
 ### src/backend/server
 

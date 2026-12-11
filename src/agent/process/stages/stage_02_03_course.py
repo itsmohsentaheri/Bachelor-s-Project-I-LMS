@@ -18,11 +18,14 @@ import os
 import re
 import secrets
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 
 from agent_tools import _fetch_chunks, _load_graph, _search_chunks
 from process.stages import book_questions, onboarding
+from process.stages.stage_02_adaptive_teaching import config as adaptive_config
+from process.stages.stage_02_adaptive_teaching import grouping, planner, teacher
 from process.stages.stage_01_quiz import _complete
 from user_path import update_user_path
 
@@ -132,15 +135,19 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
                  "chapters": {}, "atoms": {}}
     state.setdefault("chapters", {})
     state.setdefault("atoms", {})
+    state.setdefault("teaching_plans", {})
+    state.setdefault("teaching_units", {})
     _onboarding_state(state)
     # Linear courses start directly with teaching; there is no opening quiz.
     if _is_linear(graph):
         state["opening_complete"] = True
     for topic in graph["topics"]:
-        state["atoms"].setdefault(topic["node_id"], {
+        item = state["atoms"].setdefault(topic["node_id"], {
             "status": "not_started", "attempts": 0, "lesson": None,
             "score": None, "test": None,
         })
+        item.setdefault("unit_id", None)
+        item.setdefault("expansions", [])
     for chapter in _chapters_for(state, graph):
         state["chapters"].setdefault(chapter["title"], {
             "index": chapter["index"], "quiz": None, "quiz_complete": False,
@@ -160,6 +167,184 @@ def _save(document_id: str, chat_id: str, state: dict) -> None:
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _adaptive() -> bool:
+    return bool(adaptive_config.CONFIG.get("enabled"))
+
+
+def _profile(state: dict) -> dict:
+    return _onboarding_state(state).get("profile") or {}
+
+
+def _chapter_atom_ids(chapter: dict) -> list[str]:
+    return [topic["node_id"] for topic in chapter["atoms"]]
+
+
+def _unit_prefix(chapter: dict) -> str:
+    index = chapter.get("index")
+    return f"unit_{int(index) + 1:02d}_" if isinstance(index, int) else "unit_"
+
+
+def _new_unit() -> dict:
+    return {"status": "not_started", "lesson": None, "attempts": 0, "expanded": False,
+            "expansions": 0, "started_at": None, "completed_at": None}
+
+
+def _chapter_started(state: dict, chapter: dict) -> bool:
+    prefix = _unit_prefix(chapter)
+    for unit_id, unit in (state.get("teaching_units") or {}).items():
+        if unit_id.startswith(prefix) and (unit.get("lesson") or unit.get("status") not in (None, "not_started")):
+            return True
+    return any(state["atoms"][node_id].get("status") not in (None, "not_started")
+               for node_id in _chapter_atom_ids(chapter))
+
+
+def _purge_chapter_units(state: dict, chapter: dict) -> None:
+    prefix = _unit_prefix(chapter)
+    for unit_id in [unit_id for unit_id in state.get("teaching_units", {}) if unit_id.startswith(prefix)]:
+        del state["teaching_units"][unit_id]
+    for node_id in _chapter_atom_ids(chapter):
+        item = state["atoms"][node_id]
+        if item.get("status") in (None, "not_started"):
+            item["unit_id"] = None
+
+
+def _chapter_embeddings(chapter: dict) -> dict | None:
+    """Embed title + objective once per chapter; ``None`` when unavailable."""
+    atoms = chapter["atoms"]
+    if len(atoms) < 2:
+        return None
+    try:
+        from knowledge_graph.stages.stage_02_retrieval import vector_search
+
+        vectors = vector_search.embed_many([grouping.atom_text(atom) for atom in atoms])
+    except Exception:
+        return None
+    if not isinstance(vectors, list) or len(vectors) != len(atoms):
+        return None
+    return {atom["node_id"]: vector for atom, vector in zip(atoms, vectors)}
+
+
+def _source_context(document_id: str, chapter: dict) -> dict[str, str]:
+    context: dict[str, str] = {}
+    for topic in chapter["atoms"]:
+        try:
+            context[topic["node_id"]] = _source(document_id, topic)
+        except Exception:
+            context[topic["node_id"]] = ""
+    return context
+
+
+def _ensure_plan(document_id: str, state: dict, graph: dict, chapter: dict,
+                 force: bool = False) -> dict | None:
+    """Return a reusable plan, rebuild it when safe, or mark it stale."""
+    if not _adaptive():
+        return None
+    title = chapter["title"]
+    atom_ids = _chapter_atom_ids(chapter)
+    graph_version = graph.get("version")
+    revision = planner.profile_revision(_profile(state))
+    plans = state.setdefault("teaching_plans", {})
+    saved = plans.get(title)
+    if saved and not force and planner.plan_is_reusable(saved, atom_ids, graph_version, revision):
+        return saved
+
+    started = _chapter_started(state, chapter)
+    if started:
+        if force:
+            raise ValueError("This chapter has already started; its teaching plan cannot be rebuilt.")
+        if saved:
+            saved["status"] = "stale"
+            return saved
+        raise ValueError("This chapter has already started; its teaching plan cannot be rebuilt.")
+    if saved and not force:
+        # A stale plan with nothing started can be rebuilt silently.
+        pass
+
+    _purge_chapter_units(state, chapter)
+    plan = planner.build_teaching_plan(
+        chapter, chapter["atoms"], graph.get("prerequisites") or [],
+        _profile(state), {node_id: state["atoms"][node_id] for node_id in atom_ids},
+        _source_context(document_id, chapter),
+        complete_fn=_complete, embeddings=_chapter_embeddings(chapter),
+        all_atom_ids=[topic["node_id"] for topic in graph.get("topics", [])],
+        graph_version=graph_version)
+    plans[title] = plan
+    for unit in plan["units"]:
+        state.setdefault("teaching_units", {}).setdefault(unit["unit_id"], _new_unit())
+        for node_id in unit["atom_ids"]:
+            state["atoms"][node_id]["unit_id"] = unit["unit_id"]
+    return plan
+
+
+def _recompute_unit_status(state: dict, unit: dict) -> None:
+    unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"))
+    if unit_state is None:
+        return
+    atoms = [state["atoms"][node_id] for node_id in unit.get("atom_ids") or [] if node_id in state["atoms"]]
+    if atoms and all(atom.get("status") == "complete" for atom in atoms):
+        unit_state["status"] = "complete"
+        unit_state["completed_at"] = unit_state.get("completed_at") or _now()
+    elif unit_state.get("lesson") or any(atom.get("status") not in (None, "not_started") for atom in atoms):
+        unit_state["status"] = "in_progress"
+    else:
+        unit_state["status"] = "not_started"
+
+
+def _public_plan(plan: dict | None) -> dict | None:
+    if not plan:
+        return None
+    return {
+        "status": plan.get("status"),
+        "strategy": plan.get("strategy"),
+        "graph_version": plan.get("graph_version"),
+        "profile_revision": plan.get("profile_revision"),
+        "total_estimated_minutes": plan.get("total_estimated_minutes"),
+        "metrics": plan.get("metrics"),
+        "stale": plan.get("status") == "stale",
+        "fallback_reason": plan.get("fallback_reason"),
+    }
+
+
+def _public_units(state: dict, plan: dict | None) -> list[dict] | None:
+    if not plan:
+        return None
+    units: list[dict] = []
+    for unit in plan.get("units") or []:
+        unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"), {})
+        units.append({**unit,
+                      "status": unit_state.get("status", "not_started"),
+                      "lesson": unit_state.get("lesson"),
+                      "expanded": bool(unit_state.get("expanded")),
+                      "expansions": unit_state.get("expansions", 0)})
+    return units
+
+
+def _progress(state: dict, graph: dict, atoms: list[dict]) -> dict:
+    atoms_complete = sum(1 for atom in atoms if atom["status"] == "complete")
+    result = {"units_complete": 0, "units_total": None,
+              "atoms_complete": atoms_complete, "atoms_total": len(atoms)}
+    plans = state.get("teaching_plans") or {}
+    if not _adaptive() or not plans:
+        return result
+    total = complete = 0
+    for chapter in _chapters_for(state, graph):
+        plan = plans.get(chapter["title"])
+        if not plan:
+            continue
+        for unit in plan.get("units") or []:
+            total += 1
+            unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"), {})
+            if unit_state.get("status") == "complete":
+                complete += 1
+    result["units_total"] = total
+    result["units_complete"] = complete
+    return result
 
 
 def _public_test(test: dict | None) -> dict | None:
@@ -182,6 +367,7 @@ def _public(state: dict, graph: dict) -> dict:
         cstate = state["chapters"].get(chapter["title"], {})
         complete = _chapter_complete(state, chapter)
         unlocked = _chapter_unlocked(state, graph, chapter["index"]) if chapters_mode else True
+        chapter_plan = (state.get("teaching_plans") or {}).get(chapter["title"])
         chapters.append({
             "title": chapter["title"],
             "index": chapter["index"],
@@ -194,9 +380,17 @@ def _public(state: dict, graph: dict) -> dict:
             "score": cstate.get("score"),
             "attempts": cstate.get("attempts", 0),
             "quiz": _public_test(cstate.get("quiz")),
+            "units": _public_units(state, chapter_plan),
+            "plan": _public_plan(chapter_plan),
         })
         for topic in chapter["atoms"]:
             item = state["atoms"][topic["node_id"]]
+            unit_id = item.get("unit_id")
+            unit_state = (state.get("teaching_units") or {}).get(unit_id) if unit_id else None
+            lesson = item.get("lesson")
+            if lesson is None and unit_state:
+                lesson = unit_state.get("lesson")
+            expansions = item.get("expansions") or []
             atoms.append({
                 "node_id": topic["node_id"],
                 "title": topic["title"],
@@ -206,19 +400,30 @@ def _public(state: dict, graph: dict) -> dict:
                 "locked": chapters_mode and not unlocked,
                 "status": item["status"],
                 "attempts": item.get("attempts", 0),
-                "lesson": item.get("lesson"),
+                "lesson": lesson,
                 "score": item.get("score"),
                 "test": _public_test(item.get("test")),
+                "unit_id": unit_id,
+                "expansion": expansions[-1] if expansions else None,
             })
     if chapters_mode:
         ready = bool(chapters) and all(chapter["quiz_complete"] for chapter in chapters)
     else:
         ready = bool(atoms) and all(atom["status"] == "complete" for atom in atoms)
+    plans = state.get("teaching_plans") or {}
+    stale_chapters = [title for title, plan in plans.items() if plan.get("status") == "stale"]
     return {
         "course": graph.get("course"),
         "mode": "linear" if linear else "knowledge_graph",
         "opening_complete": state["opening_complete"],
         "final_complete": state["final_complete"],
+        "adaptive": {
+            "enabled": _adaptive(),
+            "schema_version": adaptive_config.CONFIG.get("schema_version"),
+            "stale_reason": ("The teaching plan changed for: " + ", ".join(stale_chapters)
+                             if stale_chapters else None),
+        },
+        "progress": _progress(state, graph, atoms),
         "onboarding": {
             "status": "not_needed" if linear else onboarding_state.get("status", "not_started"),
             "messages": onboarding_state.get("messages", []),
@@ -325,9 +530,164 @@ def _chapter_questions(document_id: str, chapter: dict) -> list[dict]:
     return questions
 
 
+def _pages_from_source(source: str) -> list[str]:
+    return list(dict.fromkeys(re.findall(r"\[Page\s+([^\]]+)\]", source or "")))
+
+
+def _prerequisite_context(graph: dict, state: dict, unit: dict) -> list[dict]:
+    unit_atoms = set(unit.get("atom_ids") or [])
+    topics = {topic["node_id"]: topic for topic in graph.get("topics", [])}
+    titles = {str(topic.get("title") or "").strip(): topic["node_id"] for topic in graph.get("topics", [])}
+    context: list[dict] = []
+    seen: set[str] = set()
+    for edge in graph.get("prerequisites") or []:
+        dependent = edge.get("dependent_id") or titles.get(str(edge.get("topic") or "").strip())
+        prerequisite = edge.get("prerequisite_id") or titles.get(str(edge.get("prerequisite") or "").strip())
+        if dependent not in unit_atoms or prerequisite in unit_atoms or not prerequisite:
+            continue
+        if prerequisite in seen:
+            continue
+        seen.add(prerequisite)
+        topic = topics.get(prerequisite) or {}
+        context.append({
+            "title": topic.get("title") or prerequisite,
+            "objective": topic.get("learning_objective") or "",
+            "status": state["atoms"].get(prerequisite, {}).get("status", "not_started"),
+        })
+    return context
+
+
+def _learner_evidence(state: dict, chapter: dict) -> dict:
+    profile = _profile(state)
+    scores = {node_id: state["atoms"][node_id].get("score")
+              for node_id in _chapter_atom_ids(chapter)
+              if state["atoms"][node_id].get("score") is not None}
+    return {"prior_knowledge": profile.get("prior_knowledge") or "", "scores": scores}
+
+
+def _unit_sources(document_id: str, graph: dict, unit: dict) -> list[dict]:
+    sources: list[dict] = []
+    seen: set[str] = set()
+    for node_id in unit.get("atom_ids") or []:
+        topic = _topic(graph, node_id)
+        passages: list[str] = []
+        for passage in _source(document_id, topic).split("\n\n"):
+            key = passage.strip()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            passages.append(passage)
+        source = "\n\n".join(passages)
+        sources.append({
+            "node_id": node_id,
+            "title": topic.get("title") or "",
+            "objective": topic.get("learning_objective") or "",
+            "source": source,
+            "pages": _pages_from_source(source),
+        })
+    return sources
+
+
+def teach_unit(document_id: str, chat_id: str, unit_id: str,
+               chapter_title: str | None = None, force: bool = False) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if not _adaptive():
+            raise ValueError("Adaptive teaching is disabled for this course.")
+        if not _chapters_mode(state, graph):
+            raise ValueError("Finish onboarding before starting the course.")
+        chapter = _find_chapter(state, graph, chapter_title) if chapter_title else None
+        if chapter is None:
+            for candidate in _chapters_for(state, graph):
+                plan = (state.get("teaching_plans") or {}).get(candidate["title"])
+                if plan and planner.unit_by_id(plan, unit_id):
+                    chapter = candidate
+                    break
+        if chapter is None:
+            raise ValueError("Choose a teaching unit from this document's roadmap.")
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
+        plan = _ensure_plan(document_id, state, graph, chapter)
+        unit = planner.unit_by_id(plan, unit_id) if plan else None
+        if unit is None:
+            raise ValueError("That teaching unit is not part of this chapter's plan.")
+        chapter_ids = set(_chapter_atom_ids(chapter))
+        known_topics = {topic["node_id"] for topic in graph.get("topics", [])}
+        for node_id in unit.get("atom_ids") or []:
+            if node_id not in chapter_ids or node_id not in known_topics:
+                raise ValueError("This teaching unit references an atom that is no longer available.")
+        unit_state = state.setdefault("teaching_units", {}).setdefault(unit_id, _new_unit())
+        if unit_state.get("lesson") and not force:
+            _save(document_id, chat_id, state)
+            return _public(state, graph)
+
+        atom_sources = _unit_sources(document_id, graph, unit)
+        if not any(item["source"].strip() for item in atom_sources):
+            raise ValueError("No source passages were found for this unit.")
+        system, user, limit = teacher.build_unit_prompt(
+            graph.get("course"), chapter["title"], unit, atom_sources,
+            _prerequisite_context(graph, state, unit), _learner_evidence(state, chapter))
+        raw = _complete(system, user, limit)
+        try:
+            lesson, warnings = teacher.parse_lesson(raw, unit)
+        except teacher.LessonError:
+            lesson = teacher.plain_lesson(raw, unit)
+            warnings = lesson.get("warnings", [])
+        lesson["warnings"] = warnings
+        lesson["generated_at"] = _now()
+
+        unit_state.update({"lesson": lesson, "status": "in_progress",
+                           "attempts": unit_state.get("attempts", 0) + 1,
+                           "started_at": unit_state.get("started_at") or _now()})
+        for node_id in unit["atom_ids"]:
+            item = state["atoms"][node_id]
+            item["unit_id"] = unit_id
+            if item.get("status") in (None, "not_started"):
+                item["status"] = "taught"
+            item.setdefault("started_at", _now())
+            item["test"] = None
+        _recompute_unit_status(state, unit)
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def teaching_plan(document_id: str, chat_id: str, chapter_title: str,
+                  force: bool = False) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if not _adaptive():
+            raise ValueError("Adaptive teaching is disabled for this course.")
+        if not _chapters_mode(state, graph):
+            raise ValueError("Finish onboarding before starting the course.")
+        chapter = _find_chapter(state, graph, chapter_title)
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
+        _ensure_plan(document_id, state, graph, chapter, force=force)
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
 def teach(document_id: str, chat_id: str, node_id: str) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
+    if _adaptive():
+        with _LOCK:
+            state = _state(document_id, chat_id, graph)
+            chapter = _chapter_for(state, graph, node_id)
+            chapters_mode = _chapters_mode(state, graph)
+            if not chapters_mode:
+                raise ValueError("Finish onboarding before starting the course.")
+            if chapter is None:
+                raise ValueError("This atom is not part of your personalized plan.")
+            if not _chapter_unlocked(state, graph, chapter["index"]):
+                raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
+            plan = _ensure_plan(document_id, state, graph, chapter)
+            unit = planner.unit_for_atom(plan, node_id) if plan else None
+            _save(document_id, chat_id, state)
+        if unit:
+            return teach_unit(document_id, chat_id, unit["unit_id"], chapter["title"])
     with _LOCK:
         state = _state(document_id, chat_id, graph)
         chapter = _chapter_for(state, graph, node_id)
@@ -356,6 +716,53 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
         return _public(state, graph)
 
 
+def expand_atom(document_id: str, chat_id: str, node_id: str, reason: str = "review") -> dict:
+    graph = _load_graph(document_id)
+    topic = _topic(graph, node_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if not _adaptive():
+            raise ValueError("Adaptive teaching is disabled for this course.")
+        if not _chapters_mode(state, graph):
+            raise ValueError("Finish onboarding before starting the course.")
+        chapter = _chapter_for(state, graph, node_id)
+        if chapter is None:
+            raise ValueError("This atom is not part of your personalized plan.")
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
+        item = state["atoms"][node_id]
+        assessment = adaptive_config.CONFIG["assessment"]
+        threshold = float(assessment["expansion_threshold"])
+        score = item.get("score")
+        weak = (isinstance(score, (int, float)) and score < threshold) or item.get("status") == "needs_review"
+        if not weak:
+            raise ValueError("Extra help is only available for atoms that need review.")
+        expansions = item.setdefault("expansions", [])
+        if len(expansions) >= int(assessment["max_expansions_per_atom"]):
+            raise ValueError("This atom already has the maximum number of extra explanations.")
+        source = _source(document_id, topic)
+        if not source:
+            raise ValueError("No source passages were found for this atom.")
+        plan = (state.get("teaching_plans") or {}).get(chapter["title"])
+        unit = planner.unit_for_atom(plan, node_id) if plan else None
+        system, user, limit = teacher.build_expansion_prompt(
+            graph.get("course"), chapter["title"], unit, topic, source,
+            _prerequisite_context(graph, state, unit) if unit else [],
+            score, (reason or "review")[:120])
+        raw = _complete(system, user, limit)
+        expansion = teacher.parse_expansion(raw, topic)
+        expansion["generated_at"] = _now()
+        expansions.append(expansion)
+        item["expansions"] = expansions[-int(assessment["max_expansions_per_atom"]):]
+        unit_id = item.get("unit_id")
+        if unit_id:
+            unit_state = state.setdefault("teaching_units", {}).setdefault(unit_id, _new_unit())
+            unit_state["expanded"] = True
+            unit_state["expansions"] = unit_state.get("expansions", 0) + 1
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
 def test(document_id: str, chat_id: str, node_id: str) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
@@ -370,7 +777,7 @@ def test(document_id: str, chat_id: str, node_id: str) -> dict:
         if chapter and not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
         item = state["atoms"][node_id]
-        if not item.get("lesson"):
+        if not item.get("lesson") and not item.get("unit_id"):
             raise ValueError("Read this atom's explanation before taking its test.")
         if item.get("test"):
             return _public(state, graph)
@@ -400,6 +807,13 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
                      "status": "complete" if score >= PASS_SCORE else "needs_review", "test": None})
         update_user_path(chat_id, document_id, graph["topics"], "Atom test submitted",
                          [{"node_id": node_id, "score": score, "evidence": f"Agent test: {sum(r['selected'] == r['answer'] for r in review)}/{len(review)} correct."}], graph.get("course"))
+        unit_id = item.get("unit_id")
+        if unit_id:
+            chapter = _chapter_for(state, graph, node_id)
+            plan = (state.get("teaching_plans") or {}).get(chapter["title"]) if chapter else None
+            unit = planner.unit_by_id(plan, unit_id) if plan else None
+            if unit:
+                _recompute_unit_status(state, unit)
         _save(document_id, chat_id, state)
         return {**_public(state, graph), "result": {"score": score, "review": review}}
 

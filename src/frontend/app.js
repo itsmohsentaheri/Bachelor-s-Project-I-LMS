@@ -46,6 +46,7 @@ let lastHistoryKey = '';
 let activeQuiz = null;
 let roadmap = null;
 let selectedAtomId = null;
+let selectedUnitId = null;
 let atomAnswers = [];
 let atomResult = null;
 let chapterAnswers = [];
@@ -57,6 +58,7 @@ const pendingChats = new Set();
 const outlineRequests = new Map();
 const graphDetailsCache = new Map();
 const roadmapLoads = new Set();
+const planBootstraps = new Set();
 const graphDetailRequests = new Map();
 
 function cachedOutline(chat) {
@@ -223,6 +225,7 @@ function activateChat(id, initial = false) {
   const chat = activeChat();
   activeQuiz = chat.quiz || null;
   selectedAtomId = chat.selectedAtomId || null;
+  selectedUnitId = chat.selectedUnitId || null;
   selected = uploads.find(item => item.chatId === id) || null;
   renderSelectedFileName();
   courseName.value = chat.courseName ?? selected?.file.name.replace(/\.pdf$/i, '') ?? '';
@@ -693,6 +696,8 @@ async function loadRoadmap() {
         || roadmap.atoms.find(atom => !atom.locked)?.node_id
         || roadmap.atoms[0]?.node_id || null;
     }
+    const selectedAtom = roadmap.atoms.find(atom => atom.node_id === selectedAtomId);
+    selectedUnitId = selectedAtom?.unit_id || null;
     const onboardingState = roadmap.onboarding || {};
     if (roadmap.mode === 'knowledge_graph' && onboardingState.status === 'not_started') {
       const key = `${chatId}:${documentId}`;
@@ -748,6 +753,46 @@ function renderRoadmap() {
           : chapter.unlocked ? '' : ' · locked';
       heading.textContent = `Chapter ${chapter.index + 1} · ${chapter.title}${suffix}`;
       roadmapList.append(heading);
+      if (roadmap.adaptive?.enabled && Array.isArray(chapter.units)) {
+        for (const unit of chapter.units) {
+          const block = document.createElement('div'); block.className = 'roadmap-unit';
+          const head = document.createElement('button'); head.type = 'button';
+          head.className = `roadmap-unit-head${unit.status === 'complete' ? ' complete' : ''}`;
+          head.textContent = `Unit ${unit.order} · ${unit.title}`;
+          head.disabled = courseBusy || !chapter.unlocked;
+          head.addEventListener('click', () => {
+            const first = unit.atom_ids.map(id => roadmap.atoms.find(item => item.node_id === id))
+              .find(item => item && item.status !== 'complete')
+              || roadmap.atoms.find(item => item.node_id === unit.atom_ids[0]);
+            selectedUnitId = unit.unit_id; selectedAtomId = first?.node_id || null;
+            atomResult = null; atomAnswers = []; chapterResult = null; chapterAnswers = [];
+            renderRoadmap(); renderCourse();
+            roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+          });
+          const meta = document.createElement('div'); meta.className = 'unit-meta';
+          meta.textContent = `${depthLabel(unit.teaching_depth)} · ${unit.estimated_minutes} min · ${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}${unit.status === 'complete' ? ' · complete' : ''}`;
+          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = ' · plan may be stale'; meta.append(dot); }
+          block.append(head, meta);
+          const rows = document.createElement('div'); rows.className = 'unit-atoms';
+          for (const atomId of unit.atom_ids) {
+            const atom = roadmap.atoms.find(item => item.node_id === atomId);
+            if (!atom) continue;
+            const row = courseButton(atom.title, () => {
+              selectedAtomId = atom.node_id; selectedUnitId = unit.unit_id;
+              atomResult = null; atomAnswers = []; chapterResult = null; chapterAnswers = [];
+              renderRoadmap(); renderCourse();
+              roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+            });
+            row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
+            row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+            row.disabled = courseBusy || atom.locked;
+            rows.append(row);
+          }
+          block.append(rows);
+          roadmapList.append(block);
+        }
+        continue;
+      }
       for (const atomId of chapter.atom_ids) {
         const atom = roadmap.atoms.find(item => item.node_id === atomId);
         if (!atom) continue;
@@ -870,6 +915,198 @@ function renderOnboarding() {
   courseView.append(card);
 }
 
+function depthLabel(depth) {
+  return depth === 'brief' ? 'Brief' : depth === 'deep' ? 'Deep' : 'Standard';
+}
+
+function appendLines(parent, title, lines) {
+  if (!Array.isArray(lines) || !lines.length) return;
+  const heading = document.createElement('h4'); heading.textContent = title; parent.append(heading);
+  const list = document.createElement('ul');
+  for (const line of lines) { const item = document.createElement('li'); item.textContent = line; list.append(item); }
+  parent.append(list);
+}
+
+function renderLesson(card, lesson) {
+  if (!lesson) return;
+  if (typeof lesson === 'string') {
+    const box = document.createElement('div'); box.className = 'course-lesson'; box.textContent = lesson; card.append(box); return;
+  }
+  const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
+  if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
+    const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
+  }
+  if (lesson.introduction) { const intro = document.createElement('p'); intro.textContent = lesson.introduction; box.append(intro); }
+  for (const section of lesson.sections || []) {
+    const sec = document.createElement('section'); sec.className = 'lesson-section';
+    const title = document.createElement('h4'); title.textContent = section.title || 'Section'; sec.append(title);
+    if (Array.isArray(section.atom_ids) && section.atom_ids.length) {
+      const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.textContent = `Teaches: ${section.atom_ids.join(', ')}`; sec.append(meta);
+    }
+    const body = document.createElement('p'); body.textContent = section.content || ''; sec.append(body);
+    if (Array.isArray(section.formulas) && section.formulas.length) {
+      const formula = document.createElement('pre'); formula.className = 'lesson-formula'; formula.textContent = section.formulas.join('\n'); sec.append(formula);
+    }
+    appendLines(sec, 'Examples', section.examples);
+    if (Array.isArray(section.source_refs) && section.source_refs.length) {
+      const src = document.createElement('div'); src.className = 'lesson-sources'; src.textContent = `Sources: ${section.source_refs.join(', ')}`; sec.append(src);
+    }
+    box.append(sec);
+  }
+  appendLines(box, 'Worked examples', lesson.worked_examples);
+  appendLines(box, 'Common mistakes', lesson.common_mistakes);
+  appendLines(box, 'Summary', lesson.summary);
+  appendLines(box, 'Key takeaways', lesson.key_takeaways);
+  if (Array.isArray(lesson.sources) && lesson.sources.length) {
+    const src = document.createElement('div'); src.className = 'lesson-sources';
+    src.textContent = `Sources: ${lesson.sources.map(item => item.ref || `Page ${item.page}`).join(', ')}`;
+    box.append(src);
+  }
+  card.append(box);
+}
+
+function renderExpansion(card, expansion) {
+  const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
+  const heading = document.createElement('h4'); heading.textContent = 'Extra explanation'; box.append(heading);
+  if (expansion.introduction) { const intro = document.createElement('p'); intro.textContent = expansion.introduction; box.append(intro); }
+  appendLines(box, 'Key points', expansion.key_points);
+  if (expansion.example) { const example = document.createElement('p'); example.textContent = `Example: ${expansion.example}`; box.append(example); }
+  if (expansion.practice) { const practice = document.createElement('p'); practice.textContent = `Practice: ${expansion.practice}`; box.append(practice); }
+  if (expansion.answer) { const answer = document.createElement('p'); answer.textContent = `Answer: ${expansion.answer}`; box.append(answer); }
+  if (expansion.content) { const content = document.createElement('p'); content.textContent = expansion.content; box.append(content); }
+  card.append(box);
+}
+
+function appendChapterQuiz(card, chapter) {
+  if (chapter.quiz) {
+    const quiz = document.createElement('div'); quiz.className = 'atom-test';
+    const quizHeading = document.createElement('h3');
+    quizHeading.textContent = `Chapter ${chapter.index + 1} quiz · ${chapter.quiz.questions.length} questions`;
+    quiz.append(quizHeading);
+    chapter.quiz.questions.forEach((q, index) => {
+      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+      if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
+      for (const letter of 'ABCD') {
+        const label = document.createElement('label'); label.className = 'quiz-option';
+        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `chapter-${index}`; radio.value = letter; radio.checked = chapterAnswers[index] === letter;
+        radio.addEventListener('change', () => { chapterAnswers[index] = letter; renderCourse(); });
+        const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+      }
+      quiz.append(block);
+    });
+    const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
+    submit.disabled = courseBusy || chapterAnswers.filter(Boolean).length !== chapter.quiz.questions.length;
+    quiz.append(submit); card.append(quiz);
+  } else if (chapter.complete && !chapter.quiz_complete) {
+    const quiz = document.createElement('div'); quiz.className = 'course-final';
+    quiz.textContent = `Chapter ${chapter.index + 1} complete. Pass the chapter quiz to unlock the next chapter.`;
+    quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
+    card.append(quiz);
+  }
+  if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
+  if (chapterResult?.review) {
+    const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
+    chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+    if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
+  }
+  if (chapter.quiz_complete) {
+    const nextChapter = roadmap.chapters[chapter.index + 1];
+    if (nextChapter) card.append(courseButton(`Start chapter ${nextChapter.index + 1}: ${nextChapter.title}`, () => {
+      selectedAtomId = nextChapter.atom_ids[0]; selectedUnitId = null; atomResult = null; chapterResult = null; chapterAnswers = [];
+      renderRoadmap(); renderCourse();
+    }, true));
+  }
+}
+
+function ensureChapterPlan(chapter) {
+  const chat = activeChat();
+  if (!chat?.documentId || courseBusy || !roadmap?.adaptive?.enabled) return;
+  const key = `${chat.id}:${chat.documentId}:${chapter.title}`;
+  if (planBootstraps.has(key)) return;
+  planBootstraps.add(key);
+  roadmapRequest('teaching_plan', { chapter: chapter.title })
+    .then(result => {
+      if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
+      roadmap = result; renderRoadmap(); renderCourse();
+    })
+    .catch(error => { roadmapCaption.textContent = error.message; });
+}
+
+function renderUnitCourse(atom, chapter, unit) {
+  const card = document.createElement('div'); card.className = 'course-card';
+  const index = chapter.units.findIndex(item => item.unit_id === unit.unit_id);
+  const heading = document.createElement('div'); heading.className = 'quiz-progress';
+  heading.textContent = `Chapter ${chapter.index + 1} · Unit ${index + 1} of ${chapter.units.length} · ${unit.status.replace('_', ' ')}`;
+  card.append(heading);
+  const title = document.createElement('h3'); title.textContent = unit.title; card.append(title);
+  const meta = document.createElement('div'); meta.className = 'unit-meta';
+  const depth = document.createElement('span'); depth.className = `depth-badge ${unit.teaching_depth}`; depth.textContent = depthLabel(unit.teaching_depth);
+  const minutes = document.createElement('span'); minutes.textContent = `${unit.estimated_minutes} min`;
+  const concepts = document.createElement('span'); concepts.textContent = `${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}`;
+  meta.append(depth, minutes, concepts);
+  if (unit.optional_enrichment) { const optional = document.createElement('span'); optional.textContent = 'Optional enrichment'; meta.append(optional); }
+  card.append(meta);
+  if (chapter.plan?.stale) { const warn = document.createElement('p'); warn.className = 'lesson-warning'; warn.textContent = 'This teaching plan may be out of date; your progress is preserved.'; card.append(warn); }
+  const progress = roadmap.progress || {};
+  const dual = document.createElement('p'); dual.className = 'progress-dual';
+  dual.textContent = `Teaching units: ${progress.units_complete ?? 0}/${progress.units_total ?? chapter.units.length} completed · Learning atoms: ${progress.atoms_complete ?? 0}/${progress.atoms_total ?? roadmap.atoms.length} mastered`;
+  card.append(dual);
+  const list = document.createElement('div'); list.className = 'concept-list';
+  const listTitle = document.createElement('h4'); listTitle.textContent = 'Concepts in this unit'; list.append(listTitle);
+  const chips = document.createElement('div'); chips.className = 'atom-chips';
+  for (const atomId of unit.atom_ids) {
+    const item = roadmap.atoms.find(candidate => candidate.node_id === atomId);
+    if (!item) continue;
+    const chip = document.createElement('button'); chip.type = 'button';
+    chip.className = `atom-chip${item.node_id === selectedAtomId ? ' selected' : ''}${item.status === 'complete' ? ' complete' : ''}`;
+    const score = item.score != null ? ` · ${item.score}%` : '';
+    chip.textContent = `${item.title} · ${item.status.replace('_', ' ')}${score}`;
+    chip.disabled = courseBusy || item.locked;
+    chip.addEventListener('click', () => {
+      selectedAtomId = item.node_id; selectedUnitId = unit.unit_id;
+      atomAnswers = []; atomResult = null; renderRoadmap(); renderCourse();
+    });
+    chips.append(chip);
+  }
+  list.append(chips); card.append(list);
+  if (atomResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = atomResult.error; card.append(error); }
+  renderLesson(card, unit.lesson);
+  const controls = document.createElement('div'); controls.className = 'course-controls';
+  if (!unit.lesson) {
+    controls.append(courseButton('Teach this unit', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title }), true));
+  } else {
+    controls.append(courseButton('Rework · explain again', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
+    if (!atom.test) controls.append(courseButton(atom.status === 'complete' ? 'Retest' : 'Start test for this concept', () => courseAction('atom_test')));
+  }
+  const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
+  if (unit.lesson && weak) controls.append(courseButton('Explain this concept more', () => courseAction('expand_atom', { node_id: atom.node_id, reason: 'review' })));
+  card.append(controls);
+  if (atom.expansion) renderExpansion(card, atom.expansion);
+  if (atom.test) {
+    const form = document.createElement('div'); form.className = 'atom-test';
+    atom.test.questions.forEach((q, qIndex) => {
+      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${qIndex + 1}. ${q.question}`; block.append(legend);
+      if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
+      for (const letter of 'ABCD') {
+        const label = document.createElement('label'); label.className = 'quiz-option';
+        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${qIndex}`; radio.value = letter; radio.checked = atomAnswers[qIndex] === letter;
+        radio.addEventListener('change', () => { atomAnswers[qIndex] = letter; renderCourse(); });
+        const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+      }
+      form.append(block);
+    });
+    const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
+    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit); card.append(form);
+  }
+  if (atomResult?.review) {
+    const score = document.createElement('h3'); score.textContent = `Test score: ${atomResult.score}%`; card.append(score);
+    atomResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+    if (atom.status !== 'complete') { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.'; card.append(hint); }
+  }
+  appendChapterQuiz(card, chapter);
+  courseView.append(card);
+}
+
 function renderCourse() {
   courseView.replaceChildren();
   if (!activeChat()?.documentId) { courseView.hidden = true; return; }
@@ -884,6 +1121,10 @@ function renderCourse() {
   const atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
   if (!atom) { courseView.textContent = 'No atoms are available in this graph.'; return; }
   const chapter = chaptersMode ? roadmap.chapters.find(item => item.title === atom.chapter) : null;
+  if (chapter && roadmap.adaptive?.enabled && chapter.plan === null && chapter.unlocked) ensureChapterPlan(chapter);
+  const adaptiveUnit = chapter && Array.isArray(chapter.units) && atom.unit_id
+    ? chapter.units.find(unit => unit.unit_id === atom.unit_id) : null;
+  if (adaptiveUnit) { renderUnitCourse(atom, chapter, adaptiveUnit); return; }
   const card = document.createElement('div'); card.className = 'course-card';
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
   heading.textContent = chaptersMode && chapter
@@ -916,9 +1157,12 @@ function renderCourse() {
     card.append(locked); courseView.append(card); return;
   }
   if (atomResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = atomResult.error; card.append(error); }
-  if (atom.lesson) { const lesson = document.createElement('div'); lesson.className = 'course-lesson'; lesson.textContent = atom.lesson; card.append(lesson); }
+  if (atom.lesson) renderLesson(card, atom.lesson);
   const controls = document.createElement('div'); controls.className = 'course-controls';
   controls.append(courseButton(atom.lesson ? 'Rework · explain again' : 'Teach this atom', () => courseAction('teach'), true));
+  if (chapter && roadmap.adaptive?.enabled && chapter.plan === null) {
+    controls.append(courseButton('Build teaching plan', () => courseAction('teaching_plan', { chapter: chapter.title })));
+  }
   if (atom.lesson && !atom.test) controls.append(courseButton(atom.status === 'complete' ? 'Retest' : 'Start agent test', () => courseAction('atom_test')));
   card.append(controls);
   if (atom.test) {

@@ -6,10 +6,29 @@ This process assesses a learner against the complete text stored for one uploade
 
 - `stages/stage_00_onboarding/onboarding.py` interviews knowledge-graph learners and builds their personalized prerequisite-aware chapter plan.
 - `stages/stage_01_quiz.py` creates a document-wide multiple-choice quiz, accepts the learner's selections after they finish, scores the result, and writes `.agent_chats/<chat>/documents/<document>/quiz.md`.
-- `stages/stage_02_03_course.py` follows the published atom order. For each atom, a teaching agent writes a source-grounded explanation, then an assessment agent creates three questions. An atom becomes complete after a score of at least 80%; learners can rework or retest it. Progress and active tests live in `.agent_chats/<chat>/documents/<document>/course.json`.
+- `stages/stage_02_03_course.py` follows the published atom order. With adaptive teaching enabled it plans **Teaching Units** (one or more related atoms), writes one depth-aware lesson per unit, and still assesses every atom independently. An atom becomes complete after a score of at least 80%; learners can rework, retest, or request a targeted expansion. Progress, plans, and active tests live in `.agent_chats/<chat>/documents/<document>/course.json`.
+- `stages/stage_02_adaptive_teaching/` scores atoms, groups them into units, chooses brief/standard/deep depth, validates plans, and builds/validates the unit lesson. See its `README.md` for the data flow and guarantees.
 - `stages/stage_03_assessment/book_questions.py` extracts questions the book already asks (numbered exercises, review questions, question sentences). Atom tests and chapter quizzes use those first; only when the book has no usable question does the assessment agent write one from the book's own text.
 
 The stage package exposes `onboarding` and `book_questions` for existing callers. Source tests under `tests/` stay version-controlled; only their generated cache and coverage output are ignored.
+
+## Adaptive teaching
+
+Adaptive teaching is on by default for both linear and knowledge-graph courses
+and can be disabled with `ADAPTIVE_TEACHING_ENABLED=0`, which restores the
+original one-atom lesson path exactly.
+
+- **Planning:** the planner scores each atom (importance, complexity,
+  prerequisite centrality, learner gap, learning value), groups related atoms
+  into units, and picks a depth and duration. Plans are versioned by graph
+  version and learner-profile revision.
+- **Teaching:** `teach_unit` retrieves sources for every atom in the unit and
+  asks for a structured, source-grounded lesson; invalid JSON degrades to a
+  plain-text lesson instead of blocking the learner.
+- **Assessment:** atom tests stay independent. A unit completes only when all of
+  its atoms pass; chapter and final quizzes are unchanged.
+- **Adaptation:** `expand_atom` gives extra help only to atoms below the pass
+  threshold (or marked `needs_review`), leaving other atoms' progress intact.
 
 ## Linear courses
 

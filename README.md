@@ -28,15 +28,24 @@ PostgreSQL/pgvector. The graph stages then work only on that upload's chunks.
 
 **Teaching**
 
-Both modes use the same chapter loop:
+Both modes use the same chapter loop. Adaptive teaching (on by default) plans
+**Teaching Units** — one or more related atoms — and writes one depth-aware
+lesson per unit, while every atom keeps its own assessment:
 
-1. Teach one atom from the book's own passages (explanation, worked example,
-   recap, page citations; no outside knowledge).
-2. Immediately test that atom with three questions. A score of 80% or more
-   completes it; the learner can rework or retest.
-3. When every atom in a chapter is complete, take the chapter quiz (five
+1. Plan the chapter: score atoms, group related ones, and choose brief,
+   standard, or deep depth. Plans are saved and reused; roadmap reads never
+   trigger planning.
+2. Teach one unit from the book's own passages (structured explanation, worked
+   examples, page citations; no outside knowledge).
+3. Test each atom independently with three questions. A score of 80% or more
+   completes it; the learner can rework, retest, or request extra help for weak
+   atoms only.
+4. A unit completes when all of its atoms pass. When every atom in a chapter is
+   complete, take the chapter quiz (five
    questions). Passing it unlocks the next chapter.
-4. After the last chapter quiz, the final quiz becomes available.
+5. After the last chapter quiz, the final quiz becomes available.
+
+Set `ADAPTIVE_TEACHING_ENABLED=0` to restore the original one-atom lesson path.
 
 **Knowledge-graph onboarding**
 

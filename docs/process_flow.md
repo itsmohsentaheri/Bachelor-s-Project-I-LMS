@@ -193,6 +193,47 @@ flowchart TD
     AB -->|no| AC["ready_for_final = true"]
 ```
 
+### 5.1 Adaptive teaching (units, depth, expansion)
+
+Adaptive teaching keeps every atom and its independent assessment, but replaces
+"one atom = one lesson" with a two-stage system. It is on by default for both
+modes; `ADAPTIVE_TEACHING_ENABLED=0` restores the legacy single-atom path exactly.
+
+```mermaid
+flowchart TD
+    A["teaching_plan(chapter) or first teach(atom)"] --> B["Chapter analyzer<br/>importance, complexity, PageRank centrality,<br/>learner gap, learning value → S_atom"]
+    B --> C["Grouping<br/>teaching order (topological),<br/>cosine similarity, priority spread,<br/>duration budget → Teaching Units"]
+    C --> D["Planner<br/>S_unit = 0.60·max + 0.40·weighted_mean,<br/>depth (brief/standard/deep), minutes,<br/>validate coverage + version"]
+    D --> E["Persist teaching_plans[chapter]<br/>and teaching_units[unit_id]"]
+    E --> F["teach_unit(unit_id)"]
+    F --> G["Retrieve sources for every unit atom<br/>dedupe passages, relabel pages"]
+    G --> H["Depth-aware Teacher Agent<br/>structured JSON lesson<br/>covers every atom"]
+    H --> I["Validate lesson; invalid JSON →<br/>plain-text fallback (never blocks)"]
+    I --> J["Atoms → taught; unit → in_progress"]
+    J --> K["atom_test per atom (independent)"]
+    K --> L["submit → per-atom score/status"]
+    L --> M{"all unit atoms complete?"}
+    M -->|yes| N["unit → complete"]
+    M -->|no| O["unit stays in_progress"]
+    L --> P{"atom score < 80 or needs_review?"}
+    P -->|yes| Q["expand_atom(atom)<br/>targeted extra explanation<br/>other atoms untouched"]
+```
+
+**Depth rules**
+
+| Score | Depth | Structure |
+|---|---|---|
+| `< 0.35` | `brief` | definition, short explanation, one example, takeaway |
+| `0.35 – 0.65` | `standard` | motivation, explanation, examples, relationships, summary |
+| `≥ 0.65` | `deep` | motivation, full mechanism, formulas, worked examples, applications, mistakes, links |
+
+**Reuse and staleness**
+
+- A valid plan with the same `graph_version` and `profile_revision` is reused; roadmap reads never build plans.
+- A changed graph/profile rebuilds only when nothing in that chapter has started.
+- A started chapter keeps its active plan, marked `stale`, and is exposed as `stale: true`.
+- `force` rebuilds only before a chapter starts; completed work is never reset.
+
 ---
 
 ## 6. Question sourcing: book first, generated second
@@ -377,11 +418,56 @@ flowchart LR
       "attempts": 0,
       "lesson": null,
       "score": null,
-      "test": null
+      "test": null,
+      "unit_id": "unit_01_01 | null",
+      "expansions": []
+    }
+  },
+  "teaching_plans": {
+    "<chapter title>": {
+      "plan_version": 1,
+      "graph_version": 7,
+      "chapter_id": "chapter_01",
+      "chapter_title": "Chapter 1",
+      "strategy": "adaptive | fallback | separate",
+      "status": "ready | fallback | stale",
+      "profile_revision": "9f2c1a...",
+      "metrics": {"mean_priority": 0.61, "max_priority": 0.91, "chapter_priority": 0.70},
+      "units": [
+        {
+          "unit_id": "unit_01_01",
+          "order": 1,
+          "title": "Probability Prediction",
+          "atom_ids": ["atom_001", "atom_002"],
+          "teaching_depth": "deep",
+          "priority_score": 0.82,
+          "estimated_minutes": 15,
+          "assessment_policy": "per_atom",
+          "content_structure": ["Motivation", "Detailed definition"],
+          "grouping_rationale": "...",
+          "optional_enrichment": false
+        }
+      ],
+      "total_estimated_minutes": 23,
+      "time_budget": {"available_minutes": null, "exceeded": false}
+    }
+  },
+  "teaching_units": {
+    "unit_01_01": {
+      "status": "not_started | in_progress | complete",
+      "lesson": null,
+      "attempts": 0,
+      "expanded": false,
+      "expansions": 0,
+      "started_at": null,
+      "completed_at": null
     }
   }
 }
 ```
+
+Old `course.json` files load unchanged: `teaching_plans` and `teaching_units`
+are added with `setdefault`, and legacy string lessons still render.
 
 ---
 
@@ -394,7 +480,10 @@ flowchart LR
 | `POST /api/agent/roadmap` | `onboarding_start` | Ask the first onboarding question |
 | `POST /api/agent/roadmap` | `onboarding_reply` | Continue onboarding with `message` |
 | `POST /api/agent/roadmap` | `onboarding_build` | Rebuild the plan from an existing profile |
-| `POST /api/agent/roadmap` | `teach` | Generate a lesson for `node_id` |
+| `POST /api/agent/roadmap` | `teaching_plan` | Ensure/reuse the chapter's teaching plan (`chapter`, optional `force`) |
+| `POST /api/agent/roadmap` | `teach_unit` | Generate the depth-aware lesson for `unit_id` (`chapter`, optional `force`) |
+| `POST /api/agent/roadmap` | `expand_atom` | Targeted extra explanation for a weak `node_id` (`reason`) |
+| `POST /api/agent/roadmap` | `teach` | Legacy-compatible: resolves the atom's unit and teaches it |
 | `POST /api/agent/roadmap` | `atom_test` | Create the atom test |
 | `POST /api/agent/roadmap` | `atom_submit` | Grade the atom test |
 | `POST /api/agent/roadmap` | `chapter_quiz` | Create the chapter quiz |
@@ -432,6 +521,15 @@ stateDiagram-v2
 | `complete` | Every atom in the chapter is complete |
 | `quiz_ready` | Chapter quiz can be generated |
 | `quiz_complete` | Chapter quiz passed; next chapter unlocks |
+
+**Teaching-unit states**
+
+| State | Meaning |
+|---|---|
+| `not_started` | No unit lesson yet |
+| `in_progress` | Lesson written; at least one atom is not complete |
+| `complete` | Every atom in the unit is complete |
+| `stale` (plan) | Graph version or learner profile changed after the chapter started |
 
 ---
 

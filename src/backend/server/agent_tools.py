@@ -74,13 +74,19 @@ def _load_graph(document_id: str) -> dict[str, Any]:
             "MATCH (a:Atom {graph_version: $version}) "
             "RETURN a.node_id AS node_id, a.title AS title, "
             "a.learning_objective AS learning_objective, a.parent_topic AS topic, "
-            "a.source_ref AS chunk_ids ORDER BY coalesce(a.toc_order, 2147483647), a.title",
+            "a.source_ref AS chunk_ids, a.toc_order AS toc_order, "
+            "a.difficulty_weight AS difficulty_weight, "
+            "a.estimated_time_min AS estimated_time_min, "
+            "a.type AS type, a.misconceptions AS misconceptions "
+            "ORDER BY coalesce(a.toc_order, 2147483647), a.title",
             version=version,
         )]
         edges = [dict(record) for record in session.run(
             "MATCH (a:Atom {graph_version: $version})-[r:PREREQUISITE_OF]->"
             "(b:Atom {graph_version: $version}) "
-            "RETURN a.title AS prerequisite, b.title AS topic, r.rationale AS rationale "
+            "RETURN a.title AS prerequisite, b.title AS topic, "
+            "a.node_id AS prerequisite_id, b.node_id AS dependent_id, "
+            "r.rationale AS rationale "
             "ORDER BY a.title, b.title",
             version=version,
         )]
