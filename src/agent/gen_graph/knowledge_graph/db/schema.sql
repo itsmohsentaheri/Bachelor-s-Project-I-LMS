@@ -1,31 +1,13 @@
 -- Phase 0, step 4: core tables for the LLM tutor
--- PostgreSQL + pgvector keeps what it is good at: the book_chunks vector store
--- (the retrieval source the graph pipeline is grounded in) and the tutor's
--- runtime tables. The generated knowledge graph itself is stored in Neo4j
+-- PostgreSQL keeps the tutor's runtime tables. Uploaded PDF chunks and their
+-- embeddings live in CSV files (see knowledge_graph/chunk_store.py), not in
+-- PostgreSQL. The generated knowledge graph itself is stored in Neo4j
 -- (see knowledge_graph/stages/stage_08_review_publish/neo4j_store.py): (:GraphVersion),
 -- (:Topic), (:Atom)-[:PREREQUISITE_OF]->(:Atom). The graph_versions / nodes /
 -- edges tables are gone — graph_version / node_id columns below reference the
 -- Neo4j graph and are joined at the application layer.
 
-CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;  -- gen_random_uuid()
-
--- ---------- Uploaded PDF chunks ----------
--- The backend writes these after stage_00_chunking and the graph pipeline reads
--- them with pgvector similarity search. Neo4j remains the graph store.
-CREATE TABLE IF NOT EXISTS book_chunks (
-    id              serial PRIMARY KEY,
-    chunk_id        varchar(100) UNIQUE NOT NULL,
-    source_id       varchar(64),
-    source_title    varchar(255),
-    page_number     integer NOT NULL,
-    content         text NOT NULL,
-    token_count     integer NOT NULL,
-    embedding       vector(1024)
-);
-CREATE INDEX IF NOT EXISTS book_chunks_embedding_idx
-    ON book_chunks USING hnsw (embedding vector_cosine_ops);
-CREATE INDEX IF NOT EXISTS book_chunks_source_id_idx ON book_chunks (source_id);
 
 -- ---------- Items (questions) ----------
 CREATE TABLE items (

@@ -10,8 +10,8 @@ digraph LMSProcess {
     color="#9aa7c7"; fontcolor="#394b80"; fontsize=12;
     U1 [label="User selects PDF\nkind: textbook | lecture_notes\nmode: knowledge_graph | linear"];
     U2 [label="POST /api/process\nvalidate kind/mode/name/size\nSHA-256 content hash\n.graph_jobs/<fingerprint>/"];
-    U3 [label="process_graph.py\npreflight PostgreSQL + pgvector\nNeo4j + LLM config"];
-    U4 [label="Stage 0: chunk_pdf\n500 tokens, 50 overlap\nembed batches of 32\nPostgreSQL book_chunks"];
+    U3 [label="process_graph.py\npreflight CSV chunk store\noptional PostgreSQL + Neo4j\nLLM config"];
+    U4 [label="Stage 0: chunk_pdf\n500 tokens, 50 overlap\nembed batches of 32\nCSV chunk store"];
     U5 [label="Stages 1-5\ncourse.md -> tree.json\n-> edges.json -> atoms.json"];
     U1 -> U2 -> U3 -> U4 -> U5;
   }
@@ -119,7 +119,7 @@ digraph LMSProcess {
   subgraph cluster_storage {
     label="Storage"; labeljust=l; style="rounded,dashed";
     color="#cbd5e1"; fontcolor="#334155"; fontsize=12;
-    S1 [shape=cylinder, label="PostgreSQL\nbook_chunks\nembedding vector(1024)"];
+    S1 [shape=cylinder, label="CSV chunk store\n.chunk_store/<document_id>.csv\nembedding base64 float32"];
     S2 [shape=cylinder, label="Neo4j\nGraphVersion / Topic / Atom\nPREREQUISITE_OF"];
     S3 [shape=folder, label=".agent_chats/<chat>/documents/<doc>/\ncourse.json\nquiz.md / final-quiz.md"];
     S4 [shape=folder, label=".agent_chats/<chat>/user_path.json"];

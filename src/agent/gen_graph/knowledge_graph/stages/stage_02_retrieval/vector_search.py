@@ -1,15 +1,15 @@
-"""Provider-configurable embeddings and pgvector retrieval."""
+"""Provider-configurable embeddings and CSV chunk-store retrieval."""
 from __future__ import annotations
 
 import math
 import os
+import threading
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
-from knowledge_graph.db.session import SessionLocal
-from knowledge_graph.db.models import BookChunk
+from knowledge_graph import chunk_store
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[6]
@@ -18,6 +18,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 EMBEDDING_SOURCE = (os.getenv("EMBEDDING_SOURCE") or "cloudflare").strip().lower()
 EMBEDDING_DIM = 1024
 GAPGPT_EMBEDDING_MODEL = os.getenv("GAPGPT_EMBEDDING_MODEL", "text-embedding-3-small").strip()
+LOCAL_EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL_NAME", "models/bge-large-en-v1.5").strip()
+EMBEDDING_DEVICE = (os.getenv("EMBEDDING_DEVICE") or "").strip() or None
+EMBEDDING_BATCH_SIZE = max(1, int(os.getenv("EMBEDDING_BATCH_SIZE", "32")))
+
+_LOCAL_MODEL = None
+_LOCAL_MODEL_LOCK = threading.Lock()
 
 
 def _cloudflare_config() -> tuple[str, str]:
@@ -74,8 +80,46 @@ def _gapgpt_embed_many(texts: list[str]) -> list[list[float]]:
     return _normalize([item.embedding for item in ordered], len(texts))
 
 
+def _local_model():
+    """Load the local sentence-transformers model once per process."""
+    global _LOCAL_MODEL
+    if _LOCAL_MODEL is not None:
+        return _LOCAL_MODEL
+    with _LOCAL_MODEL_LOCK:
+        if _LOCAL_MODEL is None:
+            try:
+                from sentence_transformers import SentenceTransformer
+            except ModuleNotFoundError as exc:
+                raise RuntimeError(
+                    "Local embeddings need sentence-transformers. Install it with "
+                    "`uv pip install sentence-transformers` or set EMBEDDING_SOURCE=cloudflare."
+                ) from exc
+            path = Path(LOCAL_EMBEDDING_MODEL).expanduser()
+            if not path.is_absolute():
+                path = PROJECT_ROOT / path
+            if not path.exists():
+                raise RuntimeError(
+                    f"Local embedding model not found at {path}. "
+                    "Set EMBEDDING_MODEL_NAME to the model directory."
+                )
+            _LOCAL_MODEL = SentenceTransformer(str(path), device=EMBEDDING_DEVICE)
+    return _LOCAL_MODEL
+
+
+def _local_embed_many(texts: list[str]) -> list[list[float]]:
+    model = _local_model()
+    vectors = model.encode(
+        texts,
+        batch_size=EMBEDDING_BATCH_SIZE,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=False,
+    )
+    return _normalize([[float(value) for value in vector] for vector in vectors], len(texts))
+
+
 def embed_many(texts: list[str]) -> list[list[float]]:
-    """Embed texts using the configured Cloudflare or GapGPT model.
+    """Embed texts using the configured local, Cloudflare, or GapGPT model.
 
     The BGE model returns 1024-dimensional vectors. CLS pooling matches the
     BGE sentence-transformer configuration used by earlier local embeddings;
@@ -83,10 +127,12 @@ def embed_many(texts: list[str]) -> list[list[float]]:
     """
     if not isinstance(texts, list) or not texts or any(not isinstance(text, str) or not text.strip() for text in texts):
         raise ValueError("Provide a non-empty list of non-blank texts to embed.")
+    if EMBEDDING_SOURCE == "local":
+        return _local_embed_many(texts)
     if EMBEDDING_SOURCE == "gapgpt":
         return _gapgpt_embed_many(texts)
     if EMBEDDING_SOURCE != "cloudflare":
-        raise RuntimeError("EMBEDDING_SOURCE must be either 'gapgpt' or 'cloudflare'.")
+        raise RuntimeError("EMBEDDING_SOURCE must be 'local', 'gapgpt', or 'cloudflare'.")
     account_id, token = _cloudflare_config()
     model = os.getenv("CLOUDFLARE_EMBEDDING_MODEL", "@cf/baai/bge-large-en-v1.5").strip()
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
@@ -125,20 +171,14 @@ def embed(text: str) -> list[float]:
 
 def search(query: str, k: int = 3, source_id: str | None = None):
     query_vec = embed(query)
-    db = SessionLocal()
-    try:
-        query_rows = db.query(BookChunk)
-        if source_id is not None:
-            query_rows = query_rows.filter(BookChunk.source_id == source_id)
-        results = query_rows.order_by(BookChunk.embedding.cosine_distance(query_vec)).limit(k).all()
-        print(f"\n🔎 Query: {query}")
-        for rank, chunk in enumerate(results, start=1):
-            preview = (chunk.content or "")[:160].replace("\n", " ")
-            print(f"\n[{rank}] chunk_id={chunk.chunk_id} | page={chunk.page_number} | source={chunk.source_title}")
-            print(f"    {preview}...")
-        return results
-    finally:
-        db.close()
+    results = chunk_store.search_all(query_vec, k, source_id)
+    print(f"\n🔎 Query: {query}")
+    for rank, chunk in enumerate(results, start=1):
+        preview = (chunk.get("content") or "")[:160].replace("\n", " ")
+        print(f"\n[{rank}] chunk_id={chunk.get('chunk_id')} | page={chunk.get('page_number')} "
+              f"| source={chunk.get('source_title')}")
+        print(f"    {preview}...")
+    return results
 
 
 if __name__ == "__main__":

@@ -7,8 +7,7 @@ import unicodedata
 from pathlib import Path
 from typing import Optional
 
-from knowledge_graph.db.session import SessionLocal
-from knowledge_graph.db.models import BookChunk
+from knowledge_graph import chunk_store
 from .decompose_prompts import DECOMPOSE_SYSTEM, build_decompose_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import DecomposeOutput
@@ -47,22 +46,13 @@ def load_roots(path: Path = COURSE_FILE) -> list[str]:
 # ----------------------------- chunk retrieval -----------------------------
 
 def fetch_chunks(query: str, k: int = TOP_K_CHUNKS) -> list[dict]:
-    """Vector search book_chunks for a topic title. Returns [{chunk_id, page, text}]."""
+    """Vector search the CSV chunk store for a topic title. Returns [{chunk_id, page, text}]."""
     # Local import keeps retrieval and database setup out of module import time.
     from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
 
     qvec = embed(query)
-    db = SessionLocal()
-    try:
-        rows = (
-            db.query(BookChunk)
-            .order_by(BookChunk.embedding.cosine_distance(qvec))
-            .limit(k)
-            .all()
-        )
-        return [{"chunk_id": c.chunk_id, "page": c.page_number, "text": c.content} for c in rows]
-    finally:
-        db.close()
+    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+            for row in chunk_store.search_all(qvec, k)]
 
 
 # ----------------------------- LLM + cache -----------------------------

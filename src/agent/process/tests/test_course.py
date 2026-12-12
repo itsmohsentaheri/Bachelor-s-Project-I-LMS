@@ -26,6 +26,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course, "_load_graph", return_value=graph), \
          patch.object(course, "_source", return_value="[Page 1] Source passage"), \
          patch.object(course, "_chapter_source", return_value="[Page 1] Source passage"), \
+         patch.object(course, "_chapter_embeddings", return_value=None), \
          patch.object(course, "update_user_path"), \
          patch.object(course, "_complete", side_effect=lambda system, *_: json.dumps({"questions": questions})
                       if "assessment agent" in system else "A lesson [Page 1]"):
@@ -69,6 +70,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course, "_load_graph", return_value=graph), \
          patch.object(course, "_source", return_value="[Page 1] Source passage"), \
          patch.object(course, "_chapter_source", return_value="Exercises 1. What is one?"), \
+         patch.object(course, "_chapter_embeddings", return_value=None), \
          patch.object(course, "update_user_path"), \
          patch.object(course, "_complete", return_value="A lesson [Page 1]"), \
          patch.object(course.book_questions, "build_questions", side_effect=build):
@@ -131,6 +133,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course, "_load_graph", return_value=graph), \
          patch.object(course, "_source", return_value="[Page 1] Source passage"), \
          patch.object(course, "_chapter_source", return_value="[Page 1] Source passage"), \
+         patch.object(course, "_chapter_embeddings", return_value=None), \
          patch.object(course, "update_user_path"), \
          patch.object(course, "_complete", return_value="A lesson [Page 1]"), \
          patch.object(course.onboarding, "start",

@@ -1,8 +1,8 @@
 # Bachelor's Project I — LMS
 
 An LLM-powered learning-management project that turns a PDF textbook or lecture
-notes into a structured course graph grounded in chunks stored in PostgreSQL
-with pgvector. Each upload produces one of two outputs:
+notes into a structured course graph grounded in chunks stored in per-document
+CSV files. Each upload produces one of two outputs:
 
 - **Prerequisite knowledge graph** — topics and learning atoms connected by
   `PREREQUISITE_OF` edges and published to Neo4j for request-driven traversal.
@@ -15,7 +15,8 @@ and gates the next chapter behind a quiz.
 ## How a course runs
 
 Every upload is chunked and embedded once (Stage 0) and stored in
-PostgreSQL/pgvector. The graph stages then work only on that upload's chunks.
+`.chunk_store/<document_id>.csv`. The graph stages then work only on that
+upload's chunks.
 
 **Building the course**
 
@@ -28,15 +29,24 @@ PostgreSQL/pgvector. The graph stages then work only on that upload's chunks.
 
 **Teaching**
 
-Both modes use the same chapter loop:
+Both modes use the same chapter loop. Adaptive teaching (on by default) plans
+**Teaching Units** — one or more related atoms — and writes one depth-aware
+lesson per unit, while every atom keeps its own assessment:
 
-1. Teach one atom from the book's own passages (explanation, worked example,
-   recap, page citations; no outside knowledge).
-2. Immediately test that atom with three questions. A score of 80% or more
-   completes it; the learner can rework or retest.
-3. When every atom in a chapter is complete, take the chapter quiz (five
+1. Plan the chapter: score atoms, group related ones, and choose brief,
+   standard, or deep depth. Plans are saved and reused; roadmap reads never
+   trigger planning.
+2. Teach one unit from the book's own passages (structured explanation, worked
+   examples, page citations; no outside knowledge).
+3. Test each atom independently with three questions. A score of 80% or more
+   completes it; the learner can rework, retest, or request extra help for weak
+   atoms only.
+4. A unit completes when all of its atoms pass. When every atom in a chapter is
+   complete, take the chapter quiz (five
    questions). Passing it unlocks the next chapter.
-4. After the last chapter quiz, the final quiz becomes available.
+5. After the last chapter quiz, the final quiz becomes available.
+
+Set `ADAPTIVE_TEACHING_ENABLED=0` to restore the original one-atom lesson path.
 
 **Knowledge-graph onboarding**
 
@@ -111,12 +121,13 @@ generated chunks, outline, tree, and atoms.
 
 ## Storage
 
-- PostgreSQL stores ordinary LMS data and uploaded PDF chunks with pgvector embeddings used for retrieval.
+- The CSV chunk store (`.chunk_store/`, override with `CHUNK_STORE_DIR`) holds uploaded PDF chunks and their embeddings; cosine retrieval runs in Python.
+- PostgreSQL stores ordinary LMS data and saved chat files.
 - Neo4j stores versioned knowledge graphs with topic, atom, and prerequisite relationships. The linear mode does not publish a prerequisite graph, but topic and atom nodes carry `toc_order` so a published graph can be re-read in reading order.
 
 ## Setup
 
-Copy `.env.example` to `.env`, fill in the database credentials and the API credentials for your selected provider, then install Python dependencies from the repository root with `uv sync`. Set `SOURCE=gapgpt` or `SOURCE=cloudflare` to choose the tutor and graph-generation API. Set `EMBEDDING_SOURCE` separately to choose the embedding provider; GapGPT embedding models must produce 1,024 dimensions for the existing database schema. Switching embedding models requires regenerating stored chunk embeddings. Keep real credentials in `.env`; do not add them to `.env.example`.
+Copy `.env.example` to `.env`, fill in the database credentials and the API credentials for your selected provider, then install Python dependencies from the repository root with `uv sync`. Set `SOURCE=gapgpt` or `SOURCE=cloudflare` to choose the tutor and graph-generation API. Set `EMBEDDING_SOURCE` separately to `local`, `gapgpt`, or `cloudflare`; with `local`, `EMBEDDING_MODEL_NAME` points at a sentence-transformers model directory such as `models/bge-large-en-v1.5`. Every embedding model must produce 1,024 dimensions for the chunk store. Switching embedding models requires regenerating stored chunk embeddings. Keep real credentials in `.env`; do not add them to `.env.example`.
 
 For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
 

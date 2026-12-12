@@ -1,8 +1,9 @@
 """Quick PostgreSQL and Neo4j probe for the web app's /api/database-status endpoint.
 
-Two stores are probed, both needed before an upload can be processed:
+Two stores are probed before an upload can be processed:
 
-1. PostgreSQL (``DATABASE_URL``) — ordinary LMS data and uploaded PDF chunks;
+1. PostgreSQL (``DATABASE_URL``) — ordinary LMS data and saved chat files
+   (uploaded PDF chunks themselves live in CSV files, not PostgreSQL);
 2. the Neo4j server (``NEO4J_*``) — where the generated knowledge graph is
    stored.
 

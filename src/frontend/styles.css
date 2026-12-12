@@ -191,3 +191,29 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
   .topbar-actions button { padding-inline: 8px; }
   .process-controls { align-items: stretch; }
 }
+
+/* Adaptive teaching: units, depth badges, structured lessons, atom chips */
+.roadmap-unit { display: grid; gap: 4px; margin: 6px 0 10px; }
+.roadmap-unit-head { width: 100%; text-align: left; padding: 9px 11px; border: 1px solid #dfe4ee; border-radius: 7px; background: #f5f7ff; color: #33406b; font-size: 12px; font-weight: 600; cursor: pointer; }
+.roadmap-unit-head.complete { border-color: #6c8df0; background: #e8eeff; }
+.unit-atoms { display: grid; gap: 5px; padding-left: 10px; }
+.unit-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: #667085; font-size: 11px; margin: 6px 0; }
+.depth-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.depth-badge.brief { background: #e8f5ee; color: #1f7a4d; }
+.depth-badge.standard { background: #eaf0ff; color: #3355b5; }
+.depth-badge.deep { background: #fdeee6; color: #b4521f; }
+.concept-list { margin: 14px 0; }
+.concept-list h4 { margin: 0 0 8px; }
+.atom-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.atom-chip { padding: 5px 10px; border: 1px solid #dfe4ee; border-radius: 999px; background: #fff; color: #394b80; font-size: 11px; cursor: pointer; }
+.atom-chip.selected { outline: 2px solid #b5c5fa; outline-offset: 1px; }
+.atom-chip.complete { border-color: #6c8df0; background: #4267d5; color: #fff; }
+.atom-chip:disabled { opacity: .55; cursor: not-allowed; }
+.lesson-structured { white-space: normal; }
+.lesson-section { margin: 14px 0; padding-top: 10px; border-top: 1px solid #e6eaf5; }
+.lesson-section h4 { margin: 0 0 6px; font-size: 14px; }
+.lesson-atoms { color: #7b86a3; font-size: 11px; margin-bottom: 6px; }
+.lesson-formula { margin: 8px 0; padding: 10px; border-radius: 6px; background: #f3f5fa; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.lesson-sources { margin-top: 8px; color: #7b86a3; font-size: 11px; }
+.lesson-warning { display: block; margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: #fff6e5; color: #8a5a12; font-size: 12px; }
+.progress-dual { color: #5269a4; font-size: 12px; margin: 8px 0; }

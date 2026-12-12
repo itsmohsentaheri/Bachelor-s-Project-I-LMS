@@ -21,6 +21,11 @@ for _stream in (sys.stdin, sys.stdout, sys.stderr):
 
 project = Path(__import__("os").environ["BACHELOR_PROJECT_DIR"])
 sys.path.insert(0, str(project / "src" / "agent" / "gen_graph"))
+try:
+    from dotenv import load_dotenv
+    load_dotenv(project / ".env")
+except ModuleNotFoundError:
+    pass
 
 
 def _key(row: dict, *keys: str, default: str = "") -> str:
@@ -213,22 +218,18 @@ def main() -> None:
         edge_rows = freeze.build_edge_rows(edges, id_map, version)
         published = neo4j_store.store_graph(session, node_rows, edge_rows, version,
                                             course=course, kind="imported_graph", source_id=source_id)
-    import psycopg
-    from dotenv import load_dotenv
-    import os
-    load_dotenv(project / ".env")
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                """INSERT INTO book_chunks (chunk_id, source_id, source_title, page_number, content, token_count, embedding)
-                   VALUES (%s, %s, %s, 1, %s, %s, NULL)
-                   ON CONFLICT (chunk_id) DO UPDATE SET source_id = EXCLUDED.source_id,
-                     source_title = EXCLUDED.source_title, content = EXCLUDED.content,
-                     token_count = EXCLUDED.token_count, embedding = NULL""",
-                [(chunk_id, source_id, course, f"{atom['title']}. {atom['learning_objective']}",
-                  max(1, len((atom['title'] + atom['learning_objective']).split())))
-                 for atom, chunk_id in zip(nodes, chunk_ids)],
-            )
+    from knowledge_graph import chunk_store
+    chunk_store.save_chunks(
+        source_id,
+        [{
+            "chunk_id": chunk_id,
+            "page_number": 1,
+            "content": f"{atom['title']}. {atom['learning_objective']}",
+            "token_count": max(1, len((atom['title'] + atom['learning_objective']).split())),
+            "embedding": None,
+        } for atom, chunk_id in zip(nodes, chunk_ids)],
+        source_title=course,
+    )
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=["temp_id", "title", "root", "learning_objective", "type", "difficulty_weight", "estimated_time_min", "prerequisites"])
     writer.writeheader()
