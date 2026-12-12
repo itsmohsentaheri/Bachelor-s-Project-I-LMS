@@ -20,10 +20,10 @@ flowchart TD
     C -->|ok| D["SHA-256 content hash<br/>fingerprint = hash(metadata + contentHash)"]
     D --> E[".graph_jobs/&lt;fingerprint&gt;/<br/>upload.pdf<br/>job.json"]
     E --> F["Spawn process_graph.py<br/>--kind --name --mode"]
-    F --> G["Preflight<br/>PostgreSQL + pgvector<br/>Neo4j<br/>LLM config"]
+    F --> G["Preflight<br/>CSV chunk store<br/>optional PostgreSQL<br/>Neo4j<br/>LLM config"]
     G --> H["Stage 0: chunk_pdf.extract_chunks<br/>500 tokens, 50 overlap<br/>chunk_id = docid[:16]_p&lt;page&gt;_c&lt;n&gt;"]
     H --> I["Embed chunks in batches of 32<br/>vector_search.embed_many"]
-    I --> J[("PostgreSQL book_chunks<br/>chunk_id, source_id, source_title,<br/>page_number, content, token_count,<br/>embedding vector(1024)")]
+    I --> J[("CSV chunk store<br/>.chunk_store/&lt;document_id&gt;.csv<br/>chunk_id, source_id, source_title,<br/>page_number, content, token_count,<br/>embedding (base64 float32)")]
     J --> K["Stage 1: syllabus_extract<br/>course.md"]
     K --> L["Stage 3: decompose<br/>tree.json"]
     L --> M["Stage 4: prereqs<br/>edges.json"]
@@ -49,7 +49,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["POST /api/agent/roadmap<br/>action = roadmap<br/>chat_id + document_id"] --> B["index.js validates route/action<br/>agent_chat.py validates chat_id"]
-    B --> C["authorize_document(document_id)<br/>64-hex id + book_chunks row must exist"]
+    B --> C["authorize_document(document_id)<br/>64-hex id + chunk CSV must exist"]
     C --> D["course.read(document_id, chat_id)"]
     D --> E["_load_graph(document_id)"]
     E --> F[("Neo4j<br/>latest frozen GraphVersion<br/>for source_id")]
@@ -356,8 +356,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    subgraph PostgreSQL
-        BC["book_chunks<br/>chunk_id, source_id, source_title,<br/>page_number, content, token_count,<br/>embedding vector(1024)"]
+    subgraph CSVChunkStore["CSV chunk store"]
+        BC[".chunk_store/&lt;document_id&gt;.csv<br/>chunk_id, source_id, source_title,<br/>page_number, content, token_count,<br/>embedding (base64 float32)"]
     end
     subgraph Neo4j
         GV["GraphVersion<br/>version, status, course, kind, mode,<br/>source_id, created_at, frozen_at"]

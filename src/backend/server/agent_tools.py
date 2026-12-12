@@ -40,21 +40,12 @@ def authorize_document(document_id: str) -> dict[str, Any]:
     if not isinstance(document_id, str) or not re.fullmatch(r"[a-f0-9]{64}", document_id):
         raise PermissionError("This document is not available to the agent.")
 
-    from knowledge_graph.db.models import BookChunk
-    from knowledge_graph.db.session import SessionLocal
+    from knowledge_graph import chunk_store
 
-    db = SessionLocal()
-    try:
-        row = (
-            db.query(BookChunk.source_id, BookChunk.source_title)
-            .filter(BookChunk.source_id == document_id)
-            .first()
-        )
-        if row is None:
-            raise PermissionError("This document is not available to the agent.")
-        return {"document_id": document_id, "title": row.source_title or "Uploaded document"}
-    finally:
-        db.close()
+    title = chunk_store.document_title(document_id)
+    if title is None and not chunk_store.has_document(document_id):
+        raise PermissionError("This document is not available to the agent.")
+    return {"document_id": document_id, "title": title or "Uploaded document"}
 
 
 def _load_graph(document_id: str) -> dict[str, Any]:
@@ -142,23 +133,12 @@ def _search_chunks(document_id: str, query: str, limit: int = 5) -> list[dict[st
         raise ValueError("The chunk search query must be 1 to 1000 characters.")
     limit = max(1, min(int(limit), 8))
 
-    from knowledge_graph.db.models import BookChunk
-    from knowledge_graph.db.session import SessionLocal
+    from knowledge_graph import chunk_store
     from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
 
     vector = embed(query)
-    db = SessionLocal()
-    try:
-        rows = (
-            db.query(BookChunk)
-            .filter(BookChunk.source_id == document_id)
-            .order_by(BookChunk.embedding.cosine_distance(vector))
-            .limit(limit)
-            .all()
-        )
-        return [{"chunk_id": row.chunk_id, "page": row.page_number, "text": row.content} for row in rows]
-    finally:
-        db.close()
+    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+            for row in chunk_store.search(document_id, vector, limit)]
 
 
 def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]]:
@@ -166,19 +146,10 @@ def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]
         raise ValueError("Request between 1 and 8 chunk IDs.")
     ids = list(dict.fromkeys(str(value)[:100] for value in chunk_ids))
 
-    from knowledge_graph.db.models import BookChunk
-    from knowledge_graph.db.session import SessionLocal
+    from knowledge_graph import chunk_store
 
-    db = SessionLocal()
-    try:
-        rows = (
-            db.query(BookChunk)
-            .filter(BookChunk.source_id == document_id, BookChunk.chunk_id.in_(ids))
-            .all()
-        )
-        return [{"chunk_id": row.chunk_id, "page": row.page_number, "text": row.content} for row in rows]
-    finally:
-        db.close()
+    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+            for row in chunk_store.fetch(document_id, ids)]
 
 
 def _read_chat_file(chat_id: str, document_id: str, filename: str) -> dict[str, Any]:

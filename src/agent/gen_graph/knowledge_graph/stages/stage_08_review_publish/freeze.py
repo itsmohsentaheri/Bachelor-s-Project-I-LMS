@@ -301,13 +301,12 @@ def _input_hashes(paths: list[Path]) -> dict[str, str]:
 
 
 def _load_chunk_ids(conn=None) -> set[str]:
-    """Every chunk_id present in book_chunks — the provenance source of truth."""
+    """Every chunk_id present in the CSV chunk store — the provenance source of truth."""
     if conn is not None:
         return {row[0] for row in conn.execute(text("SELECT chunk_id FROM book_chunks")).all()}
-    from knowledge_graph.db.session import engine
+    from knowledge_graph import chunk_store
 
-    with engine.connect() as db_conn:
-        return {row[0] for row in db_conn.execute(text("SELECT chunk_id FROM book_chunks")).all()}
+    return chunk_store.all_chunk_ids()
 
 
 # ----------------------------- entry point -----------------------------

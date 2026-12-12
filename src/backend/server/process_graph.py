@@ -31,9 +31,9 @@ def _short(exc: Exception) -> str:
 
 _CURRENT_STAGE = "Starting graph processor"
 _STAGE_STARTS = {
-    "Checking storage": (6, "Checking PostgreSQL and Neo4j connections."),
+    "Checking storage": (6, "Checking the CSV chunk store, PostgreSQL, and Neo4j connections."),
     "Chunking uploaded PDF": (10, "Extracting text and splitting the PDF into chunks."),
-    "Embedding and storing PDF chunks": (20, "Generating embeddings with Cloudflare Workers AI."),
+    "Embedding and storing PDF chunks": (20, "Generating embeddings with the configured provider."),
     "Extracting course outline": (42, "Finding chapters and course topics."),
     "Creating learning graph": (50, "Building a topic tree from the course outline."),
     "Finding prerequisites": (72, "Finding prerequisite relationships between topics."),
@@ -57,73 +57,82 @@ def _progress(stage: str, percent: float, message: str) -> None:
 def _llm_config_error() -> str | None:
     """Return a message when the LLM endpoint is not configured, else None.
 
-    Text generation and embeddings both use the configured Cloudflare account.
+    Text generation and embeddings have independent providers. Only check the
+    credentials actually required by the selected sources so a local embedding
+    model does not demand Cloudflare credentials.
     """
+    source = (os.environ.get("SOURCE") or "cloudflare").strip().lower()
+    embedding_source = (os.environ.get("EMBEDDING_SOURCE") or "cloudflare").strip().lower()
     cloudflare_token = (os.environ.get("CLOUDFLARE_AUTH_TOKEN") or os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip()
     account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or os.environ.get("AGENT_CLOUDFLARE_ACCOUNT_ID") or "").strip()
-    if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-        return "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env."
-    if not cloudflare_token:
-        return "CLOUDFLARE_AUTH_TOKEN is not set in .env. Add your Cloudflare API token and restart the server."
+
+    if source == "gapgpt":
+        if not (os.environ.get("AGENT_API_KEY") or os.environ.get("AGENT_API_TOKEN") or "").strip():
+            return "Set AGENT_API_KEY in .env to use GapGPT."
+        if not (os.environ.get("AGENT_MODEL") or "").strip():
+            return "Set AGENT_MODEL in .env to use GapGPT."
+    elif source == "cloudflare":
+        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+            return "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env."
+        if not cloudflare_token:
+            return "CLOUDFLARE_AUTH_TOKEN is not set in .env. Add your Cloudflare API token and restart the server."
+    else:
+        return "SOURCE must be either 'gapgpt' or 'cloudflare'."
+
+    if embedding_source == "cloudflare":
+        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
+            return "Set CLOUDFLARE_ACCOUNT_ID to your actual Cloudflare account ID in .env."
+        if not cloudflare_token:
+            return "CLOUDFLARE_AUTH_TOKEN is not set in .env. Add your Cloudflare API token and restart the server."
+    elif embedding_source == "gapgpt":
+        if not (os.environ.get("AGENT_API_KEY") or os.environ.get("AGENT_API_TOKEN") or "").strip():
+            return "Set AGENT_API_KEY in .env to use GapGPT embeddings."
+    elif embedding_source != "local":
+        return "EMBEDDING_SOURCE must be 'local', 'gapgpt', or 'cloudflare'."
     return None
 
 
 def _preflight() -> None:
-    """Prepare PostgreSQL chunk storage and verify dependencies before LLM calls."""
+    """Verify the CSV chunk store, optional PostgreSQL, and Neo4j before LLM calls."""
     _stage("Checking storage")
     try:
         from dotenv import load_dotenv
         load_dotenv()
     except ModuleNotFoundError:
         pass
-    url = os.environ.get("DATABASE_URL", "").strip()
-    if not url:
-        _die("Checking database", "DATABASE_URL is not set. Set it to the PostgreSQL URL and restart the server.")
-        raise SystemExit(2)
-    if not url.startswith(("postgresql://", "postgres://")):
-        _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL.")
-        raise SystemExit(2)
 
     llm_error = _llm_config_error()
     if llm_error:
         _die("Checking LLM configuration", llm_error)
         raise SystemExit(2)
 
-    try:
-        import psycopg
-    except ModuleNotFoundError:
-        _die("Checking database", "Python dependency is missing: psycopg. Install the project dependencies with uv sync.")
-        raise SystemExit(2)
+    # Chunks live in CSV files, so PostgreSQL is optional for graph building.
+    # It is still used by the web app for uploaded files and event logging.
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if url:
+        if not url.startswith(("postgresql://", "postgres://")):
+            _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL.")
+            raise SystemExit(2)
+        try:
+            import psycopg
+        except ModuleNotFoundError:
+            _die("Checking database", "Python dependency is missing: psycopg. Install the project dependencies with uv sync.")
+            raise SystemExit(2)
+        try:
+            with psycopg.connect(url, connect_timeout=10) as conn:
+                conn.execute("SELECT 1").fetchone()
+        except psycopg.OperationalError as exc:
+            _die("Checking database", f"Could not connect to the database: {_short(exc)} Check DATABASE_URL and that the database is reachable.")
+            raise SystemExit(2)
+        except psycopg.errors.InsufficientPrivilege:
+            _die("Checking database", "The database user cannot access PostgreSQL.")
+            raise SystemExit(2)
 
     try:
-        with psycopg.connect(url, connect_timeout=10) as conn:
-            conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS book_chunks (
-                    id SERIAL PRIMARY KEY,
-                    chunk_id VARCHAR(100) UNIQUE NOT NULL,
-                    source_id VARCHAR(64),
-                    source_title VARCHAR(255),
-                    page_number INT NOT NULL,
-                    content TEXT NOT NULL,
-                    token_count INT NOT NULL,
-                    embedding vector(1024)
-                )"""
-            )
-            conn.execute("ALTER TABLE book_chunks ADD COLUMN IF NOT EXISTS source_id VARCHAR(64)")
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS book_chunks_embedding_idx "
-                "ON book_chunks USING hnsw (embedding vector_cosine_ops)"
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS book_chunks_source_id_idx "
-                "ON book_chunks (source_id)"
-            )
-    except psycopg.OperationalError as exc:
-        _die("Checking database", f"Could not connect to the database: {_short(exc)} Check DATABASE_URL and that the database is reachable.")
-        raise SystemExit(2)
-    except psycopg.errors.InsufficientPrivilege:
-        _die("Checking database", "The database user needs permission to create the pgvector extension and book_chunks table, and to write chunks.")
+        from knowledge_graph import chunk_store
+        chunk_store.store_dir().mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _die("Checking chunk storage", f"Could not create the chunk store directory: {_short(exc)}")
         raise SystemExit(2)
 
     try:
@@ -135,7 +144,7 @@ def _preflight() -> None:
 
     _preflight_neo4j()
 
-    print("= PostgreSQL chunk storage ready", flush=True)
+    print(f"= CSV chunk store ready at {chunk_store.store_dir()}", flush=True)
 
 
 def _preflight_neo4j() -> None:
@@ -190,10 +199,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     from knowledge_graph.stages.stage_01_syllabus import syllabus_extract
     from knowledge_graph.stages.stage_02_retrieval import vector_search
     from knowledge_graph.llm import client as llm_client
-    from knowledge_graph.db.models import BookChunk
-    from knowledge_graph.db.session import SessionLocal
-    import psycopg
-    from pgvector.psycopg import register_vector
+    from knowledge_graph import chunk_store
 
     # Event logging appends to the events table; this job only reads chunks, so
     # silence it (same seam the test suite uses).
@@ -215,40 +221,20 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     _progress("Chunking uploaded PDF", 18, f"Extracted {len(chunks)} text chunks from the PDF.")
 
     _stage("Embedding and storing PDF chunks")
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        register_vector(conn)
-        with conn.cursor() as cursor:
-            _progress("Embedding and storing PDF chunks", 20, f"Requesting Cloudflare embeddings for {len(chunks)} chunks.")
-            for batch_index, start in enumerate(range(0, len(chunks), 32), start=1):
-                batch = chunks[start : start + 32]
-                embeddings = vector_search.embed_many([chunk["content"] for chunk in batch])
-                rows = [
-                    (
-                        chunk["chunk_id"], source_id, course_name, chunk["page_number"],
-                        chunk["content"], chunk["token_count"], embedding,
-                    )
-                    for chunk, embedding in zip(batch, embeddings)
-                ]
-                cursor.executemany(
-                    """INSERT INTO book_chunks
-                       (chunk_id, source_id, source_title, page_number, content, token_count, embedding)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)
-                       ON CONFLICT (chunk_id) DO UPDATE SET
-                         source_id = EXCLUDED.source_id,
-                         source_title = EXCLUDED.source_title,
-                         page_number = EXCLUDED.page_number,
-                         content = EXCLUDED.content,
-                         token_count = EXCLUDED.token_count,
-                         embedding = EXCLUDED.embedding""",
-                    rows,
-                )
-                _progress(
-                    "Embedding and storing PDF chunks",
-                    20 + (20 * min(start + len(batch), len(chunks)) / max(len(chunks), 1)),
-                    f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to PostgreSQL.",
-                )
-    print(f"= PostgreSQL stored {len(chunks)} chunks for this PDF", flush=True)
-    _progress("Embedding and storing PDF chunks", 40, f"Stored {len(chunks)} chunks with embeddings in PostgreSQL.")
+    _progress("Embedding and storing PDF chunks", 20, f"Requesting embeddings for {len(chunks)} chunks.")
+    with chunk_store.ChunkWriter(source_id, course_name) as writer:
+        for start in range(0, len(chunks), 32):
+            batch = chunks[start : start + 32]
+            embeddings = vector_search.embed_many([chunk["content"] for chunk in batch])
+            for chunk, embedding in zip(batch, embeddings):
+                writer.add({**chunk, "embedding": embedding})
+            _progress(
+                "Embedding and storing PDF chunks",
+                20 + (20 * min(start + len(batch), len(chunks)) / max(len(chunks), 1)),
+                f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to CSV.",
+            )
+    print(f"= CSV chunk store saved {len(chunks)} chunks for this PDF", flush=True)
+    _progress("Embedding and storing PDF chunks", 40, f"Stored {len(chunks)} chunks with embeddings in CSV.")
 
     # One shared work directory per upload, regardless of output mode, so the
     # shared Stages 0-5 (chunks, outline, tree, atoms) are reused when the user
@@ -300,34 +286,15 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     prereqs.CACHE_DIR = cache / "prereqs"
     cross_branch.CACHE_DIR = cache / "cross_branch"
 
-    # Database-backed retrieval: decompose and atom_meta search book_chunks with
-    # the real embedding model, exactly like the CLI pipeline (vector_search.search
-    # minus the per-query print noise). atom_meta imports fetch_chunks by value,
-    # so both module globals must be patched.
+    # CSV-backed retrieval: decompose and atom_meta search this upload's chunks
+    # with the real embedding model, exactly like the CLI pipeline
+    # (vector_search.search minus the per-query print noise). atom_meta imports
+    # fetch_chunks by value, so both module globals must be patched.
     def db_fetch(query: str, k: int = 8) -> list[dict]:
         qvec = vector_search.embed(query)
-        from sqlalchemy.exc import OperationalError
-        from knowledge_graph.db.session import SessionLocal
-        from knowledge_graph.db.models import BookChunk
-        last_error = None
-        for _attempt in range(2):
-            db = SessionLocal()
-            try:
-                rows = (
-                    db.query(BookChunk)
-                    .filter(BookChunk.source_id == source_id)
-                    .order_by(BookChunk.embedding.cosine_distance(qvec))
-                    .limit(k)
-                    .all()
-                )
-                return [{"chunk_id": c.chunk_id, "page": c.page_number, "text": c.content} for c in rows]
-            except OperationalError as exc:
-                # The Supabase pooler can close a pooled connection while the
-                # LLM call runs; retry once with a fresh connection.
-                last_error = exc
-            finally:
-                db.close()
-        raise last_error
+        rows = chunk_store.search(source_id, qvec, k)
+        return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+                for row in rows]
 
     decompose.fetch_chunks = db_fetch
     atom_meta.fetch_chunks = db_fetch

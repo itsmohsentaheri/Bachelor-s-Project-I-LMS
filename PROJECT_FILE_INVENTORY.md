@@ -38,13 +38,14 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 ### src/agent/gen_graph/knowledge_graph
 
 - src/agent/gen_graph/knowledge_graph/__init__.py — Marks the knowledge_graph Python package.
+- src/agent/gen_graph/knowledge_graph/chunk_store.py — CSV-backed chunk storage (save/load/search/migrate) with in-memory caching and cosine retrieval.
 - src/agent/gen_graph/knowledge_graph/paths.py — Central dataset/checkpoint path configuration, including LMS_DATASET selection.
 
 ### src/agent/gen_graph/knowledge_graph/db
 
 - src/agent/gen_graph/knowledge_graph/db/events.py — Writes structured LLM and pipeline events to PostgreSQL.
-- src/agent/gen_graph/knowledge_graph/db/models.py — SQLAlchemy model for uploaded PDF chunks retrieved by the graph stages.
-- src/agent/gen_graph/knowledge_graph/db/schema.sql — PostgreSQL schema for uploaded chunks, LMS tables, and pgvector indexes.
+- src/agent/gen_graph/knowledge_graph/db/models.py — Legacy SQLAlchemy model kept for compatibility; uploaded chunks now live in CSV files.
+- src/agent/gen_graph/knowledge_graph/db/schema.sql — PostgreSQL schema for LMS tables (chunks moved to the CSV chunk store).
 - src/agent/gen_graph/knowledge_graph/db/session.py — Loads database configuration and creates SQLAlchemy engine/session helpers.
 
 ### src/agent/gen_graph/knowledge_graph/llm
@@ -74,8 +75,8 @@ The PDF upload flow writes its intermediate files under an OS temporary `course-
 ### src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval
 
 - src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/__init__.py — Marks this pipeline stage as a Python package.
-- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/README.md — Stage 2 guide: embedding model and PostgreSQL/pgvector retrieval.
-- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/vector_search.py — Embeds queries and retrieves relevant book chunks from pgvector.
+- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/README.md — Stage 2 guide: embedding model and CSV chunk-store retrieval.
+- src/agent/gen_graph/knowledge_graph/stages/stage_02_retrieval/vector_search.py — Embeds queries and retrieves relevant book chunks from the CSV chunk store.
 
 ### src/agent/gen_graph/knowledge_graph/stages/stage_03_decomposition
 

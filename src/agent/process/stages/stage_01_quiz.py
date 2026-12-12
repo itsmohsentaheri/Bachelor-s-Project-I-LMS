@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_tools import authorize_document
-from knowledge_graph.db.models import BookChunk
-from knowledge_graph.db.session import SessionLocal
+from knowledge_graph import chunk_store
 from process.stages.stage_03_assessment import book_questions
 
 
@@ -20,14 +19,7 @@ def _llm():
 
 def _all_text(document_id: str) -> tuple[str, str]:
     authorize_document(document_id)
-    db = SessionLocal()
-    try:
-        rows = (db.query(BookChunk.page_number, BookChunk.content, BookChunk.source_title)
-                .filter(BookChunk.source_id == document_id)
-                .order_by(BookChunk.id).all())
-        return "\n\n".join(f"[Page {page or '?'}]\n{text}" for page, text, _ in rows), (rows[0].source_title if rows else "Uploaded document")
-    finally:
-        db.close()
+    return chunk_store.document_text(document_id)
 
 
 def _complete(system: str, user: str, limit: int = 5000) -> str:

@@ -1,46 +1,51 @@
+"""Offline gates for the CSV chunk store.
+
+These used to require a live PostgreSQL + pgvector instance. Chunks now live in
+CSV files, so the gates run everywhere: the store must be writable, chunks must
+carry embeddings, and cosine search must return the nearest chunk.
+"""
 import pytest
-from sqlalchemy import text
-from knowledge_graph.db.session import engine
 
-def test_database_connection():
-    """Gate 1: database is reachable."""
-    with engine.connect() as conn:
-        assert conn.execute(text("SELECT 1;")).scalar() == 1
+from knowledge_graph import chunk_store
 
-def test_pgvector_enabled():
-    """Gate 1: pgvector extension exists."""
-    with engine.connect() as conn:
-        ext = conn.execute(
-            text("SELECT extname FROM pg_extension WHERE extname = 'vector';")
-        ).scalar()
-    assert ext == "vector", "pgvector is not enabled."
 
-def test_chunks_have_embeddings():
-    """Gate 2: at least one chunk is embedded."""
-    with engine.connect() as conn:
-        filled = conn.execute(
-            text("SELECT COUNT(embedding) FROM book_chunks;")
-        ).scalar()
-    assert filled > 0, "No embeddings found in book_chunks."
+def _chunks():
+    return [
+        {"chunk_id": "doc_p1_c1", "page_number": 1, "content": "alpha", "token_count": 1,
+         "embedding": [1.0, 0.0, 0.0]},
+        {"chunk_id": "doc_p1_c2", "page_number": 1, "content": "beta", "token_count": 1,
+         "embedding": [0.0, 1.0, 0.0]},
+        {"chunk_id": "doc_p2_c1", "page_number": 2, "content": "gamma", "token_count": 1,
+         "embedding": [0.7, 0.7, 0.0]},
+    ]
 
-def test_vector_search_returns_results():
-    """Gate 2: vector search returns related chunks."""
-    from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
-    with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT embedding FROM book_chunks WHERE embedding IS NOT NULL LIMIT 1;")
-        ).scalar()
 
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text("""
-                SELECT chunk_id
-                FROM book_chunks
-                WHERE embedding IS NOT NULL
-                ORDER BY embedding <=> :q
-                LIMIT 3;
-            """),
-            {"q": row},
-        ).scalars().all()
+@pytest.fixture()
+def store(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHUNK_STORE_DIR", str(tmp_path / "chunks"))
+    chunk_store.clear_cache()
+    yield tmp_path / "chunks"
+    chunk_store.clear_cache()
 
-    assert len(rows) > 0, "Vector search returned no rows."
+
+def test_chunk_store_is_writable(store):
+    chunk_store.store_dir().mkdir(parents=True, exist_ok=True)
+    assert chunk_store.store_dir().is_dir()
+
+
+def test_chunks_have_embeddings(store):
+    chunk_store.save_chunks("doc", _chunks(), source_title="Book")
+    rows = chunk_store.load_chunks("doc")
+    assert len(rows) == 3
+    assert all(row["embedding"] for row in rows)
+
+
+def test_vector_search_returns_nearest_chunk(store):
+    chunk_store.save_chunks("doc", _chunks(), source_title="Book")
+    results = chunk_store.search("doc", [1.0, 0.0, 0.0], limit=2)
+    assert [row["chunk_id"] for row in results] == ["doc_p1_c1", "doc_p2_c1"]
+
+
+def test_document_title_is_stored(store):
+    chunk_store.save_chunks("doc", _chunks(), source_title="Linear Algebra")
+    assert chunk_store.document_title("doc") == "Linear Algebra"
