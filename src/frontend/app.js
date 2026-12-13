@@ -230,8 +230,13 @@ function renderAtomTestHistory(parent, atom) {
     section.append(heading);
     (attempt.review || []).forEach((item, index) => {
       const row = document.createElement('p');
+      if (attempt.mode === 'socratic') {
+        appendMarkdownInline(row, `${index + 1}. ${item.question}\nYour answer: ${item.answer}\nTutor follow-up: ${item.probe}\nYour reflection: ${item.reflection}\nScore: ${item.score}% · ${item.feedback}`);
+        section.append(row);
+        return;
+      }
       const question = item.question ? `${item.question} ` : '';
-      row.textContent = `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`;
+      appendMarkdownInline(row, `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`);
       section.append(row);
     });
     parent.append(section);
@@ -303,7 +308,8 @@ function renderAtomFullList(atoms) {
     const objective = document.createElement('p'); objective.className = 'atom-list-objective';
     objective.textContent = atom.objective || 'No learning objective is available.';
     const detailsButton = document.createElement('button'); detailsButton.type = 'button';
-    detailsButton.className = 'atom-details-toggle'; detailsButton.textContent = 'Show more';
+    const isComplete = atom.status === 'complete';
+    detailsButton.className = `atom-details-toggle${isComplete ? ' complete' : ''}`; detailsButton.textContent = 'Show more';
     detailsButton.setAttribute('aria-expanded', 'false');
     const metadata = document.createElement('dl'); metadata.className = 'atom-metadata';
     const listValue = (value, fallback = '—') => Array.isArray(value)
@@ -340,11 +346,14 @@ function renderAtomFullList(atoms) {
       detailsButton.textContent = expanded ? 'Show less' : 'Show more';
       detailsButton.setAttribute('aria-expanded', String(expanded));
     });
-    const open = document.createElement('button'); open.type = 'button'; open.className = 'open-atom';
+    const open = document.createElement('button'); open.type = 'button';
+    open.className = `open-atom${isComplete ? ' complete' : ''}`;
     open.textContent = atom.node_id === selectedAtomId ? 'Return to this atom' : 'Open this atom';
     open.disabled = courseBusy;
     open.addEventListener('click', () => { showAtomList = false; selectAtom(atom.node_id); });
-    card.append(name, objective, detailsButton, details, open); list.append(card);
+    const actions = document.createElement('div'); actions.className = 'atom-list-actions';
+    actions.append(detailsButton, open);
+    card.append(name, objective, actions, details); list.append(card);
   });
   atomFullList.append(list);
 }
@@ -1098,13 +1107,6 @@ async function courseAction(action, extra = {}) {
     const result = await roadmapRequest(action, { node_id: selectedAtomId, ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
-    if (action === 'teach') {
-      const atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
-      if (atom && !atom.test) {
-        try { rememberRoadmap(activeChat(), await roadmapRequest('atom_test', { node_id: selectedAtomId })); }
-        catch { /* the lesson is saved; the learner can retry the test */ }
-      }
-    }
     renderRoadmap();
   } catch (error) { atomResult = { error: error.message }; }
   finally { courseBusy = false; renderCourse(); }
@@ -1197,7 +1199,140 @@ function appendLines(parent, title, lines) {
   parent.append(list);
 }
 
-function appendMarkdownInline(parent, text) {
+function mathElement(name, content = '') {
+  const element = document.createElementNS('http://www.w3.org/1998/Math/MathML', name);
+  if (content) element.textContent = content;
+  return element;
+}
+
+function appendMathExpression(parent, expression, display) {
+  const source = String(expression || '');
+  const symbols = {
+    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ',
+    lambda: 'λ', mu: 'μ', pi: 'π', rho: 'ρ', sigma: 'σ', phi: 'φ', omega: 'ω',
+    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Omega: 'Ω',
+    times: '×', cdot: '·', div: '÷', pm: '±', le: '≤', leq: '≤', ge: '≥', geq: '≥',
+    neq: '≠', approx: '≈', in: '∈', notin: '∉', to: '→', rightarrow: '→', leftarrow: '←',
+    infinity: '∞', partial: '∂', infty: '∞', degree: '°', percent: '%',
+    sum: '∑', prod: '∏', int: '∫', ldots: '…', cdots: '⋯', dots: '…',
+  };
+  const greekCommands = new Set([
+    'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'theta', 'lambda', 'mu', 'pi',
+    'rho', 'sigma', 'phi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Pi',
+    'Sigma', 'Phi', 'Omega',
+  ]);
+  let position = 0;
+  const skipSpace = () => { while (/\s/.test(source[position] || '') && position < source.length) position += 1; };
+  const readRawGroup = () => {
+    skipSpace();
+    if (source[position] !== '{') return source[position++] || '';
+    position += 1;
+    const start = position;
+    let depth = 1;
+    while (position < source.length && depth) {
+      if (source[position] === '{') depth += 1;
+      else if (source[position] === '}') depth -= 1;
+      position += 1;
+    }
+    return source.slice(start, Math.max(start, position - 1));
+  };
+  const parseGroup = () => {
+    skipSpace();
+    if (source[position] !== '{') return parseAtom();
+    position += 1;
+    const group = parseSequence(true);
+    if (source[position] === '}') position += 1;
+    return group;
+  };
+  const parseAtom = () => {
+    skipSpace();
+    if (position >= source.length) return mathElement('mrow');
+    const character = source[position++];
+    if (character === '{') {
+      const group = parseSequence(true);
+      if (source[position] === '}') position += 1;
+      return group;
+    }
+    if (character === '\\') {
+      const command = source.slice(position).match(/^[A-Za-z]+/)?.[0];
+      if (!command) {
+        const escaped = source[position++] || '\\';
+        return mathElement('+-=*/(),.[]'.includes(escaped) ? 'mo' : 'mi', escaped);
+      }
+      position += command.length;
+      if (command === 'frac' || command === 'dfrac' || command === 'tfrac') {
+        const fraction = mathElement('mfrac'); fraction.append(parseGroup(), parseGroup()); return fraction;
+      }
+      if (command === 'sqrt') {
+        skipSpace();
+        if (source[position] === '[') {
+          position += 1; const indexStart = position;
+          while (position < source.length && source[position] !== ']') position += 1;
+          const index = source.slice(indexStart, position); if (source[position] === ']') position += 1;
+          const root = mathElement('mroot'); root.append(parseGroup(), parseMathText(index)); return root;
+        }
+        const root = mathElement('msqrt'); root.append(parseGroup()); return root;
+      }
+      if (command === 'text' || command === 'mbox' || command === 'operatorname') {
+        return mathElement('mtext', readRawGroup());
+      }
+      if (command === 'mathrm' || command === 'mathbf' || command === 'mathit') {
+        const node = parseGroup();
+        node.setAttribute('mathvariant', command === 'mathrm' ? 'normal' : command === 'mathbf' ? 'bold' : 'italic');
+        return node;
+      }
+      if (command === 'left' || command === 'right' || command === 'displaystyle' || command === 'textstyle') return parseAtom();
+      if (command === ',') { const space = mathElement('mspace'); space.setAttribute('width', '.167em'); return space; }
+      if (command === ';') { const space = mathElement('mspace'); space.setAttribute('width', '.278em'); return space; }
+      if (command === '!') { const space = mathElement('mspace'); space.setAttribute('width', '-.167em'); return space; }
+      if (symbols[command]) return mathElement(greekCommands.has(command) ? 'mi' : 'mo', symbols[command]);
+      if (/^(sin|cos|tan|log|ln|lim|max|min)$/.test(command)) return mathElement('mi', command);
+      return mathElement('mi', `\\${command}`);
+    }
+    if (/\d/.test(character)) {
+      const rest = source.slice(position).match(/^\d*(?:\.\d+)?/)?.[0] || '';
+      position += rest.length; return mathElement('mn', character + rest);
+    }
+    if (/[A-Za-z]/.test(character)) return mathElement('mi', character);
+    if (character === ' ') return mathElement('mspace');
+    return mathElement('mo', character);
+  };
+  const parseSequence = (stopAtBrace = false) => {
+    const row = mathElement('mrow');
+    while (position < source.length) {
+      skipSpace();
+      if (position >= source.length || (stopAtBrace && source[position] === '}')) break;
+      let base = parseAtom();
+      let subscript = null, superscript = null;
+      while (position < source.length && (source[position] === '_' || source[position] === '^')) {
+        const marker = source[position++];
+        const script = parseGroup();
+        if (marker === '_') subscript = script; else superscript = script;
+      }
+      if (subscript && superscript) {
+        const scripted = mathElement('msubsup'); scripted.append(base, subscript, superscript); base = scripted;
+      } else if (subscript) {
+        const scripted = mathElement('msub'); scripted.append(base, subscript); base = scripted;
+      } else if (superscript) {
+        const scripted = mathElement('msup'); scripted.append(base, superscript); base = scripted;
+      }
+      row.append(base);
+    }
+    return row.childNodes.length === 1 ? row.firstChild : row;
+  };
+  const parseMathText = (value) => {
+    const group = mathElement('mn', value);
+    return group;
+  };
+
+  const math = mathElement('math');
+  math.setAttribute('display', display ? 'block' : 'inline');
+  math.classList.add('math-expression');
+  math.append(parseSequence());
+  parent.append(math);
+}
+
+function appendMarkdownStyledText(parent, text) {
   const pattern = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_)/g;
   let cursor = 0;
   for (const match of String(text).matchAll(pattern)) {
@@ -1215,6 +1350,19 @@ function appendMarkdownInline(parent, text) {
     cursor = match.index + token.length;
   }
   if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
+}
+
+function appendMarkdownInline(parent, text) {
+  const source = String(text || '');
+  const pattern = /\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$/g;
+  let cursor = 0;
+  for (const match of source.matchAll(pattern)) {
+    if (match.index > cursor) appendMarkdownStyledText(parent, source.slice(cursor, match.index));
+    const display = match[1] !== undefined || match[3] !== undefined;
+    appendMathExpression(parent, match[1] ?? match[2] ?? match[3], display);
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < source.length) appendMarkdownStyledText(parent, source.slice(cursor));
 }
 
 function appendMarkdown(parent, markdown) {
@@ -1338,13 +1486,13 @@ function appendChapterQuiz(card, chapter) {
     quizHeading.textContent = `Chapter ${chapter.index + 1} quiz · ${chapter.quiz.questions.length} questions`;
     quiz.append(quizHeading);
     chapter.quiz.questions.forEach((q, index) => {
-      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
       for (const letter of 'ABCD') {
         const label = document.createElement('label'); label.className = 'quiz-option';
         const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `chapter-${index}`; radio.value = letter; radio.checked = chapterAnswers[index] === letter;
         radio.addEventListener('change', () => { chapterAnswers[index] = letter; renderCourse(); });
-        const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
       }
       quiz.append(block);
     });
@@ -1384,6 +1532,39 @@ function ensureChapterPlan(chapter) {
       rememberRoadmap(chat, result); renderRoadmap(); renderCourse();
     })
     .catch(error => { roadmapCaption.textContent = error.message; });
+}
+
+function renderSocraticTest(card, atom) {
+  const test = atom.test;
+  const form = document.createElement('section'); form.className = 'atom-test socratic-test';
+  const heading = document.createElement('h3');
+  heading.textContent = `Socratic learning · Question ${test.question_index + 1} of ${test.question_count}`;
+  form.append(heading);
+  const intro = document.createElement('p');
+  intro.textContent = 'Explain your thinking. Your tutor will ask a follow-up, then score your understanding.';
+  form.append(intro);
+  (test.dialogue || []).forEach((item, index) => {
+    const block = document.createElement('div'); block.className = 'socratic-dialogue';
+    const prompt = document.createElement('p'); appendMarkdownInline(prompt, `${index + 1}. ${item.question}`);
+    const answer = document.createElement('p'); appendMarkdownInline(answer, `Your answer: ${item.answer}`);
+    const probe = document.createElement('p'); appendMarkdownInline(probe, `Tutor follow-up: ${item.probe}`);
+    const reflection = document.createElement('p'); appendMarkdownInline(reflection, `Your reflection: ${item.reflection}`);
+    block.append(prompt, answer, probe, reflection); form.append(block);
+  });
+  const current = document.createElement('p');
+  if (test.phase === 'probe') {
+    const initialAnswer = document.createElement('p'); appendMarkdownInline(initialAnswer, `Your answer: ${test.current_answer || ''}`); form.append(initialAnswer);
+    appendMarkdownInline(current, test.feedback || 'Thanks for sharing your reasoning.'); form.append(current);
+    const followUp = document.createElement('p'); appendMarkdownInline(followUp, test.probe || 'What evidence supports your answer?'); form.append(followUp);
+  } else {
+    appendMarkdownInline(current, test.question || 'Explain this idea in your own words.'); form.append(current);
+  }
+  const input = document.createElement('textarea');
+  input.rows = 4; input.maxLength = 3000; input.placeholder = 'Write your answer…';
+  input.setAttribute('aria-label', 'Your Socratic answer'); form.append(input);
+  const submit = courseButton(test.phase === 'probe' && test.question_index + 1 === test.question_count ? 'Finish Socratic assessment' : 'Continue',
+    () => courseAction('socratic_reply', { test_id: test.id, answer: input.value }), true);
+  submit.disabled = courseBusy; form.append(submit); card.append(form);
 }
 
 function renderUnitCourse(atom, chapter, unit) {
@@ -1430,23 +1611,34 @@ function renderUnitCourse(atom, chapter, unit) {
     controls.append(courseButton('Teach this unit', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title }), true));
   } else {
     controls.append(courseButton('Rework · explain again', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
-    if (!atom.test) controls.append(courseButton(atom.status === 'complete' ? 'Retest' : 'Start test for this concept', () => courseAction('atom_test')));
+    if (!atom.test) {
+      controls.append(courseButton(atom.status === 'complete' ? 'Retake standard test' : 'Standard test', () => courseAction('atom_test')));
+      controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
+    }
   }
   const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
   if (unit.lesson && weak) controls.append(courseButton('Explain this concept more', () => courseAction('expand_atom', { node_id: atom.node_id, reason: 'review' })));
   card.append(controls);
   if (atom.expansion) renderExpansion(card, atom.expansion);
   if (atom.test) {
+    if (atom.test.mode === 'socratic') {
+      renderSocraticTest(card, atom);
+      renderAtomTestHistory(card, atom);
+      appendNextAtomButton(card, atom);
+      appendChapterQuiz(card, chapter);
+      courseView.append(card);
+      return;
+    }
     const form = document.createElement('div'); form.className = 'atom-test';
     const testHeading = document.createElement('h3'); testHeading.textContent = `Atom test · ${atom.test.questions.length} questions`; form.append(testHeading);
     atom.test.questions.forEach((q, qIndex) => {
-      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${qIndex + 1}. ${q.question}`; block.append(legend);
+      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${qIndex + 1}. ${q.question}`); block.append(legend);
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
       for (const letter of 'ABCD') {
         const label = document.createElement('label'); label.className = 'quiz-option';
         const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${qIndex}`; radio.value = letter; radio.checked = atomAnswers[qIndex] === letter;
         radio.addEventListener('change', () => { atomAnswers[qIndex] = letter; renderCourse(); });
-        const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
       }
       form.append(block);
     });
@@ -1547,19 +1739,37 @@ function renderCourse() {
   if (chapter && roadmap.adaptive?.enabled && chapter.plan === null) {
     controls.append(courseButton('Build teaching plan', () => courseAction('teaching_plan', { chapter: chapter.title })));
   }
-  if (atom.lesson && !atom.test) controls.append(courseButton(atom.status === 'complete' ? 'Retest' : 'Start agent test', () => courseAction('atom_test')));
+  if (atom.lesson && !atom.test) {
+    controls.append(courseButton(atom.status === 'complete' ? 'Retake standard test' : 'Standard test', () => courseAction('atom_test')));
+    controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
+  }
   card.append(controls);
   if (atom.test) {
+    if (atom.test.mode === 'socratic') {
+      renderSocraticTest(card, atom);
+      renderAtomTestHistory(card, atom);
+      appendNextAtomButton(card, atom);
+      if (chaptersMode && chapter) appendChapterQuiz(card, chapter);
+      if (roadmap.ready_for_final) {
+        const final = document.createElement('div'); final.className = 'course-controls';
+        final.textContent = roadmap.final_complete ? 'Final quiz complete. Your final-quiz.md is available below.' : 'All atoms complete. Take the final agent quiz.';
+        if (!roadmap.final_complete) final.append(courseButton('Take final quiz', () => startQuiz(true), true));
+        if (roadmap.final_complete) { const link = document.createElement('a'); link.href = `/api/agent/quiz-report?chat_id=${encodeURIComponent(activeChat().id)}&document_id=${encodeURIComponent(activeChat().documentId)}&kind=final`; link.download = 'final-quiz.md'; link.textContent = 'Download final-quiz.md'; final.append(link); }
+        card.append(final);
+      }
+      courseView.append(card);
+      return;
+    }
     const form = document.createElement('div'); form.className = 'atom-test';
     const testHeading = document.createElement('h3'); testHeading.textContent = `Atom test · ${atom.test.questions.length} questions`; form.append(testHeading);
     atom.test.questions.forEach((q, index) => {
-      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
       for (const letter of 'ABCD') {
         const label = document.createElement('label'); label.className = 'quiz-option';
         const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${index}`; radio.value = letter; radio.checked = atomAnswers[index] === letter;
         radio.addEventListener('change', () => { atomAnswers[index] = letter; renderCourse(); });
-        const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
       }
       form.append(block);
     });
@@ -1574,13 +1784,13 @@ function renderCourse() {
       quizHeading.textContent = `Chapter ${chapter.index + 1} quiz · ${chapter.quiz.questions.length} questions`;
       quiz.append(quizHeading);
       chapter.quiz.questions.forEach((q, index) => {
-        const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
+        const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
         if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
         for (const letter of 'ABCD') {
           const label = document.createElement('label'); label.className = 'quiz-option';
           const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `chapter-${index}`; radio.value = letter; radio.checked = chapterAnswers[index] === letter;
           radio.addEventListener('change', () => { chapterAnswers[index] = letter; renderCourse(); });
-          const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`; label.append(radio, text); block.append(label);
+          const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
         }
         quiz.append(block);
       });
@@ -1642,7 +1852,7 @@ function renderQuiz() {
     const score = document.createElement('h3'); score.textContent = `You scored ${activeQuiz.result.score}/${activeQuiz.result.total}`; card.append(score);
     activeQuiz.questions.forEach((q, i) => {
       const block = document.createElement('article'); block.className = 'quiz-review';
-      const prompt = document.createElement('strong'); prompt.textContent = `${i + 1}. ${q.question}`;
+      const prompt = document.createElement('strong'); appendMarkdownInline(prompt, `${i + 1}. ${q.question}`);
       const details = document.createElement('p');
       const answer = activeQuiz.result.review[i];
       details.textContent = `Your answer: ${answer.selected} · Correct answer: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`;
@@ -1659,13 +1869,13 @@ function renderQuiz() {
     }, true));
   } else {
     const q = activeQuiz.questions[activeQuiz.index];
-    const title = document.createElement('h3'); title.textContent = q.question; card.append(title);
+    const title = document.createElement('h3'); appendMarkdownInline(title, q.question); card.append(title);
     const options = document.createElement('div'); options.className = 'quiz-options';
     for (const letter of 'ABCD') {
       const label = document.createElement('label'); label.className = 'quiz-option';
       const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'quiz-answer'; radio.value = letter; radio.checked = activeQuiz.answers[activeQuiz.index] === letter;
       radio.addEventListener('change', () => { activeQuiz.answers[activeQuiz.index] = letter; renderQuiz(); });
-      const text = document.createElement('span'); text.textContent = `${letter}. ${q.options[letter]}`;
+      const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`);
       label.append(radio, text); options.append(label);
     }
     card.append(options);

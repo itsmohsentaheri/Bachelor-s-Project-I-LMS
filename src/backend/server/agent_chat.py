@@ -82,7 +82,7 @@ def main() -> None:
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
     if request.get("action") in ("roadmap", "teach", "teach_unit", "teaching_plan", "expand_atom",
-                                 "atom_test", "atom_submit",
+                                 "atom_test", "atom_submit", "socratic_test", "socratic_reply",
                                  "chapter_quiz", "chapter_submit",
                                  "onboarding_start", "onboarding_reply", "onboarding_build"):
         from process.stages import stage_02_03_course as course
@@ -108,6 +108,11 @@ def main() -> None:
             result = course.test(document_id, chat_id, request.get("node_id", ""))
         elif action == "atom_submit":
             result = course.submit(document_id, chat_id, request.get("node_id", ""), request.get("test_id", ""), request.get("answers", []))
+        elif action == "socratic_test":
+            result = course.socratic_test(document_id, chat_id, request.get("node_id", ""))
+        elif action == "socratic_reply":
+            result = course.socratic_reply(document_id, chat_id, request.get("node_id", ""),
+                                            request.get("test_id", ""), request.get("answer", ""))
         elif action == "chapter_quiz":
             result = course.chapter_quiz(document_id, chat_id, request.get("chapter", ""))
         elif action == "chapter_submit":

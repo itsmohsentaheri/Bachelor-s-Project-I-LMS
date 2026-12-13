@@ -407,6 +407,17 @@ def _progress(state: dict, graph: dict, atoms: list[dict]) -> dict:
 def _public_test(test: dict | None) -> dict | None:
     if not test:
         return None
+    if test.get("mode") == "socratic":
+        index = int(test.get("question_index", 0))
+        questions = test.get("questions") or []
+        current = questions[index] if index < len(questions) else {}
+        return {
+            "id": test["id"], "mode": "socratic", "phase": test.get("phase", "question"),
+            "question_index": index, "question_count": len(questions),
+            "question": current.get("question", ""), "probe": test.get("probe", ""),
+            "feedback": test.get("feedback", ""), "current_answer": test.get("current_answer", ""),
+            "dialogue": test.get("dialogue", []),
+        }
     return {"id": test["id"], "questions": [
         {"question": q["question"], "options": q["options"],
          "origin": q.get("origin", "generated")}
@@ -602,6 +613,75 @@ def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear:
     if len(questions) < MIN_ATOM_TEST_SIZE:
         raise ValueError("The assessment agent could not prepare enough valid questions. Please retry.")
     return questions
+
+
+def _json_response(raw: str) -> dict:
+    text = str(raw or "").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("The Socratic agent returned an invalid response.")
+    value = json.loads(text[start:end + 1])
+    if not isinstance(value, dict):
+        raise ValueError("The Socratic agent returned an invalid response.")
+    return value
+
+
+def _socratic_questions(document_id: str, topic: dict) -> list[dict]:
+    source = _source(document_id, topic)
+    if not source.strip():
+        raise ValueError("No source passages were found for this atom.")
+    raw = _complete(
+        "Create exactly 3 short Socratic assessment questions for a learner who has just studied the supplied lesson topic. "
+        "Each question should invite explanation, reasoning, or application, not recall alone. Return JSON only: "
+        '{"questions":[{"question":"...","rubric":"...","reference_answer":"..."}]}. '
+        "Use only the supplied source. Keep reference answers and rubrics private; they are for scoring.",
+        json.dumps({"topic": topic.get("title"), "objective": topic.get("learning_objective"),
+                    "source_passages": source[:18000]}, ensure_ascii=False), 1800)
+    value = _json_response(raw)
+    questions = value.get("questions")
+    if not isinstance(questions, list):
+        raise ValueError("The Socratic agent could not prepare the questions. Please retry.")
+    valid = [{"question": str(q.get("question", "")).strip(),
+              "rubric": str(q.get("rubric", "")).strip(),
+              "reference_answer": str(q.get("reference_answer", "")).strip()}
+             for q in questions if isinstance(q, dict)]
+    valid = [q for q in valid if q["question"] and q["rubric"] and q["reference_answer"]][:3]
+    if len(valid) != 3:
+        raise ValueError("The Socratic agent could not prepare three valid questions. Please retry.")
+    return valid
+
+
+def _socratic_probe(topic: str, question: str, rubric: str, answer: str, source: str) -> tuple[str, str]:
+    raw = _complete(
+        "You are a Socratic tutor. Briefly acknowledge one useful part of the learner's reasoning without giving away the answer, "
+        "then ask one concise probing follow-up that helps them examine their reasoning. Return JSON only: "
+        '{"feedback":"...","probe":"..."}. Use only the source and rubric.',
+        json.dumps({"topic": topic, "question": question, "rubric": rubric,
+                    "learner_answer": answer, "source_passages": source[:10000]}, ensure_ascii=False), 600)
+    try:
+        result = _json_response(raw)
+        feedback, probe = str(result.get("feedback", "")).strip(), str(result.get("probe", "")).strip()
+    except (ValueError, json.JSONDecodeError):
+        feedback, probe = "Thanks for explaining your thinking.", "What evidence or reasoning supports your answer?"
+    return feedback or "Thanks for explaining your thinking.", probe or "What evidence or reasoning supports your answer?"
+
+
+def _socratic_score(topic: str, question: dict, answer: str, probe_answer: str, source: str) -> tuple[int, str]:
+    raw = _complete(
+        "Score the learner's understanding from 0 to 100 using the rubric. Consider both their initial answer and follow-up reasoning. "
+        "Be fair about equivalent wording. Return JSON only: {\"score\":0,\"feedback\":\"brief actionable feedback\"}. "
+        "Use only the supplied source.",
+        json.dumps({"topic": topic, "question": question["question"], "rubric": question["rubric"],
+                    "reference_answer": question["reference_answer"], "initial_answer": answer,
+                    "follow_up_answer": probe_answer, "source_passages": source[:10000]}, ensure_ascii=False), 500)
+    try:
+        result = _json_response(raw)
+        score = max(0, min(100, int(float(result.get("score", 0)))))
+        feedback = str(result.get("feedback", "")).strip()
+    except (ValueError, TypeError, json.JSONDecodeError):
+        score, feedback = 0, "The answer could not be scored. Please retake this assessment."
+    return score, feedback
 
 
 def _chapter_questions(document_id: str, chapter: dict) -> list[dict]:
@@ -882,6 +962,92 @@ def test(document_id: str, chat_id: str, node_id: str) -> dict:
         item["status"] = "testing"
         _save(document_id, chat_id, state)
         return _public(state, graph)
+
+
+def socratic_test(document_id: str, chat_id: str, node_id: str) -> dict:
+    graph = _load_graph(document_id)
+    topic = _topic(graph, node_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        chapter = _chapter_for(state, graph, node_id)
+        if not _chapters_mode(state, graph):
+            raise ValueError("Finish onboarding before starting the course.")
+        if chapter is None:
+            raise ValueError("This atom is not part of your personalized plan.")
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
+        item = state["atoms"][node_id]
+        if not item.get("lesson") and not item.get("unit_id"):
+            raise ValueError("Read this atom's explanation before starting its Socratic assessment.")
+        if item.get("test"):
+            if item["test"].get("mode") == "socratic":
+                return _public(state, graph)
+            raise ValueError("Finish or submit the active atom test before starting another assessment.")
+        questions = _socratic_questions(document_id, topic)
+        item["test"] = {"id": secrets.token_urlsafe(18), "mode": "socratic", "questions": questions,
+                        "question_index": 0, "phase": "question", "dialogue": []}
+        item["status"] = "testing"
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def socratic_reply(document_id: str, chat_id: str, node_id: str, test_id: str, answer: str) -> dict:
+    graph = _load_graph(document_id)
+    topic = _topic(graph, node_id)
+    text = str(answer or "").strip()
+    if not text or len(text) > 3000:
+        raise ValueError("Write an answer of up to 3000 characters to continue.")
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        item = state["atoms"][node_id]
+        test_data = item.get("test")
+        if not test_data or test_data.get("id") != test_id or test_data.get("mode") != "socratic":
+            raise ValueError("This Socratic assessment is no longer active.")
+        index = int(test_data.get("question_index", 0))
+        questions = test_data.get("questions") or []
+        if index >= len(questions):
+            raise ValueError("This Socratic assessment is no longer active.")
+        question = questions[index]
+        source = _source(document_id, topic)
+        if test_data.get("phase") == "question":
+            feedback, probe = _socratic_probe(topic.get("title", "this topic"), question["question"],
+                                               question["rubric"], text, source)
+            test_data.update({"phase": "probe", "current_answer": text, "feedback": feedback, "probe": probe})
+            _save(document_id, chat_id, state)
+            return _public(state, graph)
+
+        initial_answer = test_data.get("current_answer", "")
+        score, feedback = _socratic_score(topic.get("title", "this topic"), question,
+                                          initial_answer, text, source)
+        review = test_data.setdefault("dialogue", [])
+        review.append({"question": question["question"], "answer": initial_answer,
+                       "probe": test_data.get("probe", ""), "reflection": text,
+                       "score": score, "feedback": feedback})
+        if index + 1 < len(questions):
+            test_data.update({"question_index": index + 1, "phase": "question"})
+            for key in ("current_answer", "feedback", "probe"):
+                test_data.pop(key, None)
+            _save(document_id, chat_id, state)
+            return _public(state, graph)
+
+        final_score = round(sum(row["score"] for row in review) / len(review))
+        attempt = {"mode": "socratic", "score": final_score, "review": review, "submitted_at": _now()}
+        item.setdefault("test_history", []).append(attempt)
+        item.update({"score": final_score, "attempts": item.get("attempts", 0) + 1,
+                     "status": "complete" if final_score >= PASS_SCORE else "needs_review", "test": None})
+        update_user_path(chat_id, document_id, graph["topics"], "Socratic atom assessment submitted",
+                         [{"node_id": node_id, "score": final_score,
+                           "evidence": f"Socratic assessment: {final_score}% average across {len(review)} questions."}],
+                         graph.get("course"))
+        unit_id = item.get("unit_id")
+        if unit_id:
+            chapter = _chapter_for(state, graph, node_id)
+            plan = (state.get("teaching_plans") or {}).get(chapter["title"]) if chapter else None
+            unit = planner.unit_by_id(plan, unit_id) if plan else None
+            if unit:
+                _recompute_unit_status(state, unit)
+        _save(document_id, chat_id, state)
+        return {**_public(state, graph), "result": attempt}
 
 
 def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: list) -> dict:
