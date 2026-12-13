@@ -220,8 +220,31 @@ function selectAtom(nodeId) {
   renderCourse();
 }
 
+function renderAtomTestHistory(parent, atom) {
+  const history = Array.isArray(atom.test_history) ? atom.test_history : [];
+  const attempts = history.length ? history : (atomResult?.review ? [atomResult] : []);
+  attempts.forEach((attempt, attemptIndex) => {
+    const section = document.createElement('section'); section.className = 'atom-test-review';
+    const heading = document.createElement('h3');
+    heading.textContent = `Test attempt ${attemptIndex + 1} · Score: ${attempt.score}%`;
+    section.append(heading);
+    (attempt.review || []).forEach((item, index) => {
+      const row = document.createElement('p');
+      const question = item.question ? `${item.question} ` : '';
+      row.textContent = `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`;
+      section.append(row);
+    });
+    parent.append(section);
+  });
+  if (attempts.length && atom.status !== 'complete') {
+    const hint = document.createElement('p');
+    hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.';
+    parent.append(hint);
+  }
+}
+
 function appendNextAtomButton(parent, atom) {
-  if (!atomResult?.review && atom.status !== 'complete') return;
+  if (!(atom.test_history?.length || atomResult?.review) && atom.status !== 'complete') return;
   const index = roadmap?.atoms.findIndex(item => item.node_id === atom.node_id) ?? -1;
   const next = index < 0 ? null : roadmap.atoms.slice(index + 1).find(item => !item.locked);
   if (next) parent.append(courseButton(`Next atom: ${next.title}`, () => selectAtom(next.node_id), true));
@@ -1430,11 +1453,7 @@ function renderUnitCourse(atom, chapter, unit) {
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
     submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit); card.append(form);
   }
-  if (atomResult?.review) {
-    const score = document.createElement('h3'); score.textContent = `Test score: ${atomResult.score}%`; card.append(score);
-    atomResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
-    if (atom.status !== 'complete') { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.'; card.append(hint); }
-  }
+  renderAtomTestHistory(card, atom);
   appendNextAtomButton(card, atom);
   appendChapterQuiz(card, chapter);
   courseView.append(card);
@@ -1547,11 +1566,7 @@ function renderCourse() {
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
     submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit); card.append(form);
   }
-  if (atomResult?.review) {
-    const score = document.createElement('h3'); score.textContent = `Test score: ${atomResult.score}%`; card.append(score);
-    atomResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
-    if (atom.status !== 'complete') { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.'; card.append(hint); }
-  }
+  renderAtomTestHistory(card, atom);
   if (chaptersMode && chapter) {
     if (chapter.quiz) {
       const quiz = document.createElement('div'); quiz.className = 'atom-test';

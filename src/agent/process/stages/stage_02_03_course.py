@@ -474,6 +474,7 @@ def _public(state: dict, graph: dict) -> dict:
                 "lesson": lesson,
                 "score": item.get("score"),
                 "test": _public_test(item.get("test")),
+                "test_history": item.get("test_history") or [],
                 "unit_id": unit_id,
                 "expansion": expansions[-1] if expansions else None,
             })
@@ -895,9 +896,13 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
         questions = test_data["questions"]
         if not isinstance(answers, list) or len(answers) != len(questions) or any(str(a).upper() not in "ABCD" for a in answers):
             raise ValueError("Answer every question before submitting the test.")
-        review = [{"selected": str(a).upper(), "answer": q["answer"], "explanation": q["explanation"]}
+        review = [{"question": q["question"], "options": q.get("options", {}), "selected": str(a).upper(),
+                   "answer": q["answer"], "explanation": q["explanation"]}
                   for q, a in zip(questions, answers)]
         score = round(100 * sum(r["selected"] == r["answer"] for r in review) / len(review))
+        attempt = {"score": score, "review": review, "submitted_at": _now()}
+        history = item.setdefault("test_history", [])
+        history.append(attempt)
         item.update({"score": score, "attempts": item.get("attempts", 0) + 1,
                      "status": "complete" if score >= PASS_SCORE else "needs_review", "test": None})
         update_user_path(chat_id, document_id, graph["topics"], "Atom test submitted",
@@ -910,7 +915,7 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
             if unit:
                 _recompute_unit_status(state, unit)
         _save(document_id, chat_id, state)
-        return {**_public(state, graph), "result": {"score": score, "review": review}}
+        return {**_public(state, graph), "result": attempt}
 
 
 def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
