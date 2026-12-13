@@ -53,11 +53,13 @@ let selectedAtomId = null;
 let selectedUnitId = null;
 let atomAnswers = [];
 let atomResult = null;
+let courseActionError = null;
 let chapterAnswers = [];
 let chapterResult = null;
 let onboardingError = null;
 const onboardingAutoStarted = new Set();
 let courseBusy = false;
+let activeCourseAction = null;
 const pendingChats = new Set();
 const roadmapLoads = new Set();
 const roadmapCache = new Map();
@@ -220,6 +222,16 @@ function selectAtom(nodeId) {
   renderCourse();
 }
 
+function socraticMessage(label, content, kind) {
+  const message = document.createElement('div');
+  message.className = `socratic-message ${kind}`;
+  const speaker = document.createElement('div'); speaker.className = 'socratic-speaker'; speaker.textContent = label;
+  const body = document.createElement('div'); body.className = 'socratic-message-body';
+  appendMarkdownInline(body, content || '');
+  message.append(speaker, body);
+  return message;
+}
+
 function renderAtomTestHistory(parent, atom) {
   const history = Array.isArray(atom.test_history) ? atom.test_history : [];
   const attempts = history.length ? history : (atomResult?.review ? [atomResult] : []);
@@ -229,9 +241,16 @@ function renderAtomTestHistory(parent, atom) {
     heading.textContent = `Test attempt ${attemptIndex + 1} · Score: ${attempt.score}%`;
     section.append(heading);
     (attempt.review || []).forEach((item, index) => {
-      const row = document.createElement('p');
+      const row = document.createElement(attempt.mode === 'socratic' ? 'div' : 'p');
       if (attempt.mode === 'socratic') {
-        appendMarkdownInline(row, `${index + 1}. ${item.question}\nYour answer: ${item.answer}\nTutor follow-up: ${item.probe}\nYour reflection: ${item.reflection}\nScore: ${item.score}% · ${item.feedback}`);
+        row.className = 'socratic-history';
+        row.append(
+          socraticMessage(`Tutor · Question ${index + 1}`, item.question, 'tutor'),
+          socraticMessage('You', item.answer, 'learner'),
+          socraticMessage('Tutor · Follow-up', item.probe, 'tutor'),
+          socraticMessage('You · Reflection', item.reflection, 'learner'),
+          socraticMessage(`Score · ${item.score}%`, item.feedback, 'score'),
+        );
         section.append(row);
         return;
       }
@@ -1100,16 +1119,27 @@ function renderRoadmap() {
   });
 }
 
+function appendCourseActionError(parent, actions) {
+  const failure = courseActionError;
+  if (!failure || failure.nodeId !== selectedAtomId || !actions.includes(failure.action)) return;
+  const message = document.createElement('p');
+  message.className = 'course-error course-action-error';
+  message.setAttribute('role', 'alert');
+  message.textContent = failure.message;
+  parent.append(message);
+}
+
 async function courseAction(action, extra = {}) {
-  const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
-  courseBusy = true; renderCourse();
+  const chatId = activeChat()?.id, documentId = activeChat()?.documentId, nodeId = selectedAtomId;
+  courseActionError = null;
+  courseBusy = true; activeCourseAction = action; renderCourse();
   try {
-    const result = await roadmapRequest(action, { node_id: selectedAtomId, ...extra });
+    const result = await roadmapRequest(action, { node_id: nodeId, ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
     renderRoadmap();
-  } catch (error) { atomResult = { error: error.message }; }
-  finally { courseBusy = false; renderCourse(); }
+  } catch (error) { courseActionError = { action, nodeId, message: error.message }; }
+  finally { courseBusy = false; activeCourseAction = null; renderCourse(); }
 }
 
 async function chapterAction(action, chapter, extra = {}) {
@@ -1540,31 +1570,37 @@ function renderSocraticTest(card, atom) {
   const heading = document.createElement('h3');
   heading.textContent = `Socratic learning · Question ${test.question_index + 1} of ${test.question_count}`;
   form.append(heading);
-  const intro = document.createElement('p');
+  const intro = document.createElement('p'); intro.className = 'socratic-instructions';
   intro.textContent = 'Explain your thinking. Your tutor will ask a follow-up, then score your understanding.';
   form.append(intro);
   (test.dialogue || []).forEach((item, index) => {
     const block = document.createElement('div'); block.className = 'socratic-dialogue';
-    const prompt = document.createElement('p'); appendMarkdownInline(prompt, `${index + 1}. ${item.question}`);
-    const answer = document.createElement('p'); appendMarkdownInline(answer, `Your answer: ${item.answer}`);
-    const probe = document.createElement('p'); appendMarkdownInline(probe, `Tutor follow-up: ${item.probe}`);
-    const reflection = document.createElement('p'); appendMarkdownInline(reflection, `Your reflection: ${item.reflection}`);
-    block.append(prompt, answer, probe, reflection); form.append(block);
+    block.append(
+      socraticMessage(`Tutor · Question ${index + 1}`, item.question, 'tutor'),
+      socraticMessage('You', item.answer, 'learner'),
+      socraticMessage('Tutor · Follow-up', item.probe, 'tutor'),
+      socraticMessage('You · Reflection', item.reflection, 'learner'),
+    );
+    form.append(block);
   });
-  const current = document.createElement('p');
   if (test.phase === 'probe') {
-    const initialAnswer = document.createElement('p'); appendMarkdownInline(initialAnswer, `Your answer: ${test.current_answer || ''}`); form.append(initialAnswer);
-    appendMarkdownInline(current, test.feedback || 'Thanks for sharing your reasoning.'); form.append(current);
-    const followUp = document.createElement('p'); appendMarkdownInline(followUp, test.probe || 'What evidence supports your answer?'); form.append(followUp);
+    form.append(socraticMessage('You · Your previous answer', test.current_answer, 'learner'));
+    form.append(socraticMessage('Tutor · Feedback', test.feedback || 'Thanks for sharing your reasoning.', 'tutor'));
+    form.append(socraticMessage('Tutor · Follow-up question', test.probe || 'What evidence supports your answer?', 'tutor follow-up'));
   } else {
-    appendMarkdownInline(current, test.question || 'Explain this idea in your own words.'); form.append(current);
+    form.append(socraticMessage('Tutor · Question', test.question || 'Explain this idea in your own words.', 'tutor prompt'));
   }
   const input = document.createElement('textarea');
   input.rows = 4; input.maxLength = 3000; input.placeholder = 'Write your answer…';
   input.setAttribute('aria-label', 'Your Socratic answer'); form.append(input);
+  const switchControls = document.createElement('div'); switchControls.className = 'socratic-switch-controls';
+  switchControls.append(courseButton('Switch to standard test', () => courseAction('atom_test', { replace: true })));
+  appendCourseActionError(switchControls, ['atom_test']); form.append(switchControls);
   const submit = courseButton(test.phase === 'probe' && test.question_index + 1 === test.question_count ? 'Finish Socratic assessment' : 'Continue',
     () => courseAction('socratic_reply', { test_id: test.id, answer: input.value }), true);
-  submit.disabled = courseBusy; form.append(submit); card.append(form);
+  submit.disabled = courseBusy; form.append(submit);
+  appendCourseActionError(form, ['socratic_reply']);
+  card.append(form);
 }
 
 function renderUnitCourse(atom, chapter, unit) {
@@ -1604,7 +1640,6 @@ function renderUnitCourse(atom, chapter, unit) {
     chips.append(chip);
   }
   list.append(chips); card.append(list);
-  if (atomResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = atomResult.error; card.append(error); }
   renderLesson(card, unit.lesson);
   const controls = document.createElement('div'); controls.className = 'course-controls';
   if (!unit.lesson) {
@@ -1619,6 +1654,7 @@ function renderUnitCourse(atom, chapter, unit) {
   const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
   if (unit.lesson && weak) controls.append(courseButton('Explain this concept more', () => courseAction('expand_atom', { node_id: atom.node_id, reason: 'review' })));
   card.append(controls);
+  appendCourseActionError(card, ['teach_unit', 'expand_atom', 'atom_test', 'socratic_test']);
   if (atom.expansion) renderExpansion(card, atom.expansion);
   if (atom.test) {
     if (atom.test.mode === 'socratic') {
@@ -1643,7 +1679,8 @@ function renderUnitCourse(atom, chapter, unit) {
       form.append(block);
     });
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
-    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit); card.append(form);
+    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit);
+    appendCourseActionError(form, ['atom_submit']); card.append(form);
   }
   renderAtomTestHistory(card, atom);
   appendNextAtomButton(card, atom);
@@ -1677,7 +1714,7 @@ function renderCourse() {
     courseView.replaceChildren(loadingState('Loading the course atoms…'));
     return;
   }
-  if (courseBusy) courseView.append(loadingState('Working on your course…'));
+  if (courseBusy) courseView.append(loadingState(activeCourseAction === 'socratic_reply' ? 'Your tutor is thinking…' : 'Working on your course…'));
   renderAtomNavigator();
   if (showAtomList) { courseView.hidden = true; return; }
   courseView.hidden = false;
@@ -1732,7 +1769,6 @@ function renderCourse() {
     locked.textContent = 'Finish the previous chapter’s quiz to unlock this chapter.';
     card.append(locked); courseView.append(card); return;
   }
-  if (atomResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = atomResult.error; card.append(error); }
   if (atom.lesson) renderLesson(card, atom.lesson);
   const controls = document.createElement('div'); controls.className = 'course-controls';
   controls.append(courseButton(atom.lesson ? 'Rework · explain again' : 'Teach this atom', () => courseAction('teach'), true));
@@ -1744,6 +1780,7 @@ function renderCourse() {
     controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
   }
   card.append(controls);
+  appendCourseActionError(card, ['teach', 'teaching_plan', 'expand_atom', 'atom_test', 'socratic_test']);
   if (atom.test) {
     if (atom.test.mode === 'socratic') {
       renderSocraticTest(card, atom);
@@ -1774,7 +1811,8 @@ function renderCourse() {
       form.append(block);
     });
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
-    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit); card.append(form);
+    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit);
+    appendCourseActionError(form, ['atom_submit']); card.append(form);
   }
   renderAtomTestHistory(card, atom);
   if (chaptersMode && chapter) {

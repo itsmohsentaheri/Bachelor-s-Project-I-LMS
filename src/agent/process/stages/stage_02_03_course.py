@@ -939,7 +939,7 @@ def expand_atom(document_id: str, chat_id: str, node_id: str, reason: str = "rev
         return _public(state, graph)
 
 
-def test(document_id: str, chat_id: str, node_id: str) -> dict:
+def test(document_id: str, chat_id: str, node_id: str, replace: bool = False) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
     with _LOCK:
@@ -956,7 +956,11 @@ def test(document_id: str, chat_id: str, node_id: str) -> dict:
         if not item.get("lesson") and not item.get("unit_id"):
             raise ValueError("Read this atom's explanation before taking its test.")
         if item.get("test"):
-            return _public(state, graph)
+            if not replace:
+                return _public(state, graph)
+            if item["test"].get("mode") != "socratic":
+                raise ValueError("Only an active Socratic session can be switched to the standard test.")
+            item["test"] = None
         questions = _atom_questions(document_id, topic, chapter, _is_linear(graph))
         item["test"] = {"id": secrets.token_urlsafe(18), "questions": questions}
         item["status"] = "testing"

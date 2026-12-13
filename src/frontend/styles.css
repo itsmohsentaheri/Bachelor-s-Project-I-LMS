@@ -167,8 +167,16 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .atom-test { display: grid; gap: 14px; margin-top: 20px; }
 .atom-test fieldset { display: grid; gap: 7px; margin: 0; padding: 12px; border: 1px solid #e5e8ee; border-radius: 7px; }
 .atom-test legend { padding: 0 4px; font-weight: 600; }
-.socratic-dialogue { padding: 10px 12px; border-left: 2px solid #9aaddf; background: #f7f9ff; }
-.socratic-dialogue p { margin: 4px 0; white-space: pre-wrap; }
+.socratic-instructions { margin: 0; padding: 10px 12px; border-radius: 7px; background: #f5f6f8; color: #737b88 !important; font-size: 12px; }
+.socratic-dialogue, .socratic-history { display: grid; gap: 8px; margin: 8px 0; }
+.socratic-message { width: fit-content; max-width: min(92%, 620px); padding: 9px 12px; border: 1px solid transparent; border-radius: 9px; }
+.socratic-speaker { margin-bottom: 3px; color: #697386; font-size: 10px; font-weight: 700; letter-spacing: .025em; text-transform: uppercase; }
+.socratic-message-body { color: #394150; white-space: pre-wrap; overflow-wrap: anywhere; }
+.socratic-message.tutor { border-color: #d9e2fb; background: #f0f4ff; }
+.socratic-message.tutor.prompt, .socratic-message.follow-up { border-left: 3px solid #5876d2; }
+.socratic-message.learner { justify-self: end; border-color: #d5eadc; background: #eef8f1; }
+.socratic-message.score { border-color: #e4e6eb; background: #f8f9fb; }
+.socratic-switch-controls { display: flex; justify-content: flex-end; }
 .socratic-test textarea { width: 100%; padding: 10px; border: 1px solid #dfe4ee; border-radius: 7px; color: #343a46; font: inherit; resize: vertical; }
 .course-final { display: grid; gap: 10px; margin-top: 20px; padding: 16px; border-radius: 7px; background: #f1f5ff; }
 .agent-heading { padding: 15px 16px 12px; display: flex; align-items: center; justify-content: space-between; gap: 15px; border-bottom: 1px solid #eef0f4; }

@@ -105,7 +105,7 @@ def main() -> None:
             result = course.expand_atom(document_id, chat_id, request.get("node_id", ""),
                                         request.get("reason") or "review")
         elif action == "atom_test":
-            result = course.test(document_id, chat_id, request.get("node_id", ""))
+            result = course.test(document_id, chat_id, request.get("node_id", ""), bool(request.get("replace")))
         elif action == "atom_submit":
             result = course.submit(document_id, chat_id, request.get("node_id", ""), request.get("test_id", ""), request.get("answers", []))
         elif action == "socratic_test":
