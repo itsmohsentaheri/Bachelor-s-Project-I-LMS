@@ -36,6 +36,58 @@ CHAPTER_QUIZ_SIZE = 5
 PASS_SCORE = 80
 
 
+def _complete_lesson(system: str, user: str, limit: int) -> str:
+    """Retry blank structured output with a smaller plain-text lesson prompt."""
+    raw = _complete(system, user, limit)
+    if raw and raw.strip():
+        return raw.strip()
+
+    try:
+        request = json.loads(user)
+    except (TypeError, json.JSONDecodeError):
+        request = {}
+    atoms = request.get("atoms") or []
+    source = str(request.get("source_passages") or "")[:16000]
+    retry_system = (
+        "You are a course teaching agent. Write a useful lesson as Markdown, not JSON. "
+        "Start with a # title, use ## headings for sections, and use bullet lists for key "
+        "ideas or steps when helpful. Teach every listed atom using only the supplied book "
+        "passages, include an example when supported, cite supplied page numbers, and do not "
+        "add outside facts."
+    )
+    retry_user = json.dumps({
+        "course": request.get("course"),
+        "chapter": request.get("chapter"),
+        "unit": request.get("unit_title"),
+        "atoms_to_teach": atoms,
+        "source_passages": source,
+    }, ensure_ascii=False)
+    retry = _complete(retry_system, retry_user, min(int(limit), 3000))
+    if retry and retry.strip():
+        return retry.strip()
+    raise ValueError("The teaching agent returned no lesson text. Please retry the unit.")
+
+
+def _repair_lesson(system: str, user: str, raw: str, unit: dict,
+                   issue: str, limit: int) -> str:
+    """Ask the model to repair an invalid lesson response into the required schema."""
+    try:
+        request = json.loads(user)
+    except (TypeError, json.JSONDecodeError):
+        request = {}
+    request["draft_lesson"] = str(raw or "")[:16000]
+    request["validation_issue"] = str(issue or "The response did not match the lesson schema.")[:500]
+    request["required_atom_ids"] = [str(node_id) for node_id in unit.get("atom_ids") or []]
+    repair_system = (
+        system + " The previous answer failed validation. Return a corrected JSON object only, "
+        "matching the required schema exactly. Preserve useful explanations from draft_lesson, "
+        "use the supplied source_passages for any missing teaching content, and ensure every "
+        "required_atom_id is covered by at least one section. Do not include markdown fences "
+        "or text outside the JSON object."
+    )
+    return _complete(repair_system, json.dumps(request, ensure_ascii=False), limit).strip()
+
+
 def _path(document_id: str, chat_id: str) -> Path:
     return Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id / "course.json"
 
@@ -102,10 +154,14 @@ def _chapter_for(state: dict, graph: dict, node_id: str) -> dict | None:
 
 
 def _find_chapter(state: dict, graph: dict, title: str) -> dict:
+    requested = " ".join(str(title or "").split()).casefold()
     for chapter in _chapters_for(state, graph):
-        if chapter["title"] == title:
+        candidate = " ".join(str(chapter.get("title") or "").split()).casefold()
+        if candidate == requested:
             return chapter
-    raise ValueError("Choose a chapter from this document's roadmap.")
+    available = ", ".join(chapter["title"] for chapter in _chapters_for(state, graph))
+    suffix = f" Available chapters: {available}." if available else ""
+    raise ValueError("Choose a chapter from this document's roadmap." + suffix)
 
 
 def _chapter_unlocked(state: dict, graph: dict, index: int) -> bool:
@@ -427,6 +483,7 @@ def _public(state: dict, graph: dict) -> dict:
     plans = state.get("teaching_plans") or {}
     stale_chapters = [title for title, plan in plans.items() if plan.get("status") == "stale"]
     return {
+        "document_id": graph.get("document_id"),
         "course": graph.get("course"),
         "mode": "linear" if linear else "knowledge_graph",
         "opening_complete": state["opening_complete"],
@@ -611,13 +668,16 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             raise ValueError("Adaptive teaching is disabled for this course.")
         if not _chapters_mode(state, graph):
             raise ValueError("Finish onboarding before starting the course.")
-        chapter = _find_chapter(state, graph, chapter_title) if chapter_title else None
-        if chapter is None:
-            for candidate in _chapters_for(state, graph):
-                plan = (state.get("teaching_plans") or {}).get(candidate["title"])
-                if plan and planner.unit_by_id(plan, unit_id):
-                    chapter = candidate
-                    break
+        chapter = None
+        # Unit IDs are tied to a chapter plan and remain a reliable lookup when
+        # a client submits a chapter title from a stale roadmap snapshot.
+        for candidate in _chapters_for(state, graph):
+            plan = (state.get("teaching_plans") or {}).get(candidate["title"])
+            if plan and planner.unit_by_id(plan, unit_id):
+                chapter = candidate
+                break
+        if chapter is None and chapter_title:
+            chapter = _find_chapter(state, graph, chapter_title)
         if chapter is None:
             raise ValueError("Choose a teaching unit from this document's roadmap.")
         if not _chapter_unlocked(state, graph, chapter["index"]):
@@ -632,7 +692,12 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             if node_id not in chapter_ids or node_id not in known_topics:
                 raise ValueError("This teaching unit references an atom that is no longer available.")
         unit_state = state.setdefault("teaching_units", {}).setdefault(unit_id, _new_unit())
-        if unit_state.get("lesson") and not force:
+        cached_lesson = unit_state.get("lesson") or {}
+        needs_structure_retry = (
+            cached_lesson.get("format") == "plain"
+            and not unit_state.get("structure_retry_attempted")
+        )
+        if cached_lesson and not force and not needs_structure_retry:
             _save(document_id, chat_id, state)
             return _public(state, graph)
 
@@ -642,17 +707,22 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
         system, user, limit = teacher.build_unit_prompt(
             graph.get("course"), chapter["title"], unit, atom_sources,
             _prerequisite_context(graph, state, unit), _learner_evidence(state, chapter))
-        raw = _complete(system, user, limit)
+        raw = _complete_lesson(system, user, limit)
         try:
             lesson, warnings = teacher.parse_lesson(raw, unit)
-        except teacher.LessonError:
-            lesson = teacher.plain_lesson(raw, unit)
-            warnings = lesson.get("warnings", [])
+        except teacher.LessonError as first_error:
+            try:
+                repaired = _repair_lesson(system, user, raw, unit, str(first_error), limit)
+                lesson, warnings = teacher.parse_lesson(repaired, unit)
+            except Exception:
+                lesson = teacher.plain_lesson(raw, unit)
+                warnings = lesson.get("warnings", [])
         lesson["warnings"] = warnings
         lesson["generated_at"] = _now()
 
         unit_state.update({"lesson": lesson, "status": "in_progress",
                            "attempts": unit_state.get("attempts", 0) + 1,
+                           "structure_retry_attempted": lesson.get("format") != "structured",
                            "started_at": unit_state.get("started_at") or _now()})
         for node_id in unit["atom_ids"]:
             item = state["atoms"][node_id]
@@ -715,15 +785,13 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
         source = _source(document_id, topic)
         if not source:
             raise ValueError("No source passages were found for this atom.")
-        lesson = _complete(
+        lesson = _complete_lesson(
             "You are a course teaching agent. Teach only the specified atom using the supplied book source. "
             "Give a clear explanation, one worked example, a short recap, and page citations. "
             "Do not use outside knowledge and do not invent unsupported details. "
             "Write plain text with short paragraphs.",
             f"Course: {graph.get('course')}. Chapter: {chapter['title'] if chapter else ''}. "
-            f"Atom: {topic['title']}. Objective: {topic.get('learning_objective')}.\n\n{source}", 3000).strip()
-        if not lesson:
-            raise ValueError("The teaching agent returned an empty lesson.")
+            f"Atom: {topic['title']}. Objective: {topic.get('learning_objective')}.\n\n{source}", 3000)
         item = state["atoms"][node_id]
         item.update({"lesson": lesson, "status": "taught", "test": None})
         _save(document_id, chat_id, state)

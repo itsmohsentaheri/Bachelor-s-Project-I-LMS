@@ -52,6 +52,9 @@ DEFAULT_USERNAME = "neo4j"
 DEFAULT_PASSWORD = ""
 DEFAULT_DATABASE = "neo4j"
 DEFAULT_MAX_CONNECTION_POOL_SIZE = 10
+GRAPH_CONNECTION_TIMEOUT_SECONDS = 10
+GRAPH_ACQUISITION_TIMEOUT_SECONDS = 10
+GRAPH_RETRY_WINDOW_SECONDS = 5
 
 
 class GraphStoreError(RuntimeError):
@@ -108,6 +111,9 @@ def connect():
             _DRIVER = GraphDatabase.driver(
                 config["uri"], auth=(config["username"], config["password"]),
                 max_connection_pool_size=config["max_connection_pool_size"],
+                connection_timeout=GRAPH_CONNECTION_TIMEOUT_SECONDS,
+                connection_acquisition_timeout=GRAPH_ACQUISITION_TIMEOUT_SECONDS,
+                max_transaction_retry_time=GRAPH_RETRY_WINDOW_SECONDS,
             )
             _DRIVER_KEY = key
         except Exception as exc:

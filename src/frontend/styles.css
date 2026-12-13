@@ -244,6 +244,15 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .atom-chip.complete { border-color: #6c8df0; background: #4267d5; color: #fff; }
 .atom-chip:disabled { opacity: .55; cursor: not-allowed; }
 .lesson-structured { white-space: normal; }
+.lesson-structured h2, .lesson-structured h3, .lesson-structured h4,
+.lesson-structured h5, .lesson-structured h6 { margin: 14px 0 7px; line-height: 1.35; }
+.lesson-structured h2 { font-size: 19px; }
+.lesson-structured h3 { font-size: 16px; }
+.lesson-structured p { margin: 8px 0; line-height: 1.7; }
+.lesson-structured ul, .lesson-structured ol { margin: 8px 0; padding-left: 24px; line-height: 1.7; }
+.lesson-structured blockquote { margin: 10px 0; padding: 7px 12px; border-left: 3px solid #aab9e8; background: #f1f4fc; color: #4b5877; }
+.lesson-structured pre { overflow-x: auto; padding: 10px; border-radius: 6px; background: #f3f5fa; white-space: pre-wrap; }
+.lesson-structured code { padding: 1px 4px; border-radius: 4px; background: #edf0f7; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .lesson-section { margin: 14px 0; padding-top: 10px; border-top: 1px solid #e6eaf5; }
 .lesson-section h4 { margin: 0 0 6px; font-size: 14px; }
 .lesson-atoms { color: #7b86a3; font-size: 11px; margin-bottom: 6px; }

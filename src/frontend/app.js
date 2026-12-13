@@ -61,6 +61,8 @@ let courseBusy = false;
 const pendingChats = new Set();
 const roadmapLoads = new Set();
 const roadmapCache = new Map();
+const graphLoads = new Set();
+const graphCache = new Map();
 const planBootstraps = new Set();
 
 function cachedOutline(chat) {
@@ -130,6 +132,7 @@ function saveChatView() {
   chat.documentKind = documentKind.value;
   chat.draft = agentInput.value;
   chat.selectedAtomId = selectedAtomId;
+  chat.selectedUnitId = selectedUnitId;
   chat.quiz = activeQuiz?.loading ? null : activeQuiz;
   chat.openPanel = !filesPanel.hidden ? 'files' : !graphPanel.hidden ? 'graph' : !roadmapPanel.hidden ? 'roadmap' : '';
   chat.helpOpen = !agentMessages.hidden;
@@ -367,6 +370,7 @@ function activateChat(id, initial = false) {
   renderFiles();
   if (!graphPanel.hidden) renderGraphPreview();
   if (!roadmapPanel.hidden) renderRoadmapPreview();
+  if (!graphPanel.hidden) loadGraph(true);
   scheduleOutline(chat);
 }
 
@@ -854,7 +858,7 @@ async function preloadRoadmap(chat, force = false) {
       message.textContent = `The atom list could not be preloaded: ${error.message}`;
       const status = loadingState('');
       status.classList.add('inline-loading-error');
-      status.replaceChildren(message);
+      status.replaceChildren(message, courseButton('Retry loading atoms', () => preloadRoadmap(chat, true)));
       courseView.append(status);
       if (!graphPanel.hidden) renderGraphPreview();
       if (!roadmapPanel.hidden) renderRoadmapPreview();
@@ -1144,23 +1148,107 @@ function appendLines(parent, title, lines) {
   parent.append(list);
 }
 
+function appendMarkdownInline(parent, text) {
+  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_)/g;
+  let cursor = 0;
+  for (const match of String(text).matchAll(pattern)) {
+    if (match.index > cursor) parent.append(document.createTextNode(text.slice(cursor, match.index)));
+    const token = match[0];
+    let node;
+    if (token.startsWith('**') || token.startsWith('__')) {
+      node = document.createElement('strong'); node.textContent = token.slice(2, -2);
+    } else if (token.startsWith('`')) {
+      node = document.createElement('code'); node.textContent = token.slice(1, -1);
+    } else {
+      node = document.createElement('em'); node.textContent = token.slice(1, -1);
+    }
+    parent.append(node);
+    cursor = match.index + token.length;
+  }
+  if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
+}
+
+function appendMarkdown(parent, markdown) {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  const isBlockStart = (line) => /^(#{1,6}\s|\s*[-*+]\s+|\s*\d+\.\s+|>\s?|```|---+\s*$)/.test(line);
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) { index += 1; continue; }
+    if (line.startsWith('```')) {
+      index += 1;
+      const code = [];
+      while (index < lines.length && !lines[index].startsWith('```')) code.push(lines[index++]);
+      if (index < lines.length) index += 1;
+      const pre = document.createElement('pre'); const body = document.createElement('code');
+      body.textContent = code.join('\n'); pre.append(body); parent.append(pre); continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      const element = document.createElement(`h${Math.min(6, Math.max(2, heading[1].length + 1))}`);
+      appendMarkdownInline(element, heading[2]); parent.append(element); index += 1; continue;
+    }
+    if (/^\s*[-*+]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      const list = document.createElement(ordered ? 'ol' : 'ul');
+      while (index < lines.length && (ordered ? /^\s*\d+\.\s+/ : /^\s*[-*+]\s+/).test(lines[index])) {
+        const item = document.createElement('li');
+        appendMarkdownInline(item, lines[index++].replace(/^\s*(?:[-*+]|\d+\.)\s+/, ''));
+        list.append(item);
+      }
+      parent.append(list); continue;
+    }
+    if (/^>\s?/.test(line)) {
+      const quote = document.createElement('blockquote');
+      while (index < lines.length && /^>\s?/.test(lines[index])) {
+        const paragraph = document.createElement('p');
+        appendMarkdownInline(paragraph, lines[index++].replace(/^>\s?/, ''));
+        quote.append(paragraph);
+      }
+      parent.append(quote); continue;
+    }
+    if (/^---+\s*$/.test(line)) { parent.append(document.createElement('hr')); index += 1; continue; }
+    const paragraph = document.createElement('p');
+    const parts = [];
+    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) parts.push(lines[index++].trim());
+    if (!parts.length) { parts.push(lines[index++].trim()); }
+    appendMarkdownInline(paragraph, parts.join(' ')); parent.append(paragraph);
+  }
+}
+
+function lessonMarkdown(content, title) {
+  const text = String(content || '').trim();
+  if (!text) return '';
+  if (/^(?:#{1,6}\s|\s*[-*+]\s+|\s*\d+\.\s+)/m.test(text)) return text;
+  return `# ${title || 'Lesson'}\n\n## Explanation\n\n${text}`;
+}
+
 function renderLesson(card, lesson) {
   if (!lesson) return;
   if (typeof lesson === 'string') {
-    const box = document.createElement('div'); box.className = 'course-lesson'; box.textContent = lesson; card.append(box); return;
+    const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
+    appendMarkdown(box, lessonMarkdown(lesson, 'Lesson')); card.append(box); return;
+  }
+  if (lesson.format === 'plain' || lesson.format === 'markdown') {
+    const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
+    if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
+      const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
+    }
+    const content = lesson.markdown || lesson.sections?.[0]?.content || '';
+    appendMarkdown(box, lessonMarkdown(content, lesson.title)); card.append(box); return;
   }
   const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
   if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
     const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
   }
-  if (lesson.introduction) { const intro = document.createElement('p'); intro.textContent = lesson.introduction; box.append(intro); }
+  if (lesson.introduction) appendMarkdown(box, lesson.introduction);
   for (const section of lesson.sections || []) {
     const sec = document.createElement('section'); sec.className = 'lesson-section';
     const title = document.createElement('h4'); title.textContent = section.title || 'Section'; sec.append(title);
     if (Array.isArray(section.atom_ids) && section.atom_ids.length) {
       const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.textContent = `Teaches: ${section.atom_ids.join(', ')}`; sec.append(meta);
     }
-    const body = document.createElement('p'); body.textContent = section.content || ''; sec.append(body);
+    appendMarkdown(sec, section.content || '');
     if (Array.isArray(section.formulas) && section.formulas.length) {
       const formula = document.createElement('pre'); formula.className = 'lesson-formula'; formula.textContent = section.formulas.join('\n'); sec.append(formula);
     }
@@ -1865,15 +1953,34 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
     caption.textContent = 'Select a processed document to inspect its topics and prerequisites.';
     return;
   }
-  const data = roadmapCache.get(roadmapKey(chat));
-  if (!data) {
+  const key = chat.documentId;
+  let graph = graphCache.get(key);
+  if (!graph) {
+    if (graphLoads.has(key)) return;
+    graphLoads.add(key);
     caption.textContent = 'Loading graph topics…';
     content.replaceChildren(loadingState('Loading graph topics…'));
-    void preloadRoadmap(chat);
-    return;
+    try {
+      const response = await fetch('/api/agent/graph', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ document_id: chat.documentId }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'The graph request failed.');
+      graph = body.graph;
+      if (!graph || !Array.isArray(graph.topics)) throw new Error('The graph response did not contain any topics.');
+      graphCache.set(key, graph);
+    } catch (error) {
+      if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
+      caption.textContent = showErrors ? error.message : 'The graph could not be loaded.';
+      const retry = courseButton('Retry', () => loadGraph(true, selectedNodeId));
+      const message = document.createElement('div');
+      message.className = 'empty-state';
+      message.textContent = caption.textContent;
+      content.replaceChildren(message, retry);
+      return;
+    } finally { graphLoads.delete(key); }
   }
   try {
-    const graph = graphFromRoadmap(data);
     if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
     const selectedTopic = graph.topics.find(topic => topic.node_id === selectedNodeId);
     const edges = selectedTopic ? graph.prerequisites.filter(edge => edge.topic === selectedTopic.title || edge.prerequisite === selectedTopic.title) : graph.prerequisites;
@@ -1881,7 +1988,15 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       : `${graph.course || 'Course'} · ${graph.topics.length} topics · ${edges.length} prerequisite links`;
     const list = document.createElement('div');
     list.className = 'graph-topic-list';
-    if (selectedTopic) list.append(courseButton('Back to topic names', () => renderGraphPreview()));
+    if (selectedTopic) {
+      list.append(courseButton('Back to topic names', () => renderGraphPreview()));
+      list.append(courseButton('Open this atom in the course', () => {
+        selectAtom(selectedTopic.node_id);
+        graphPanel.hidden = true;
+        document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
+        saveChatView();
+      }, true));
+    }
     for (const topic of selectedTopic ? [selectedTopic] : graph.topics) {
       const row = document.createElement('article');
       row.className = 'graph-topic';
@@ -1929,7 +2044,7 @@ document.getElementById('graph-toggle').addEventListener('click', event => {
   document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
   event.currentTarget.setAttribute('aria-expanded', String(open));
   saveChatView();
-  if (open) { loadGraph(false); scheduleOutline(activeChat()); }
+  if (open) loadGraph(true);
 });
 document.getElementById('roadmap-toggle').addEventListener('click', event => {
   const open = roadmapPanel.hidden;

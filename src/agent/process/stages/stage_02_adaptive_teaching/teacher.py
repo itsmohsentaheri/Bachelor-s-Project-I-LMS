@@ -117,7 +117,9 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
         f"worked_examples:[string], common_mistakes:[string], summary:[string], "
         f"key_takeaways:[string], covered_atom_ids:[string], sources:"
         f"[{{atom_id:string, page:number|string, ref:string}}], limitations:string}}. "
-        f"Each content string must be at most {max_text} characters."
+        f"Write introduction and section content in readable Markdown, using short paragraphs, "
+        f"subheadings, and bullet or numbered lists where they improve clarity. Do not put the "
+        f"whole lesson into one paragraph. Each content string must be at most {max_text} characters."
     )
     user = json.dumps({
         "course": course,
