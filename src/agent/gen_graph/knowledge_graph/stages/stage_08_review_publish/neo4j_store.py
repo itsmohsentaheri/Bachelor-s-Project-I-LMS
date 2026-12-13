@@ -31,12 +31,14 @@ project's ``.env`` is honoured via python-dotenv):
 
     NEO4J_URI       default bolt://localhost:7687
     NEO4J_USERNAME  default neo4j
-    NEO4J_PASSWORD  default password
+    NEO4J_PASSWORD  required; there is no fallback credential
     NEO4J_DATABASE  default neo4j
 """
 from __future__ import annotations
 
 import os
+import atexit
+import threading
 from collections import Counter
 from contextlib import contextmanager
 from typing import Optional
@@ -47,8 +49,9 @@ load_dotenv()
 
 DEFAULT_URI = "bolt://localhost:7687"
 DEFAULT_USERNAME = "neo4j"
-DEFAULT_PASSWORD = "password"
+DEFAULT_PASSWORD = ""
 DEFAULT_DATABASE = "neo4j"
+DEFAULT_MAX_CONNECTION_POOL_SIZE = 10
 
 
 class GraphStoreError(RuntimeError):
@@ -57,13 +60,26 @@ class GraphStoreError(RuntimeError):
 
 # ----------------------------- connection -----------------------------
 
+_DRIVER = None
+_DRIVER_KEY = None
+_DRIVER_LOCK = threading.Lock()
+
 def settings() -> dict:
     """Connection settings from the environment, with local-dev defaults."""
+    try:
+        max_pool_size = int(os.getenv(
+            "NEO4J_MAX_CONNECTION_POOL_SIZE", str(DEFAULT_MAX_CONNECTION_POOL_SIZE)
+        ))
+    except ValueError as exc:
+        raise GraphStoreError("NEO4J_MAX_CONNECTION_POOL_SIZE must be an integer from 1 to 100.") from exc
+    if not 1 <= max_pool_size <= 100:
+        raise GraphStoreError("NEO4J_MAX_CONNECTION_POOL_SIZE must be an integer from 1 to 100.")
     return {
         "uri": os.getenv("NEO4J_URI", DEFAULT_URI),
         "username": os.getenv("NEO4J_USERNAME", DEFAULT_USERNAME),
         "password": os.getenv("NEO4J_PASSWORD", DEFAULT_PASSWORD),
         "database": os.getenv("NEO4J_DATABASE", DEFAULT_DATABASE),
+        "max_connection_pool_size": max_pool_size,
     }
 
 
@@ -73,29 +89,54 @@ def _short(exc: BaseException) -> str:
 
 
 def connect():
-    """Create a lazy driver; the first real query checks connectivity."""
+    """Return one reusable, lazy driver for this application process."""
     from neo4j import GraphDatabase
 
+    global _DRIVER, _DRIVER_KEY
     config = settings()
-    try:
-        driver = GraphDatabase.driver(config["uri"], auth=(config["username"], config["password"]))
-    except Exception as exc:
-        raise GraphStoreError(
-            f"Invalid Neo4j configuration ({_short(exc)}). Set NEO4J_URI, NEO4J_USERNAME "
-            "and NEO4J_PASSWORD in the project .env."
-        ) from exc
-    return driver
+    key = (config["uri"], config["username"], config["password"], config["max_connection_pool_size"])
+    with _DRIVER_LOCK:
+        if _DRIVER is not None and _DRIVER_KEY == key:
+            return _DRIVER
+        if _DRIVER is not None:
+            _DRIVER.close()
+            _DRIVER = None
+            _DRIVER_KEY = None
+        if not config["password"] or config["password"] == "replace-me":
+            raise GraphStoreError("NEO4J_PASSWORD is not configured. Set it in the project .env.")
+        try:
+            _DRIVER = GraphDatabase.driver(
+                config["uri"], auth=(config["username"], config["password"]),
+                max_connection_pool_size=config["max_connection_pool_size"],
+            )
+            _DRIVER_KEY = key
+        except Exception as exc:
+            raise GraphStoreError(
+                f"Invalid Neo4j configuration ({_short(exc)}). Set NEO4J_URI, NEO4J_USERNAME "
+                "and NEO4J_PASSWORD in the project .env."
+            ) from exc
+        return _DRIVER
+
+
+def close_driver() -> None:
+    """Close the process-wide driver during orderly application shutdown."""
+    global _DRIVER, _DRIVER_KEY
+    with _DRIVER_LOCK:
+        if _DRIVER is not None:
+            _DRIVER.close()
+            _DRIVER = None
+            _DRIVER_KEY = None
+
+
+atexit.register(close_driver)
 
 
 @contextmanager
 def open_session(database: Optional[str] = None):
-    """Context manager: one verified driver and one session, closed on exit."""
+    """Open a short-lived session on the shared process-wide driver."""
     driver = connect()
-    try:
-        with driver.session(database=database or settings()["database"]) as session:
-            yield session
-    finally:
-        driver.close()
+    with driver.session(database=database or settings()["database"]) as session:
+        yield session
 
 
 # ----------------------------- schema -----------------------------
