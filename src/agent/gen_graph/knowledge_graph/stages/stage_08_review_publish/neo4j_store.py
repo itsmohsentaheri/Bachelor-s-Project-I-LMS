@@ -73,8 +73,7 @@ def _short(exc: BaseException) -> str:
 
 
 def connect():
-    """A driver with verified connectivity (the neo4j import stays lazy: unit
-    tests run without the driver installed)."""
+    """Create a lazy driver; the first real query checks connectivity."""
     from neo4j import GraphDatabase
 
     config = settings()
@@ -84,15 +83,6 @@ def connect():
         raise GraphStoreError(
             f"Invalid Neo4j configuration ({_short(exc)}). Set NEO4J_URI, NEO4J_USERNAME "
             "and NEO4J_PASSWORD in the project .env."
-        ) from exc
-    try:
-        driver.verify_connectivity()
-    except Exception as exc:
-        driver.close()
-        raise GraphStoreError(
-            f"Could not connect to Neo4j at {config['uri']} as {config['username']!r}: "
-            f"{_short(exc)} Set NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD (and "
-            "NEO4J_DATABASE) in the project .env and make sure the server is running."
         ) from exc
     return driver
 
@@ -118,12 +108,25 @@ CONSTRAINTS = (
     "CREATE CONSTRAINT topic_identity IF NOT EXISTS "
     "FOR (t:Topic) REQUIRE (t.graph_version, t.title) IS UNIQUE",
 )
+INDEXES = (
+    "CREATE INDEX graph_source_status IF NOT EXISTS "
+    "FOR (g:GraphVersion) ON (g.source_id, g.status)",
+    "CREATE INDEX atom_graph_version IF NOT EXISTS "
+    "FOR (a:Atom) ON (a.graph_version)",
+)
 
 
 def ensure_constraints(session) -> None:
     """Idempotent uniqueness constraints (the graph-side PK equivalent)."""
     for cypher in CONSTRAINTS:
         session.run(cypher)
+    ensure_indexes(session)
+
+
+def ensure_indexes(session) -> None:
+    """Indexes used by document and atom reads; safe for existing databases."""
+    for cypher in INDEXES:
+        session.run(cypher).consume()
 
 
 # ----------------------------- reading -----------------------------

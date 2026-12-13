@@ -59,12 +59,9 @@ let onboardingError = null;
 const onboardingAutoStarted = new Set();
 let courseBusy = false;
 const pendingChats = new Set();
-const outlineRequests = new Map();
-const graphDetailsCache = new Map();
 const roadmapLoads = new Set();
 const roadmapCache = new Map();
 const planBootstraps = new Set();
-const graphDetailRequests = new Map();
 
 function cachedOutline(chat) {
   return chat?.outline?.document_id === chat.documentId ? chat.outline : null;
@@ -89,53 +86,7 @@ function roadmapKey(chat) {
 
 function scheduleOutline(chat) {
   if (!chat?.documentId) return;
-  if (cachedOutline(chat)) {
-    void preloadRoadmap(chat);
-    return;
-  }
-  if (outlineRequests.has(roadmapKey(chat))) return;
-  const schedule = () => {
-    const preload = () => {
-      void preloadOutline(chat);
-      void preloadRoadmap(chat);
-    };
-    if (window.requestIdleCallback) window.requestIdleCallback(preload, { timeout: 2000 });
-    else setTimeout(preload, 0);
-  };
-  if (document.readyState === 'complete') schedule();
-  else window.addEventListener('load', schedule, { once: true });
-}
-
-async function preloadOutline(chat, force = false) {
-  if (!chat?.documentId || (!force && cachedOutline(chat))) return;
-  const documentId = chat.documentId;
-  const key = roadmapKey(chat);
-  if (outlineRequests.has(key)) return outlineRequests.get(key);
-  const request = (async () => {
-    try {
-      const response = await fetch('/api/agent/outline', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chat.id, document_id: documentId })
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Could not load the topic names.');
-      if (chat.documentId !== documentId) return;
-      chat.outline = body.outline;
-      chat.outlineError = '';
-      saveWorkspace();
-      void preloadRoadmap(chat);
-    } catch (error) {
-      if (chat.documentId === documentId) chat.outlineError = error.message;
-    } finally {
-      outlineRequests.delete(key);
-      if (activeChatId === chat.id && chat.documentId === documentId) {
-        if (!graphPanel.hidden) renderGraphPreview();
-        if (!roadmapPanel.hidden && !roadmap) renderRoadmapPreview();
-      }
-    }
-  })();
-  outlineRequests.set(key, request);
-  return request;
+  void preloadRoadmap(chat);
 }
 
 function openFileStore() {
@@ -269,8 +220,7 @@ function selectAtom(nodeId) {
 function renderAtomNavigator() {
   const atoms = roadmap?.atoms || [];
   const currentIndex = atoms.findIndex(atom => atom.node_id === selectedAtomId);
-  const visible = Boolean(atoms.length && currentIndex >= 0 &&
-    (roadmap?.mode === 'linear' || activeChat()?.initialKnowledgeChoice === 'no' || activeChat()?.initialKnowledgeChoice === 'complete'));
+  const visible = Boolean(atoms.length && currentIndex >= 0);
   atomNavigator.hidden = !visible;
   atomFullList.hidden = !visible || !showAtomList;
   if (!visible) return;
@@ -303,7 +253,6 @@ function renderAtomNavigator() {
     button.addEventListener('click', () => selectAtom(atom.node_id));
     atomStrip.append(button);
   }
-  atomStrip.scrollLeft = Math.max(0, 3 * 119 + 56 - atomStrip.clientWidth / 2);
 }
 
 function renderAtomFullList(atoms) {
@@ -774,7 +723,7 @@ function renderGraphPreview() {
       empty.textContent = 'Choose a processed document first.';
       content.append(empty);
     }
-    if (chat?.outlineError) content.append(courseButton('Retry', () => preloadOutline(chat, true)));
+    if (chat?.outlineError) content.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
     return;
   }
   caption.textContent = `${outline.course || 'Course'} · ${outline.topics.length} topics · Select a topic for full details`;
@@ -796,7 +745,7 @@ function renderRoadmapPreview() {
   roadmapList.replaceChildren();
   if (!chat?.documentId || !outline) {
     roadmapCaption.textContent = chat?.outlineError || (chat?.documentId ? 'Loading topic names in the background…' : 'Choose a processed document to see its atoms.');
-    if (chat?.outlineError) roadmapList.append(courseButton('Retry', () => preloadOutline(chat, true)));
+    if (chat?.outlineError) roadmapList.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
     else if (chat?.documentId) roadmapList.append(loadingState('Loading atom names…'));
     return;
   }
@@ -848,10 +797,11 @@ function rememberRoadmap(chat, result) {
   if (activeChatId === chat.id && activeChat()?.documentId === chat.documentId) roadmap = result;
 }
 
-async function preloadRoadmap(chat) {
+async function preloadRoadmap(chat, force = false) {
   const documentId = chat?.documentId;
   const key = roadmapKey(chat);
-  if (!key || roadmapCache.has(key) || roadmapLoads.has(key)) return;
+  if (!key || (!force && roadmapCache.has(key)) || roadmapLoads.has(key)) return;
+  roadmapCache.delete(key);
   roadmapLoads.add(key);
   if (activeChatId === chat.id && !activeQuiz) {
     courseView.replaceChildren(loadingState('Preparing the atom list…'));
@@ -861,6 +811,21 @@ async function preloadRoadmap(chat) {
     const result = await roadmapRequest('roadmap', {}, chat);
     if (chat.documentId !== documentId || result.document_id !== documentId) return;
     rememberRoadmap(chat, result);
+    chat.outline = {
+      document_id: documentId,
+      course: result.course,
+      mode: result.mode,
+      topics: result.atoms.map(atom => ({
+        node_id: atom.node_id,
+        title: atom.title,
+        topic: atom.chapter || 'Course',
+      })),
+      chapters: (result.chapters || []).map(chapter => ({
+        title: chapter.title,
+        atom_ids: chapter.atom_ids || [],
+      })),
+    };
+    chat.outlineError = '';
     chat.courseMode = result.mode;
     const selectedId = chat.selectedAtomId;
     if (!selectedId || !result.atoms.some(atom => atom.node_id === selectedId)) {
@@ -873,6 +838,8 @@ async function preloadRoadmap(chat) {
       selectedUnitId = result.atoms.find(atom => atom.node_id === selectedAtomId)?.unit_id || null;
       renderRoadmap();
       renderCourse();
+      if (!graphPanel.hidden) loadGraph(false);
+      if (!roadmapPanel.hidden) renderRoadmapPreview();
     }
     if (result.mode === 'knowledge_graph' && ['no', 'complete'].includes(chat.initialKnowledgeChoice) &&
         result.onboarding?.status === 'not_started' && !onboardingAutoStarted.has(key)) {
@@ -880,6 +847,7 @@ async function preloadRoadmap(chat) {
       if (activeChatId === chat.id) onboardingAction('onboarding_start');
     }
   } catch (error) {
+    if (chat.documentId === documentId) chat.outlineError = error.message;
     if (activeChatId === chat.id && chat.documentId === documentId && !activeQuiz) {
       courseView.replaceChildren();
       const message = document.createElement('span');
@@ -888,6 +856,8 @@ async function preloadRoadmap(chat) {
       status.classList.add('inline-loading-error');
       status.replaceChildren(message);
       courseView.append(status);
+      if (!graphPanel.hidden) renderGraphPreview();
+      if (!roadmapPanel.hidden) renderRoadmapPreview();
     }
   } finally {
     roadmapLoads.delete(key);
@@ -1366,7 +1336,9 @@ function renderCourse() {
   if (activeQuiz) { atomNavigator.hidden = true; atomFullList.hidden = true; renderQuiz(); return; }
   const knowledgeGraph = chat.courseMode === 'knowledge_graph' || roadmap?.mode === 'knowledge_graph';
   if (knowledgeGraph && !['no', 'complete'].includes(chat.initialKnowledgeChoice)) {
-    atomNavigator.hidden = true; atomFullList.hidden = true;
+    renderAtomNavigator();
+    if (showAtomList && roadmap?.atoms?.length) { courseView.hidden = true; return; }
+    courseView.hidden = false;
     courseView.textContent = chat.initialKnowledgeChoice === 'yes'
       ? 'Complete the opening quiz to continue to the course.'
       : 'Answer the starting question above to continue.';
@@ -1635,7 +1607,6 @@ graphFileInput.addEventListener('change', async () => {
       ? 'The running server does not have the graph import route yet. Restart the LMS backend, then try again.'
       : `The server returned an unexpected response (${response.status}).`); }
     if (!response.ok) throw new Error(body.error || 'The graph import failed.');
-    graphDetailsCache.delete(body.document_id);
     const chat = createChat(file.name, body.document_id);
     chat.documentId = body.document_id;
     chat.courseMode = 'knowledge_graph';
@@ -1760,7 +1731,6 @@ processButton.addEventListener('click', async () => {
       chat.courseMode = mode;
       chat.initialKnowledgeChoice = null;
       chat.outline = null;
-      graphDetailsCache.delete(documentId);
       const existing = savedDocs.find(doc => doc.id === documentId);
       if (existing) { existing.name = item.file.name; existing.sourceUrl = item.sourceUrl; existing.mode = mode; }
       else savedDocs.unshift({ id: documentId, name: item.file.name, sourceUrl: item.sourceUrl, mode });
@@ -1871,22 +1841,19 @@ agentInput.addEventListener('keydown', event => {
   }
 });
 
-async function fetchGraphDetails(documentId) {
-  if (graphDetailsCache.has(documentId)) return graphDetailsCache.get(documentId);
-  if (graphDetailRequests.has(documentId)) return graphDetailRequests.get(documentId);
-  const request = (async () => {
-    const response = await fetch('/api/agent/graph', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ document_id: documentId })
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || 'Could not load the graph.');
-    graphDetailsCache.set(documentId, body.graph);
-    return body.graph;
-  })();
-  graphDetailRequests.set(documentId, request);
-  try { return await request; }
-  finally { graphDetailRequests.delete(documentId); }
+function graphFromRoadmap(data) {
+  const atoms = data?.atoms || [];
+  const titles = new Map(atoms.map(atom => [atom.node_id, atom.title]));
+  const prerequisites = [];
+  for (const atom of atoms) {
+    for (const prerequisite of (Array.isArray(atom.prerequisites) ? atom.prerequisites : [])) {
+      const id = typeof prerequisite === 'string' ? prerequisite : prerequisite?.node_id;
+      const title = titles.get(id) || (typeof prerequisite === 'object' ? prerequisite?.title : null);
+      if (title) prerequisites.push({ prerequisite: title, topic: atom.title });
+    }
+  }
+  return { course: data?.course, topics: atoms.map(atom => ({ node_id: atom.node_id, title: atom.title,
+    topic: atom.chapter || atom.objective || '', learning_objective: atom.objective || '' })), prerequisites };
 }
 
 async function loadGraph(showErrors = true, selectedNodeId = null) {
@@ -1898,10 +1865,15 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
     caption.textContent = 'Select a processed document to inspect its topics and prerequisites.';
     return;
   }
-  caption.textContent = 'Loading full graph details…';
-  content.replaceChildren(loadingState('Loading graph details…'));
+  const data = roadmapCache.get(roadmapKey(chat));
+  if (!data) {
+    caption.textContent = 'Loading graph topics…';
+    content.replaceChildren(loadingState('Loading graph topics…'));
+    void preloadRoadmap(chat);
+    return;
+  }
   try {
-    const graph = await fetchGraphDetails(chat.documentId);
+    const graph = graphFromRoadmap(data);
     if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
     const selectedTopic = graph.topics.find(topic => topic.node_id === selectedNodeId);
     const edges = selectedTopic ? graph.prerequisites.filter(edge => edge.topic === selectedTopic.title || edge.prerequisite === selectedTopic.title) : graph.prerequisites;
@@ -1935,16 +1907,8 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
     content.replaceChildren(list);
   } catch (error) {
     if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
-    if (cachedOutline(chat)) {
-      renderGraphPreview();
-      caption.textContent = showErrors ? error.message : 'Full graph details are not available yet.';
-      return;
-    }
-    content.innerHTML = '';
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = showErrors ? error.message : 'Graph is not available yet.';
-    content.append(empty);
+    renderGraphPreview();
+    caption.textContent = showErrors ? error.message : 'Graph is not available yet.';
   }
 }
 
@@ -1965,7 +1929,7 @@ document.getElementById('graph-toggle').addEventListener('click', event => {
   document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
   event.currentTarget.setAttribute('aria-expanded', String(open));
   saveChatView();
-  if (open) { renderGraphPreview(); scheduleOutline(activeChat()); }
+  if (open) { loadGraph(false); scheduleOutline(activeChat()); }
 });
 document.getElementById('roadmap-toggle').addEventListener('click', event => {
   const open = roadmapPanel.hidden;

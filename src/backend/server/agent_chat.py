@@ -61,8 +61,10 @@ def main() -> None:
     load_dotenv(project / ".env")
     request = json.load(sys.stdin)
     document_id = request.get("document_id")
-    authorized = authorize_document(document_id)
-    if request.get('action') == 'outline':
+    action = request.get('action')
+    graph_read = action in ('outline', 'graph', 'roadmap')
+    authorized = authorize_document(document_id, allow_graph_only=graph_read)
+    if action == 'outline':
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
             raise ValueError('A valid chat id is required for the outline.')
@@ -120,7 +122,7 @@ def main() -> None:
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
     if request.get("action") == "graph":
-        result = dispatch_tool("read_graph", {}, document_id)
+        result = dispatch_tool("read_graph", {}, document_id, allow_graph_only=True)
         print(json.dumps({"ok": True, "graph": result}, ensure_ascii=False))
         return
 

@@ -59,15 +59,15 @@ def main() -> None:
         _fail("The project package is not importable from this Python. Run the server with the project's virtualenv or set PYTHON to it.")
     try:
         with neo4j_store.open_session() as session:
-            stats = neo4j_store.graph_stats(session)
+            neo4j_store.ensure_indexes(session)
+            session.run("RETURN 1 AS ready").single()
     except neo4j_store.GraphStoreError as exc:
         _fail(f"Neo4j: {str(exc)[:200]}")
     except Exception as exc:
         first = str(exc).strip().splitlines()[0] if str(exc).strip() else "connection failed"
         _fail(f"Neo4j query failed: {first[:160]}")
 
-    print(f"ok: PostgreSQL reachable, "
-          f"neo4j {stats['atoms']} atoms / {stats['edges']} edges in {stats['versions']} versions")
+    print("ok: PostgreSQL and Neo4j are reachable")
 
 
 if __name__ == "__main__":

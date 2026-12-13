@@ -35,7 +35,7 @@ def allowed_tools() -> set[str]:
     return {name.strip() for name in configured.split(",") if name.strip() in DEFAULT_ALLOWED_TOOLS}
 
 
-def authorize_document(document_id: str) -> dict[str, Any]:
+def authorize_document(document_id: str, allow_graph_only: bool = False) -> dict[str, Any]:
     """Verify that a document has stored chunks or a published graph."""
     if not isinstance(document_id, str) or not re.fullmatch(r"[a-f0-9]{64}", document_id):
         raise PermissionError("This document is not available to the agent.")
@@ -44,6 +44,8 @@ def authorize_document(document_id: str) -> dict[str, Any]:
 
     title = chunk_store.document_title(document_id)
     if title is None and not chunk_store.has_document(document_id):
+        if allow_graph_only:
+            return {"document_id": document_id, "title": "Imported graph"}
         from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
         with neo4j_store.open_session() as session:
@@ -64,35 +66,33 @@ def _load_graph(document_id: str) -> dict[str, Any]:
     with neo4j_store.open_session() as session:
         graph = session.run(
             "MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'}) "
-            "RETURN g.version AS version, g.course AS course, g.mode AS mode "
-            "ORDER BY g.version DESC LIMIT 1",
+            "WITH g ORDER BY g.version DESC LIMIT 1 "
+            "CALL { WITH g "
+            "  OPTIONAL MATCH (a:Atom {graph_version: g.version}) "
+            "  WITH a ORDER BY coalesce(a.toc_order, 2147483647), a.title "
+            "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
+            "    node_id: a.node_id, title: a.title, learning_objective: a.learning_objective, "
+            "    topic: a.parent_topic, chunk_ids: a.source_ref, toc_order: a.toc_order, "
+            "    difficulty_weight: a.difficulty_weight, estimated_time_min: a.estimated_time_min, "
+            "    type: a.type, misconceptions: a.misconceptions } END) AS topics "
+            "} "
+            "CALL { WITH g "
+            "  OPTIONAL MATCH (a:Atom {graph_version: g.version})-[r:PREREQUISITE_OF]->(b:Atom {graph_version: g.version}) "
+            "  WITH a, r, b ORDER BY a.title, b.title "
+            "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
+            "    prerequisite: a.title, topic: b.title, prerequisite_id: a.node_id, "
+            "    dependent_id: b.node_id, rationale: r.rationale } END) AS prerequisites "
+            "} "
+            "RETURN g.version AS version, g.course AS course, g.mode AS mode, topics, prerequisites",
             source_id=document_id,
         ).single()
         if graph is None:
             raise LookupError("No published knowledge graph is available for this document yet.")
-        version = int(graph["version"])
-        topics = [dict(record) for record in session.run(
-            "MATCH (a:Atom {graph_version: $version}) "
-            "RETURN a.node_id AS node_id, a.title AS title, "
-            "a.learning_objective AS learning_objective, a.parent_topic AS topic, "
-            "a.source_ref AS chunk_ids, a.toc_order AS toc_order, "
-            "a.difficulty_weight AS difficulty_weight, "
-            "a.estimated_time_min AS estimated_time_min, "
-            "a.type AS type, a.misconceptions AS misconceptions "
-            "ORDER BY coalesce(a.toc_order, 2147483647), a.title",
-            version=version,
-        )]
-        edges = [dict(record) for record in session.run(
-            "MATCH (a:Atom {graph_version: $version})-[r:PREREQUISITE_OF]->"
-            "(b:Atom {graph_version: $version}) "
-            "RETURN a.title AS prerequisite, b.title AS topic, "
-            "a.node_id AS prerequisite_id, b.node_id AS dependent_id, "
-            "r.rationale AS rationale "
-            "ORDER BY a.title, b.title",
-            version=version,
-        )]
-        return {"document_id": document_id, "version": version, "course": graph["course"],
-                "mode": graph["mode"] or "knowledge_graph", "topics": topics, "prerequisites": edges}
+        topics = [dict(row) for row in graph["topics"] if row]
+        edges = [dict(row) for row in graph["prerequisites"] if row]
+        return {"document_id": document_id, "version": int(graph["version"]),
+                "course": graph["course"], "mode": graph["mode"] or "knowledge_graph",
+                "topics": topics, "prerequisites": edges}
 
 
 def load_outline(document_id: str, chat_id: str) -> dict[str, Any]:
@@ -182,11 +182,12 @@ def _read_chat_file(chat_id: str, document_id: str, filename: str) -> dict[str, 
     return {"available": True, "document_id": document_id, "content": content}
 
 
-def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: str, chat_id: str | None = None) -> Any:
+def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: str,
+                  chat_id: str | None = None, allow_graph_only: bool = False) -> Any:
     """Apply backend capability and document policy before reading any data."""
     if name not in allowed_tools():
         raise PermissionError("The backend has not enabled this tool for the agent.")
-    authorize_document(authorized_document_id)
+    authorize_document(authorized_document_id, allow_graph_only=allow_graph_only or name == "read_graph")
     requested_id = arguments.get("document_id")
     if requested_id is not None and requested_id != authorized_document_id:
         raise PermissionError("The agent can only access the document selected for this chat.")

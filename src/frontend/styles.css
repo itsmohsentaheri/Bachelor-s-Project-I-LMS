@@ -123,9 +123,9 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .atom-navigator { padding: 11px 15px 13px; border-bottom: 1px solid #e8ebf1; background: #fff; }
 .atom-navigator-heading, .atom-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; color: #4f5e7a; font-size: 11px; }
 .atom-navigator-heading button, .atom-list-heading button { min-height: 30px; padding: 5px 10px; }
-.atom-strip { display: flex; justify-content: flex-start; gap: 7px; overflow-x: auto; padding: 2px 2px 5px; scroll-behavior: smooth; }
+.atom-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; padding: 2px 2px 5px; }
 .atom-strip[hidden] { display: none; }
-.atom-stop-placeholder, .atom-navigator .atom-stop { flex: 0 0 112px; width: 112px; min-height: 45px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atom-stop-placeholder, .atom-navigator .atom-stop { box-sizing: border-box; min-width: 0; width: 100%; min-height: 45px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .atom-stop-placeholder { display: block; }
 .atom-navigator .atom-stop { border-color: #e5e8ee; color: #4d5666; }
 .atom-navigator .atom-stop.current { border-color: #4267d5; background: #4267d5; color: #fff; box-shadow: 0 2px 8px #4267d533; }
