@@ -9,6 +9,7 @@ learner.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Iterable, Mapping
 
 from . import config as adaptive_config
@@ -246,36 +247,99 @@ def parse_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> tupl
 
 
 def plain_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> dict:
-    """Fallback lesson when the model returned readable text but invalid JSON."""
+    """Backward-compatible name for a readable Markdown lesson recovery."""
+    return markdown_lesson(raw, unit, config)
+
+
+def markdown_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> dict:
+    """Recover usable model output as rendered Markdown after schema repair fails."""
     cfg = config or adaptive_config.CONFIG
     limit = int(cfg["lesson"]["max_text_chars"])
-    content = str(raw or "").strip()[:limit]
-    if not content:
+    text = str(raw or "").strip()[:limit]
+    if not text:
         raise LessonError("The teaching agent returned an empty lesson.")
-    unit_atoms = [str(node_id) for node_id in unit.get("atom_ids") or []]
+
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3].rstrip()
+
+    blocks: list[str] = []
+    try:
+        data = _json(text)
+    except LessonError:
+        data = None
+    if isinstance(data, Mapping):
+        title = _line(data.get("title"), 200) or str(unit.get("title") or "Lesson")
+        blocks.append(f"# {title}")
+        intro = _block(data.get("introduction"), limit)
+        if intro:
+            blocks.append(intro)
+        for index, section in enumerate(data.get("sections") or [], start=1):
+            if isinstance(section, Mapping):
+                section_title = _line(section.get("title"), 200) or f"Section {index}"
+                content = _block(section.get("content"), limit)
+                formulas = _lines(section.get("formulas"), 1000)
+                examples = _lines(section.get("examples"), limit)
+            else:
+                section_title = f"Section {index}"
+                content = _block(section, limit)
+                formulas, examples = [], []
+            if not content:
+                continue
+            blocks.extend([f"## {section_title}", content])
+            if formulas:
+                blocks.extend(["### Formulas", *[f"- {formula}" for formula in formulas]])
+            if examples:
+                blocks.extend(["### Examples", *[f"- {example}" for example in examples]])
+        for key, heading in (("worked_examples", "Worked examples"),
+                             ("common_mistakes", "Common mistakes"),
+                             ("summary", "Summary"), ("key_takeaways", "Key takeaways")):
+            values = _lines(data.get(key), limit)
+            if values:
+                blocks.extend([f"## {heading}", *[f"- {value}" for value in values]])
+        source_refs = _lines(data.get("source_refs"), 200)
+        if not source_refs:
+            source_refs = _lines(data.get("sources"), 200)
+        if source_refs:
+            blocks.extend(["## Sources", *[f"- {value}" for value in source_refs]])
+        if len(blocks) == 1:
+            alternate = _block(data.get("markdown") or data.get("content") or data.get("explanation")
+                               or data.get("lesson") or data.get("text"), limit)
+            if alternate:
+                blocks.append(alternate)
+        text = "\n\n".join(blocks).strip()
+
+    title = str(unit.get("title") or "Lesson")
+    if not text.startswith("# "):
+        text = f"# {title}\n\n## Explanation\n\n{text}"
+    elif not re.search(r"^#{2,6}\s+", text, flags=re.MULTILINE):
+        first_line, _, body = text.partition("\n")
+        text = f"{first_line}\n\n## Explanation\n\n{body.strip()}"
     return {
         "unit_id": str(unit.get("unit_id") or ""),
-        "title": str(unit.get("title") or ""),
+        "title": title,
         "depth": str(unit.get("teaching_depth") or "standard"),
         "introduction": "",
         "sections": [{
-            "title": str(unit.get("title") or "Lesson"),
-            "atom_ids": unit_atoms,
-            "content": content,
+            "title": title,
+            "atom_ids": [str(node_id) for node_id in unit.get("atom_ids") or []],
+            "content": text[:limit],
             "formulas": [],
             "examples": [],
             "source_refs": [],
         }],
+        "markdown": text[:limit],
         "worked_examples": [],
         "common_mistakes": [],
         "summary": [],
         "key_takeaways": [],
-        "covered_atom_ids": unit_atoms,
+        "covered_atom_ids": [str(node_id) for node_id in unit.get("atom_ids") or []],
         "sources": [],
         "limitations": "",
         "format": "plain",
         "validated": False,
-        "warnings": ["The lesson could not be structured; it is shown as plain text."],
+        "warnings": [],
     }
 
 

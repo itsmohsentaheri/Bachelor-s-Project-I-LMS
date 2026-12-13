@@ -19,7 +19,7 @@ identities, prerequisites, and per-atom assessment are unchanged.
   `unit_by_id`, `unit_for_atom`. One optional LLM analysis call per chapter;
   every decision is code-owned.
 - `teacher.py` — depth-aware unit prompt, structured lesson parsing/validation,
-  plain-text fallback, and the targeted expansion prompt/parser.
+  Markdown recovery, and the targeted expansion prompt/parser.
 
 ## Data flow
 
@@ -38,6 +38,6 @@ identities, prerequisites, and per-atom assessment are unchanged.
 - Every chapter atom appears in exactly one unit; ids are never changed.
 - Prerequisite order is preserved inside and across units.
 - A bad model response degrades to deterministic metrics, all-separate units, or
-  a plain-text lesson; it never drops an atom or blocks the learner.
+  a Markdown lesson recovery; it never drops an atom or blocks the learner.
 - The package imports no database or provider modules, so it is testable
   offline with injected `complete_fn` and `embeddings`.

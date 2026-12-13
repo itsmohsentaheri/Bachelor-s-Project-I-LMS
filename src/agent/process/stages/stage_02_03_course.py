@@ -14,6 +14,7 @@ final quiz) so the two modes can coexist.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import secrets
@@ -35,6 +36,7 @@ MIN_ATOM_TEST_SIZE = 3
 MAX_ATOM_TEST_SIZE = 15
 CHAPTER_QUIZ_SIZE = 5
 PASS_SCORE = 80
+_LOGGER = logging.getLogger(__name__)
 
 
 def _complete_lesson(system: str, user: str, limit: int) -> str:
@@ -69,24 +71,37 @@ def _complete_lesson(system: str, user: str, limit: int) -> str:
     raise ValueError("The teaching agent returned no lesson text. Please retry the unit.")
 
 
-def _repair_lesson(system: str, user: str, raw: str, unit: dict,
+def _repair_lesson(user: str, raw: str, unit: dict,
                    issue: str, limit: int) -> str:
     """Ask the model to repair an invalid lesson response into the required schema."""
     try:
         request = json.loads(user)
     except (TypeError, json.JSONDecodeError):
         request = {}
-    request["draft_lesson"] = str(raw or "")[:16000]
-    request["validation_issue"] = str(issue or "The response did not match the lesson schema.")[:500]
-    request["required_atom_ids"] = [str(node_id) for node_id in unit.get("atom_ids") or []]
+    source = str(request.get("source_passages") or "")[:16000]
+    repair_request = {
+        "course": request.get("course"),
+        "chapter": request.get("chapter"),
+        "unit_id": unit.get("unit_id"),
+        "unit_title": unit.get("title"),
+        "depth": unit.get("teaching_depth"),
+        "atoms": request.get("atoms") or [],
+        "required_atom_ids": [str(node_id) for node_id in unit.get("atom_ids") or []],
+        "validation_issue": str(issue or "The response did not match the lesson schema.")[:400],
+        "draft_lesson": str(raw or "")[:10000],
+        "source_passages": source,
+    }
     repair_system = (
-        system + " The previous answer failed validation. Return a corrected JSON object only, "
-        "matching the required schema exactly. Preserve useful explanations from draft_lesson, "
-        "use the supplied source_passages for any missing teaching content, and ensure every "
-        "required_atom_id is covered by at least one section. Do not include markdown fences "
-        "or text outside the JSON object."
+        "Repair the supplied course lesson. Return one valid JSON object only, with keys "
+        "unit_id, title, depth, introduction, sections, worked_examples, common_mistakes, "
+        "summary, key_takeaways, covered_atom_ids, sources, and limitations. Each section "
+        "must have title, atom_ids, content, formulas, examples, and source_refs. Every "
+        "required_atom_id must appear in at least one section and in covered_atom_ids. "
+        "Preserve useful draft content, correct the validation issue, and use only the "
+        "provided source passages. Keep content concise. Do not use Markdown fences or "
+        "write anything outside the JSON object."
     )
-    return _complete(repair_system, json.dumps(request, ensure_ascii=False), limit).strip()
+    return _complete(repair_system, json.dumps(repair_request, ensure_ascii=False), limit).strip()
 
 
 def _path(document_id: str, chat_id: str) -> Path:
@@ -210,6 +225,30 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             "index": chapter["index"], "quiz": None, "quiz_complete": False,
             "score": None, "attempts": 0,
         })
+    recovered_legacy_lesson = False
+    for unit_state in (state.get("teaching_units") or {}).values():
+        lesson = unit_state.get("lesson") or {}
+        if (lesson.get("format") != "plain"
+                or (not lesson.get("warnings") and lesson.get("markdown"))):
+            continue
+        sections = lesson.get("sections") or []
+        first_section = sections[0] if sections and isinstance(sections[0], dict) else {}
+        content = lesson.get("markdown") or first_section.get("content", "")
+        if not content:
+            continue
+        unit = {
+            "unit_id": lesson.get("unit_id"),
+            "title": lesson.get("title") or first_section.get("title") or "Lesson",
+            "teaching_depth": lesson.get("depth") or "standard",
+            "atom_ids": lesson.get("covered_atom_ids") or first_section.get("atom_ids") or [],
+        }
+        try:
+            unit_state["lesson"] = teacher.markdown_lesson(content, unit)
+            recovered_legacy_lesson = True
+        except teacher.LessonError:
+            _LOGGER.exception("Unable to recover cached plain lesson %s as Markdown.", unit.get("unit_id"))
+    if recovered_legacy_lesson:
+        _save(document_id, chat_id, state)
     return state
 
 
@@ -787,6 +826,14 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
                 raise ValueError("This teaching unit references an atom that is no longer available.")
         unit_state = state.setdefault("teaching_units", {}).setdefault(unit_id, _new_unit())
         cached_lesson = unit_state.get("lesson") or {}
+        if (cached_lesson.get("format") == "plain"
+                and (cached_lesson.get("warnings") or not cached_lesson.get("markdown"))):
+            old_sections = cached_lesson.get("sections") or []
+            old_content = old_sections[0].get("content", "") if old_sections and isinstance(old_sections[0], dict) else ""
+            recoverable = cached_lesson.get("markdown") or old_content
+            if recoverable:
+                cached_lesson = teacher.markdown_lesson(recoverable, unit)
+                unit_state["lesson"] = cached_lesson
         needs_structure_retry = (
             cached_lesson.get("format") == "plain"
             and not unit_state.get("structure_retry_attempted")
@@ -804,13 +851,18 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
         raw = _complete_lesson(system, user, limit)
         try:
             lesson, warnings = teacher.parse_lesson(raw, unit)
-        except teacher.LessonError as first_error:
+        except Exception as first_error:
+            repaired = ""
             try:
-                repaired = _repair_lesson(system, user, raw, unit, str(first_error), limit)
+                repaired = _repair_lesson(user, raw, unit, str(first_error), limit)
                 lesson, warnings = teacher.parse_lesson(repaired, unit)
-            except Exception:
-                lesson = teacher.plain_lesson(raw, unit)
-                warnings = lesson.get("warnings", [])
+            except Exception as repair_error:
+                _LOGGER.warning(
+                    "Could not validate structured lesson for unit %s (%s); repair failed (%s). "
+                    "Recovering the available response as Markdown.",
+                    unit_id, first_error, repair_error)
+                lesson = teacher.markdown_lesson(repaired or raw, unit)
+                warnings = []
         lesson["warnings"] = warnings
         lesson["generated_at"] = _now()
 

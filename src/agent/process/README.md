@@ -23,8 +23,9 @@ original one-atom lesson path exactly.
   into units, and picks a depth and duration. Plans are versioned by graph
   version and learner-profile revision.
 - **Teaching:** `teach_unit` retrieves sources for every atom in the unit and
-  asks for a structured, source-grounded lesson; invalid JSON degrades to a
-  plain-text lesson instead of blocking the learner.
+  asks for a structured, source-grounded lesson; invalid output gets one concise
+  repair attempt, then recovers as rendered Markdown instead of showing a false
+  plain-text warning or blocking the learner.
 - **Assessment:** atom tests stay independent. A unit completes only when all of
   its atoms pass; chapter and final quizzes are unchanged.
 - **Adaptation:** `expand_atom` gives extra help only to atoms below the pass
