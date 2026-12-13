@@ -1415,6 +1415,7 @@ function renderUnitCourse(atom, chapter, unit) {
   if (atom.expansion) renderExpansion(card, atom.expansion);
   if (atom.test) {
     const form = document.createElement('div'); form.className = 'atom-test';
+    const testHeading = document.createElement('h3'); testHeading.textContent = `Atom test · ${atom.test.questions.length} questions`; form.append(testHeading);
     atom.test.questions.forEach((q, qIndex) => {
       const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${qIndex + 1}. ${q.question}`; block.append(legend);
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
@@ -1531,6 +1532,7 @@ function renderCourse() {
   card.append(controls);
   if (atom.test) {
     const form = document.createElement('div'); form.className = 'atom-test';
+    const testHeading = document.createElement('h3'); testHeading.textContent = `Atom test · ${atom.test.questions.length} questions`; form.append(testHeading);
     atom.test.questions.forEach((q, index) => {
       const block = document.createElement('fieldset'); const legend = document.createElement('legend'); legend.textContent = `${index + 1}. ${q.question}`; block.append(legend);
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }

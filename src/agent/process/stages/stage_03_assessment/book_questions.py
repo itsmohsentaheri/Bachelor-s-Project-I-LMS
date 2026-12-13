@@ -18,6 +18,7 @@ CompleteFn = Callable[[str, str, int], str]
 
 MAX_QUESTION_CHARS = 400
 MAX_SOURCE_CHARS = 22000
+MAX_TEST_QUESTIONS = 15
 
 # ``chunk_pdf`` collapses every page to a single line, so extraction works on
 # sentences and numbered items rather than on lines.
@@ -44,6 +45,11 @@ _QUESTION_OPENERS = re.compile(
 
 def _clean(text: str) -> str:
     return " ".join(str(text or "").split()).strip()
+
+
+def _response_tokens(count: int) -> int:
+    """Give larger adaptive tests enough room for complete MCQ JSON."""
+    return min(10000, 3500 + max(0, int(count) - 5) * 450)
 
 
 def _norm(text: str) -> str:
@@ -142,7 +148,7 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
         "book_text": source_text[:MAX_SOURCE_CHARS],
     }, ensure_ascii=False)
     try:
-        data = _json(complete_fn(system, user, 3500))
+        data = _json(complete_fn(system, user, _response_tokens(count)))
     except Exception:
         return []
 
@@ -172,7 +178,8 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
         "You are an assessment agent. Only when the book provides too few usable questions, "
         "create multiple-choice questions using ONLY the "
         "supplied book text. Do not use outside knowledge and do not invent facts. "
-        f"Create up to {count} varied questions that check understanding of the topic. "
+        f"Create up to {count} distinct questions that check understanding of the topic. "
+        "Use the full requested count when the supplied passage supports that many distinct questions; "
         "Return JSON only: {questions:[{question:string, options:{A:string,B:string,"
         "C:string,D:string}, answer:string, explanation:string}]}. Each question has "
         "exactly four options and one correct answer letter."
@@ -183,7 +190,7 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
         "book_text": source_text[:MAX_SOURCE_CHARS],
     }, ensure_ascii=False)
     try:
-        data = _json(complete_fn(system, user, 3500))
+        data = _json(complete_fn(system, user, _response_tokens(count)))
     except Exception:
         return []
 
@@ -199,7 +206,7 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
 def build_questions(source_text: str, book_text: str, complete_fn: CompleteFn,
                     count: int = 3, topic_title: str = "") -> list[dict]:
     """Prefer the book's own questions, then fill gaps from the book's text."""
-    count = max(1, min(int(count), 10))
+    count = max(1, min(int(count), MAX_TEST_QUESTIONS))
     candidates = find_book_questions(book_text or source_text, limit=max(count * 3, 12))
     questions = _book_mcqs(candidates, book_text or source_text, complete_fn, count, topic_title)
     if len(questions) < count:

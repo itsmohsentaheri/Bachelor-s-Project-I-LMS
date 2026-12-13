@@ -31,7 +31,8 @@ from user_path import update_user_path
 
 _LOCK = RLock()
 
-ATOM_TEST_SIZE = 3
+MIN_ATOM_TEST_SIZE = 3
+MAX_ATOM_TEST_SIZE = 15
 CHAPTER_QUIZ_SIZE = 5
 PASS_SCORE = 80
 
@@ -583,10 +584,22 @@ def _chapter_source(document_id: str, chapter: dict) -> str:
 def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear: bool) -> list[dict]:
     source = _source(document_id, topic)
     book_text = _chapter_source(document_id, chapter) if linear and chapter else source
+    word_count = len(re.findall(r"\b[\w'-]+\b", source))
+    content_count = (word_count + 149) // 150
+    try:
+        time_count = (max(0, int(topic.get("estimated_time_min") or 0)) + 4) // 5
+    except (TypeError, ValueError):
+        time_count = 0
+    try:
+        difficulty_count = (max(0, int(topic.get("difficulty_weight") or 0)) * 3 + 3) // 4
+    except (TypeError, ValueError):
+        difficulty_count = 0
+    question_count = min(MAX_ATOM_TEST_SIZE, max(
+        MIN_ATOM_TEST_SIZE, content_count, time_count, difficulty_count))
     questions = book_questions.build_questions(
-        source, book_text, _complete, ATOM_TEST_SIZE, topic["title"])
-    if len(questions) != ATOM_TEST_SIZE:
-        raise ValueError("The assessment agent could not prepare three valid questions. Please retry.")
+        source, book_text, _complete, question_count, topic["title"])
+    if len(questions) < MIN_ATOM_TEST_SIZE:
+        raise ValueError("The assessment agent could not prepare enough valid questions. Please retry.")
     return questions
 
 
