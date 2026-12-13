@@ -24,6 +24,8 @@ const agentDocument = document.getElementById('agent-document');
 const agentSend = document.getElementById('agent-send');
 const filesPanel = document.getElementById('files-panel');
 const startQuizButton = document.getElementById('start-quiz');
+const knowledgeCheck = document.getElementById('knowledge-check');
+const knowledgeSkipped = document.getElementById('knowledge-skipped');
 const graphFileInput = document.getElementById('graph-file-input');
 const graphImportButton = document.getElementById('graph-import-button');
 const graphPanel = document.getElementById('graph-panel');
@@ -211,8 +213,37 @@ function renderAgentMessages() {
   }
   agentDocument.value = chat?.documentId || '';
   agentSend.disabled = !chat?.documentId || pendingChats.has(chat.id);
-  startQuizButton.disabled = !chat?.documentId;
+  renderKnowledgeCheck();
 }
+
+function renderKnowledgeCheck() {
+  const chat = activeChat();
+  const hasDocument = Boolean(chat?.documentId);
+  const choice = chat?.initialKnowledgeChoice;
+  const quizActive = Boolean(chat?.quiz && !chat.quiz.error);
+  const linearCourse = chat?.courseMode === 'linear' || roadmap?.mode === 'linear';
+  knowledgeCheck.hidden = !hasDocument || linearCourse || choice === 'yes' || choice === 'no' || quizActive;
+  knowledgeSkipped.hidden = !hasDocument || linearCourse || choice !== 'no';
+  startQuizButton.hidden = !hasDocument || linearCourse || choice !== 'yes' || quizActive;
+  startQuizButton.disabled = !hasDocument || quizActive;
+}
+
+document.getElementById('knowledge-yes').addEventListener('click', () => {
+  const chat = activeChat();
+  if (!chat?.documentId) return;
+  chat.initialKnowledgeChoice = 'yes';
+  saveWorkspace();
+  renderKnowledgeCheck();
+  startQuiz(false);
+});
+
+document.getElementById('knowledge-no').addEventListener('click', () => {
+  const chat = activeChat();
+  if (!chat?.documentId) return;
+  chat.initialKnowledgeChoice = 'no';
+  saveWorkspace();
+  renderKnowledgeCheck();
+});
 
 function activateChat(id, initial = false) {
   if (!chats.some(chat => chat.id === id)) return;
@@ -1114,6 +1145,7 @@ function renderCourse() {
   if (activeQuiz) { renderQuiz(); return; }
   if (!roadmap) { courseView.textContent = 'Open Roadmap to load your course.'; return; }
   const linear = roadmap.mode === 'linear';
+  renderKnowledgeCheck();
   const onboardingState = roadmap.onboarding || {};
   const chaptersMode = linear || onboardingState.status === 'complete';
   startQuizButton.hidden = true;
@@ -1468,11 +1500,13 @@ processButton.addEventListener('click', async () => {
     const chat = chats.find(entry => entry.id === item.chatId);
     if (chat && documentId) {
       chat.documentId = documentId;
+      chat.courseMode = mode;
+      chat.initialKnowledgeChoice = null;
       chat.outline = null;
       graphDetailsCache.delete(documentId);
       const existing = savedDocs.find(doc => doc.id === documentId);
-      if (existing) { existing.name = item.file.name; existing.sourceUrl = item.sourceUrl; }
-      else savedDocs.unshift({ id: documentId, name: item.file.name, sourceUrl: item.sourceUrl });
+      if (existing) { existing.name = item.file.name; existing.sourceUrl = item.sourceUrl; existing.mode = mode; }
+      else savedDocs.unshift({ id: documentId, name: item.file.name, sourceUrl: item.sourceUrl, mode });
       saveWorkspace();
       renderDocumentOptions();
       if (activeChatId === processingChatId) {
@@ -1523,13 +1557,16 @@ agentDocument.addEventListener('change', () => {
   if (!chat) return;
   chat.documentId = agentDocument.value;
   const doc = savedDocs.find(entry => entry.id === chat.documentId);
+  chat.courseMode = doc?.mode || null;
   if (doc && (!chat.title || chat.title === 'New chat')) chat.title = doc.name;
   saveWorkspace();
   renderChats();
   renderAgentMessages();
   roadmap = null; selectedAtomId = null; atomResult = null; activeQuiz = null;
   chat.quiz = null; chat.selectedAtomId = null;
+  chat.initialKnowledgeChoice = null;
   saveWorkspace();
+  renderKnowledgeCheck();
   renderCourse();
   renderGraphPreview();
   renderRoadmapPreview();
