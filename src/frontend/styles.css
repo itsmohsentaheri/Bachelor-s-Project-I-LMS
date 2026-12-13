@@ -20,6 +20,9 @@ button { font: inherit; }
 .top-panel { position: absolute; z-index: 5; top: 66px; right: 24px; width: min(490px, calc(100vw - 32px)); max-height: min(70vh, 620px); padding: 17px; overflow: auto; border: 1px solid #e5e8ee; border-radius: 10px; background: #fff; box-shadow: 0 12px 34px #1d2b471c; }
 .top-panel[hidden] { display: none; }
 .graph-content { display: grid; gap: 8px; }
+.inline-loading { min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px; border: 1px solid #eceef2; border-radius: 7px; background: #fafbfe; color: #687386; font-size: 12px; }
+.inline-loading .message-spinner { width: 14px; height: 14px; }
+.inline-loading-error { justify-content: flex-start; color: #a03a35; background: #fdf7f6; }
 .graph-topic-list { display: grid; gap: 7px; }
 .graph-topic { padding: 10px 11px; border: 1px solid #eceef2; border-radius: 7px; background: #fcfcfd; }
 .graph-preview-topic { width: 100%; color: #353c48; text-align: left; font-size: 12px; cursor: pointer; }

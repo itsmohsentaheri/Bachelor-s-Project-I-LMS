@@ -36,7 +36,7 @@ def allowed_tools() -> set[str]:
 
 
 def authorize_document(document_id: str) -> dict[str, Any]:
-    """Verify that a document has stored chunks and a frozen graph."""
+    """Verify that a document has stored chunks or a published graph."""
     if not isinstance(document_id, str) or not re.fullmatch(r"[a-f0-9]{64}", document_id):
         raise PermissionError("This document is not available to the agent.")
 
@@ -44,7 +44,17 @@ def authorize_document(document_id: str) -> dict[str, Any]:
 
     title = chunk_store.document_title(document_id)
     if title is None and not chunk_store.has_document(document_id):
-        raise PermissionError("This document is not available to the agent.")
+        from knowledge_graph.stages.stage_08_review_publish import neo4j_store
+
+        with neo4j_store.open_session() as session:
+            graph = session.run(
+                "MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'}) "
+                "RETURN g.course AS course ORDER BY g.version DESC LIMIT 1",
+                source_id=document_id,
+            ).single()
+        if graph is None:
+            raise PermissionError("This document is not available to the agent.")
+        title = graph["course"]
     return {"document_id": document_id, "title": title or "Uploaded document"}
 
 
