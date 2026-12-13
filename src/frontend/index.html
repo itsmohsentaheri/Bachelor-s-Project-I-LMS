@@ -30,7 +30,17 @@
         </section>
         <section class="workspace">
           <section class="agent-chat" aria-labelledby="agent-title">
-            <div class="agent-heading"><div><h2 id="agent-title">Course</h2><p>Follow the roadmap for lessons and tests. Use chat when you need help.</p></div><div class="agent-actions"><button id="help-toggle" type="button" aria-expanded="false">Need help? Open chat</button><div id="knowledge-check" class="knowledge-check" hidden><span>Do you already know anything about this topic?</span><button id="knowledge-yes" type="button">Yes, quiz me</button><button id="knowledge-no" type="button">No, start learning</button></div><button id="start-quiz" type="button" disabled hidden>Opening quiz</button><span id="knowledge-skipped" hidden>Starting with lessons</span><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
+            <div class="agent-heading"><div><h2 id="agent-title">Course</h2><p>Follow the roadmap for lessons and tests. Use chat when you need help.</p></div><div class="agent-actions"><button id="help-toggle" type="button" aria-expanded="false">Need help? Open chat</button><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
+            <section id="learning-start" class="learning-start" hidden aria-labelledby="knowledge-question">
+              <h3 id="knowledge-question">Do you know this topic already?</h3>
+              <p>Tell us where to begin. If you know some of it, take a short opening quiz. If it is new to you, skip the quiz and start learning.</p>
+              <div class="learning-start-actions"><button id="knowledge-yes" type="button" class="primary">I know some of it · Take the first quiz</button><button id="knowledge-no" type="button">I’m new to this · Skip the first quiz</button></div>
+            </section>
+            <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation">
+              <div class="atom-navigator-heading"><strong id="atom-navigator-title">Course atoms</strong><button id="full-atom-list" type="button">Full list</button></div>
+              <div id="atom-strip" class="atom-strip"></div>
+            </section>
+            <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms"></section>
             <div id="course-view" class="course-view" hidden></div>
             <div id="agent-messages" class="agent-messages" aria-live="polite" hidden><div class="agent-empty">Select a processed document, then send a question.</div></div>
             <form id="agent-form" class="agent-form"><textarea id="agent-input" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>

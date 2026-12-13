@@ -361,6 +361,13 @@ def _public(state: dict, graph: dict) -> dict:
     chapters_mode = _chapters_mode(state, graph)
     onboarding_state = _onboarding_state(state)
     plan = onboarding_state.get("plan") or {}
+    prerequisites: dict[str, list[str]] = {}
+    dependents: dict[str, list[str]] = {}
+    for edge in graph.get("prerequisites") or []:
+        before_id, after_id = edge.get("prerequisite_id"), edge.get("dependent_id")
+        if before_id and after_id:
+            prerequisites.setdefault(after_id, []).append(edge.get("prerequisite") or before_id)
+            dependents.setdefault(before_id, []).append(edge.get("topic") or after_id)
     atoms: list[dict] = []
     chapters: list[dict] = []
     for chapter in _chapters_for(state, graph):
@@ -395,6 +402,13 @@ def _public(state: dict, graph: dict) -> dict:
                 "node_id": topic["node_id"],
                 "title": topic["title"],
                 "objective": topic.get("learning_objective") or "",
+                "type": topic.get("type") or "",
+                "difficulty_weight": topic.get("difficulty_weight"),
+                "estimated_time_min": topic.get("estimated_time_min"),
+                "misconceptions": topic.get("misconceptions") or [],
+                "source_chunk_ids": topic.get("chunk_ids") or [],
+                "prerequisites": prerequisites.get(topic["node_id"], []),
+                "dependents": dependents.get(topic["node_id"], []),
                 "chapter": chapter["title"],
                 "chapter_index": chapter["index"],
                 "locked": chapters_mode and not unlocked,
