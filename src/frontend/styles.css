@@ -129,7 +129,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .atom-stop-placeholder { display: block; }
 .atom-navigator .atom-stop { border-color: #e5e8ee; color: #4d5666; }
 .atom-navigator .atom-stop.current { border-color: #4267d5; background: #4267d5; color: #fff; box-shadow: 0 2px 8px #4267d533; }
-.atom-navigator .atom-stop.complete:not(.current) { border-color: #b8c6ef; background: #f1f4ff; }
+.atom-navigator .atom-stop.complete:not(.current) { border-color: #a9bce9; background: #e8efff; }
 .atom-full-list { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; background: #fcfcfd; }
 .atom-list-heading { max-width: 920px; margin: 0 auto 12px; }
 .atom-list-heading h3 { margin: 0; font-size: 15px; }
@@ -137,7 +137,11 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .atom-list-card { padding: 14px; border: 1px solid #e5e8ee; border-radius: 8px; background: #fff; }
 .atom-list-card.selected { border-color: #8198e5; box-shadow: 0 0 0 2px #4267d51c; }
 .atom-list-card h4 { margin: 0 0 6px; color: #343b49; font-size: 13px; }
-.atom-list-objective { min-height: 35px; margin: 0 0 10px; color: #737b88; font-size: 11px; line-height: 1.5; }
+.atom-list-objective { min-height: 35px; margin: 0 0 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #737b88; font-size: 11px; line-height: 1.5; }
+.atom-list-objective.expanded { display: block; overflow: visible; }
+.atom-list-card .atom-details-toggle { min-height: 24px; margin: 0 0 8px; padding: 2px 0; border: 0; background: transparent; color: #4267d5; text-align: left; }
+.atom-list-card .atom-details-toggle:hover { text-decoration: underline; }
+.atom-list-details { margin-bottom: 10px; }
 .atom-metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin: 0 0 12px; }
 .atom-metadata > div { min-width: 0; }
 .atom-metadata dt { color: #9097a3; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; }

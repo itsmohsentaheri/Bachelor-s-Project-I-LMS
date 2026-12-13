@@ -220,6 +220,13 @@ function selectAtom(nodeId) {
   renderCourse();
 }
 
+function appendNextAtomButton(parent, atom) {
+  if (!atomResult?.review && atom.status !== 'complete') return;
+  const index = roadmap?.atoms.findIndex(item => item.node_id === atom.node_id) ?? -1;
+  const next = index < 0 ? null : roadmap.atoms.slice(index + 1).find(item => !item.locked);
+  if (next) parent.append(courseButton(`Next atom: ${next.title}`, () => selectAtom(next.node_id), true));
+}
+
 function renderAtomNavigator() {
   const atoms = roadmap?.atoms || [];
   const currentIndex = atoms.findIndex(atom => atom.node_id === selectedAtomId);
@@ -230,6 +237,7 @@ function renderAtomNavigator() {
 
   const fullListButton = document.getElementById('full-atom-list');
   fullListButton.textContent = showAtomList ? 'Back to atoms' : 'Full list';
+  fullListButton.hidden = showAtomList;
   atomStrip.replaceChildren();
   if (showAtomList) {
     atomStrip.hidden = true;
@@ -271,7 +279,16 @@ function renderAtomFullList(atoms) {
     const name = document.createElement('h4'); name.textContent = `${index + 1}. ${atom.title}`;
     const objective = document.createElement('p'); objective.className = 'atom-list-objective';
     objective.textContent = atom.objective || 'No learning objective is available.';
+    const detailsButton = document.createElement('button'); detailsButton.type = 'button';
+    detailsButton.className = 'atom-details-toggle'; detailsButton.textContent = 'Show more';
+    detailsButton.setAttribute('aria-expanded', 'false');
     const metadata = document.createElement('dl'); metadata.className = 'atom-metadata';
+    const listValue = (value, fallback = '—') => Array.isArray(value)
+      ? (value.length ? value.map(item => item && typeof item === 'object' ? item.title || item.name || item.id || JSON.stringify(item) : item).join(', ') : fallback)
+      : value == null || value === '' ? fallback : String(value);
+    const misconceptionValue = Array.isArray(atom.misconceptions)
+      ? atom.misconceptions.map(item => item && typeof item === 'object' ? item.description || item.title || JSON.stringify(item) : item).join('; ')
+      : listValue(atom.misconceptions);
     const values = [
       ['Status', (atom.status || 'not_started').replaceAll('_', ' ')],
       ['Topic', atom.chapter || '—'],
@@ -280,10 +297,10 @@ function renderAtomFullList(atoms) {
       ['Difficulty', atom.difficulty_weight ?? '—'],
       ['Attempts', atom.attempts ?? 0],
       ['Score', atom.score == null ? '—' : `${atom.score}%`],
-      ['Prerequisites', atom.prerequisites?.length ? atom.prerequisites.join(', ') : 'None listed'],
-      ['Leads to', atom.dependents?.length ? atom.dependents.join(', ') : 'None listed'],
-      ['Source chunks', atom.source_chunk_ids?.length ? atom.source_chunk_ids.join(', ') : '—'],
-      ['Common misconceptions', atom.misconceptions?.length ? atom.misconceptions.map(item => item.description || item).join('; ') : '—'],
+      ['Prerequisites', listValue(atom.prerequisites, 'None listed')],
+      ['Leads to', listValue(atom.dependents, 'None listed')],
+      ['Source chunks', listValue(atom.source_chunk_ids)],
+      ['Common misconceptions', misconceptionValue],
     ];
     for (const [label, value] of values) {
       const pair = document.createElement('div');
@@ -291,11 +308,20 @@ function renderAtomFullList(atoms) {
       const description = document.createElement('dd'); description.textContent = String(value);
       pair.append(term, description); metadata.append(pair);
     }
+    const details = document.createElement('div'); details.className = 'atom-list-details'; details.hidden = true;
+    details.append(metadata);
+    detailsButton.addEventListener('click', () => {
+      const expanded = details.hidden;
+      details.hidden = !expanded;
+      objective.classList.toggle('expanded', expanded);
+      detailsButton.textContent = expanded ? 'Show less' : 'Show more';
+      detailsButton.setAttribute('aria-expanded', String(expanded));
+    });
     const open = document.createElement('button'); open.type = 'button'; open.className = 'open-atom';
     open.textContent = atom.node_id === selectedAtomId ? 'Return to this atom' : 'Open this atom';
     open.disabled = courseBusy;
     open.addEventListener('click', () => { showAtomList = false; selectAtom(atom.node_id); });
-    card.append(name, objective, metadata, open); list.append(card);
+    card.append(name, objective, detailsButton, details, open); list.append(card);
   });
   atomFullList.append(list);
 }
@@ -1408,6 +1434,7 @@ function renderUnitCourse(atom, chapter, unit) {
     atomResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
     if (atom.status !== 'complete') { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.'; card.append(hint); }
   }
+  appendNextAtomButton(card, atom);
   appendChapterQuiz(card, chapter);
   courseView.append(card);
 }
@@ -1563,10 +1590,7 @@ function renderCourse() {
       }, true));
     }
   }
-  const next = chaptersMode && chapter
-    ? roadmap.atoms.find(item => item.chapter === chapter.title && item.status !== 'complete' && item.node_id !== atom.node_id)
-    : roadmap.atoms.find(item => item.status !== 'complete' && item.node_id !== atom.node_id);
-  if (atom.status === 'complete' && next) card.append(courseButton(`Next atom: ${next.title}`, () => { selectedAtomId = next.node_id; atomResult = null; renderRoadmap(); renderCourse(); }, true));
+  appendNextAtomButton(card, atom);
   if (roadmap.ready_for_final) {
     const final = document.createElement('div'); final.className = 'course-final';
     final.textContent = roadmap.final_complete ? 'Final quiz complete. Your final-quiz.md is available below.' : 'All atoms complete. Take the final agent quiz.';
