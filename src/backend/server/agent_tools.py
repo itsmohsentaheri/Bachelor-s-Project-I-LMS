@@ -67,7 +67,7 @@ def _load_graph(document_id: str) -> dict[str, Any]:
         graph = session.run(
             "MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'}) "
             "WITH g ORDER BY g.version DESC LIMIT 1 "
-            "CALL { WITH g "
+            "CALL (g) { "
             "  OPTIONAL MATCH (a:Atom {graph_version: g.version}) "
             "  WITH a ORDER BY coalesce(a.toc_order, 2147483647), a.title "
             "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
@@ -76,7 +76,7 @@ def _load_graph(document_id: str) -> dict[str, Any]:
             "    difficulty_weight: a.difficulty_weight, estimated_time_min: a.estimated_time_min, "
             "    type: a.type, misconceptions: a.misconceptions } END) AS topics "
             "} "
-            "CALL { WITH g "
+            "CALL (g) { "
             "  OPTIONAL MATCH (a:Atom {graph_version: g.version})-[r:PREREQUISITE_OF]->(b:Atom {graph_version: g.version}) "
             "  WITH a, r, b ORDER BY a.title, b.title "
             "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
@@ -100,19 +100,23 @@ def load_outline(document_id: str, chat_id: str) -> dict[str, Any]:
 
     with neo4j_store.open_session() as session:
         graph = session.run(
-            '''MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'})
-            RETURN g.version AS version, g.course AS course, g.mode AS mode
-            ORDER BY g.version DESC LIMIT 1''',
+            """
+            MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'})
+            WITH g ORDER BY g.version DESC LIMIT 1
+            CALL (g) {
+              OPTIONAL MATCH (a:Atom {graph_version: g.version})
+              WITH a ORDER BY coalesce(a.toc_order, 2147483647), a.title
+              RETURN collect(CASE WHEN a IS NULL THEN null ELSE {
+                node_id: a.node_id, title: a.title, topic: a.parent_topic
+              } END) AS topics
+            }
+            RETURN g.version AS version, g.course AS course, g.mode AS mode, topics
+            """,
             source_id=document_id,
         ).single()
         if graph is None:
             raise LookupError('No published knowledge graph is available for this document yet.')
-        topics = [dict(record) for record in session.run(
-            '''MATCH (a:Atom {graph_version: $version})
-            RETURN a.node_id AS node_id, a.title AS title, a.parent_topic AS topic
-            ORDER BY coalesce(a.toc_order, 2147483647), a.title''',
-            version=int(graph['version']),
-        )]
+        topics = [dict(record) for record in graph['topics'] if record]
 
     chapters = []
     by_title = {}

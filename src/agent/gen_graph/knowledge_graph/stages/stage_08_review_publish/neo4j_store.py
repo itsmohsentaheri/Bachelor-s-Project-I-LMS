@@ -25,9 +25,9 @@ Graph model
 chunks (see ``freeze.node_id_for``); ``source_ref`` keeps the chunk ids so every
 atom stays traceable back into ``book_chunks``.
 
-The server must be Neo4j 5 or newer (composite uniqueness constraints and
-count subqueries are used). Configuration comes from the environment (the
-project's ``.env`` is honoured via python-dotenv):
+The server must be Neo4j 5.23 or newer (composite uniqueness constraints,
+count subqueries, and scoped CALL subqueries are used). Configuration comes
+from the environment (the project's ``.env`` is honoured via python-dotenv):
 
     NEO4J_URI       default bolt://localhost:7687
     NEO4J_USERNAME  default neo4j
@@ -384,7 +384,7 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
         """
         MATCH (g:GraphVersion {version: $version})
         UNWIND range(0, size($topics) - 1) AS index
-        WITH $topics[index] AS title, index
+        WITH g, $topics[index] AS title, index
         MERGE (t:Topic {graph_version: $version, title: title})
         SET t.toc_order = index
         MERGE (g)-[:HAS_TOPIC]->(t)
