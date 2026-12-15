@@ -290,6 +290,26 @@ function renderExpansion(card, expansion) {
   card.append(box);
 }
 
+function renderAssessmentQuestion(block, q, index, name, answers, onAnswer) {
+  const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
+  if (q.type === 'explanatory') {
+    const response = document.createElement('textarea'); response.rows = 4; response.maxLength = 5000;
+    response.className = 'quiz-response'; response.placeholder = 'Write your explanation…';
+    response.setAttribute('aria-label', `Answer to question ${index + 1}`); response.value = answers[index] || '';
+    response.addEventListener('input', () => {
+      answers[index] = response.value;
+      const submit = block.closest('.atom-test')?.querySelector('button[type="button"]');
+      if (submit) submit.disabled = courseBusy || answers.filter(answer => String(answer || '').trim()).length !== answers.length;
+    }); block.append(response); return;
+  }
+  for (const letter of 'ABCD') {
+    const label = document.createElement('label'); label.className = 'quiz-option';
+    const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `${name}-${index}`; radio.value = letter; radio.checked = answers[index] === letter;
+    radio.addEventListener('change', () => { answers[index] = letter; onAnswer?.(); });
+    const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
+  }
+}
+
 function appendChapterQuiz(card, chapter) {
   if (chapter.quiz) {
     const quiz = document.createElement('div'); quiz.className = 'atom-test';
@@ -297,18 +317,13 @@ function appendChapterQuiz(card, chapter) {
     quizHeading.textContent = `Chapter ${chapter.index + 1} quiz Â· ${chapter.quiz.questions.length} questions`;
     quiz.append(quizHeading);
     chapter.quiz.questions.forEach((q, index) => {
-      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
+      const block = document.createElement('fieldset');
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
-      for (const letter of 'ABCD') {
-        const label = document.createElement('label'); label.className = 'quiz-option';
-        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `chapter-${index}`; radio.value = letter; radio.checked = chapterAnswers[index] === letter;
-        radio.addEventListener('change', () => { chapterAnswers[index] = letter; renderCourse(); });
-        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
-      }
+      renderAssessmentQuestion(block, q, index, 'chapter', chapterAnswers, renderCourse);
       quiz.append(block);
     });
     const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
-    submit.disabled = courseBusy || chapterAnswers.filter(Boolean).length !== chapter.quiz.questions.length;
+    submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.quiz.questions.length;
     quiz.append(submit); card.append(quiz);
   } else if (chapter.complete && !chapter.quiz_complete) {
     const quiz = document.createElement('div'); quiz.className = 'course-final';
@@ -319,7 +334,7 @@ function appendChapterQuiz(card, chapter) {
   if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
   if (chapterResult?.review) {
     const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
-    chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} Â· Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+    chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
     if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
   }
   if (chapter.quiz_complete) {
@@ -449,18 +464,13 @@ function renderUnitCourse(atom, chapter, unit) {
     const form = document.createElement('div'); form.className = 'atom-test';
     const testHeading = document.createElement('h3'); testHeading.textContent = `Atom test Â· ${atom.test.questions.length} questions`; form.append(testHeading);
     atom.test.questions.forEach((q, qIndex) => {
-      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${qIndex + 1}. ${q.question}`); block.append(legend);
+      const block = document.createElement('fieldset');
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
-      for (const letter of 'ABCD') {
-        const label = document.createElement('label'); label.className = 'quiz-option';
-        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${qIndex}`; radio.value = letter; radio.checked = atomAnswers[qIndex] === letter;
-        radio.addEventListener('change', () => { atomAnswers[qIndex] = letter; renderCourse(); });
-        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
-      }
+      renderAssessmentQuestion(block, q, qIndex, 'atom', atomAnswers, renderCourse);
       form.append(block);
     });
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
-    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit);
+    submit.disabled = courseBusy || atomAnswers.filter(answer => String(answer || '').trim()).length !== atom.test.questions.length; form.append(submit);
     appendCourseActionError(form, ['atom_submit']); card.append(form);
   }
   renderAtomTestHistory(card, atom);
@@ -586,18 +596,13 @@ function renderCourse() {
     const form = document.createElement('div'); form.className = 'atom-test';
     const testHeading = document.createElement('h3'); testHeading.textContent = `Atom test Â· ${atom.test.questions.length} questions`; form.append(testHeading);
     atom.test.questions.forEach((q, index) => {
-      const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
+      const block = document.createElement('fieldset');
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
-      for (const letter of 'ABCD') {
-        const label = document.createElement('label'); label.className = 'quiz-option';
-        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `atom-${index}`; radio.value = letter; radio.checked = atomAnswers[index] === letter;
-        radio.addEventListener('change', () => { atomAnswers[index] = letter; renderCourse(); });
-        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
-      }
+        renderAssessmentQuestion(block, q, index, 'atom', atomAnswers, renderCourse);
       form.append(block);
     });
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
-    submit.disabled = courseBusy || atomAnswers.filter(Boolean).length !== atom.test.questions.length; form.append(submit);
+      submit.disabled = courseBusy || atomAnswers.filter(answer => String(answer || '').trim()).length !== atom.test.questions.length; form.append(submit);
     appendCourseActionError(form, ['atom_submit']); card.append(form);
   }
   renderAtomTestHistory(card, atom);
@@ -608,18 +613,13 @@ function renderCourse() {
       quizHeading.textContent = `Chapter ${chapter.index + 1} quiz Â· ${chapter.quiz.questions.length} questions`;
       quiz.append(quizHeading);
       chapter.quiz.questions.forEach((q, index) => {
-        const block = document.createElement('fieldset'); const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
+        const block = document.createElement('fieldset');
         if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = q.origin === 'book' ? 'From the book' : 'Generated from the book text'; block.append(origin); }
-        for (const letter of 'ABCD') {
-          const label = document.createElement('label'); label.className = 'quiz-option';
-          const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `chapter-${index}`; radio.value = letter; radio.checked = chapterAnswers[index] === letter;
-          radio.addEventListener('change', () => { chapterAnswers[index] = letter; renderCourse(); });
-          const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
-        }
+        renderAssessmentQuestion(block, q, index, 'chapter', chapterAnswers, renderCourse);
         quiz.append(block);
       });
       const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
-      submit.disabled = courseBusy || chapterAnswers.filter(Boolean).length !== chapter.quiz.questions.length;
+      submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.quiz.questions.length;
       quiz.append(submit); card.append(quiz);
     } else if (chapter.complete && !chapter.quiz_complete) {
       const quiz = document.createElement('div'); quiz.className = 'course-final';
@@ -630,7 +630,7 @@ function renderCourse() {
     if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
     if (chapterResult?.review) {
       const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
-      chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = `${index + 1}. Your answer: ${item.selected} Â· Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+      chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
       if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
     }
     if (chapter.quiz_complete) {

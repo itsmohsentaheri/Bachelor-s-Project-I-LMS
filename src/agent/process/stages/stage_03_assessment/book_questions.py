@@ -18,8 +18,6 @@ CompleteFn = Callable[[str, str, int], str]
 
 MAX_QUESTION_CHARS = 400
 MAX_SOURCE_CHARS = 22000
-MAX_TEST_QUESTIONS = 15
-
 # ``chunk_pdf`` collapses every page to a single line, so extraction works on
 # sentences and numbered items rather than on lines.
 _SENTENCE_QUESTION = re.compile(r"(?:^|(?<=[.!?])\s+)([^.!?]{10,400}\?)")
@@ -111,9 +109,15 @@ def _json(raw: str) -> dict:
 
 
 def _valid_mcq(item: dict) -> dict | None:
+    question = _clean(item.get("question", ""))
+    if str(item.get("type", "multiple_choice")).lower() in ("explanatory", "open", "text"):
+        expected = _clean(item.get("expected_answer", item.get("answer", "")))
+        if not question or not expected:
+            return None
+        return {"type": "explanatory", "question": question, "expected_answer": expected,
+                "explanation": _clean(item.get("explanation", expected))}
     options = item.get("options")
     answer = str(item.get("answer", "")).strip().upper()
-    question = _clean(item.get("question", ""))
     if not question or not isinstance(options, dict) or answer not in "ABCD":
         return None
     if not all(letter in options for letter in "ABCD"):
@@ -132,19 +136,29 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
         return []
     system = (
         "You are an assessment agent. Use only the supplied book text. "
-        f"Use as many relevant questions from the candidate list as possible, up to {count}. "
+        f"Use the candidate list to assess the distinct concepts in the supplied material. The value {count} "
+        "is only a planning estimate, not a fixed question count or a strict cap: choose the number that gives "
+        "useful coverage, include more when the source supports more distinct questions, and never pad with "
+        "duplicates or weak questions. "
         "Do not create new question stems while usable book questions remain. "
         "Copy each chosen question verbatim from the candidate list; do not rewrite it. "
-        "For each chosen question, write four options A-D grounded in the book text, "
-        "with exactly one correct answer and plausible distractors. "
+        "For each question choose type multiple_choice or explanatory. Use explanatory for prompts "
+        "that invite broad answers such as explain, compare, or discuss; provide expected_answer and "
+        "a grading explanation. Otherwise use four options A-D with one correct answer. "
+        "For multiple-choice questions, deliberately vary the correct answer letter across the batch: "
+        "distribute correct answers as evenly as possible among A, B, C, and D, and never reuse a "
+        "letter until each other letter has been used when the batch has at least four such questions. "
+        "For smaller batches, use distinct correct letters whenever possible. Randomize the target-letter "
+        "order instead of repeating a fixed sequence, and place each correct option at its assigned letter "
+        "while keeping all distractors plausible. Do not make A the default correct answer. "
         "Return JSON only: {questions:[{question:string, options:{A:string,B:string,"
-        "C:string,D:string}, answer:string, explanation:string}]}. "
+        "C:string,D:string}, answer:string, expected_answer:string, type:string, explanation:string}]}. "
         "The question field must exactly match one candidate."
     )
     user = json.dumps({
         "topic": topic_title,
         "count": count,
-        "candidates": candidates[:15],
+        "candidates": candidates,
         "book_text": source_text[:MAX_SOURCE_CHARS],
     }, ensure_ascii=False)
     try:
@@ -155,7 +169,7 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
     allowed = {_norm(candidate): candidate for candidate in candidates}
     questions: list[dict] = []
     seen: set[str] = set()
-    for item in data.get("questions", [])[:count]:
+    for item in data.get("questions", []):
         if not isinstance(item, dict):
             continue
         question = _clean(item.get("question", ""))
@@ -176,13 +190,20 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
         return []
     system = (
         "You are an assessment agent. Only when the book provides too few usable questions, "
-        "create multiple-choice questions using ONLY the "
+        "create a mix of multiple_choice and explanatory questions using ONLY the "
         "supplied book text. Do not use outside knowledge and do not invent facts. "
-        f"Create up to {count} distinct questions that check understanding of the topic. "
-        "Use the full requested count when the supplied passage supports that many distinct questions; "
-        "Return JSON only: {questions:[{question:string, options:{A:string,B:string,"
-        "C:string,D:string}, answer:string, explanation:string}]}. Each question has "
-        "exactly four options and one correct answer letter."
+        f"The value {count} is only a planning estimate, not a fixed question count or strict cap. "
+        "Choose how many distinct questions are needed to assess the important concepts in the supplied "
+        "material. Include more than the estimate when the source supports more useful questions; do not "
+        "pad with duplicates, trivial recall, or unsupported questions. "
+        "Use explanatory questions when several valid responses are possible and provide an expected_answer "
+        "as a grading rubric. For multiple-choice questions, deliberately vary the correct answer letter "
+        "across the batch: distribute correct answers as evenly as possible among A, B, C, and D, and "
+        "never reuse a letter until each other letter has been used when the batch has at least four "
+        "multiple-choice questions. For smaller batches, use distinct correct letters whenever possible. "
+        "Randomize the target-letter order rather than using a fixed sequence, place the correct choice at "
+        "its assigned letter, and do not make A the default. Return JSON only: {questions:[{type:string, question:string, "
+        "options:{A:string,B:string,C:string,D:string}, answer:string, expected_answer:string, explanation:string}]}"
     )
     user = json.dumps({
         "topic": topic_title,
@@ -195,7 +216,7 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
         return []
 
     questions: list[dict] = []
-    for item in data.get("questions", [])[:count]:
+    for item in data.get("questions", []):
         if isinstance(item, dict):
             mcq = _valid_mcq(item)
             if mcq:
@@ -206,9 +227,9 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
 def build_questions(source_text: str, book_text: str, complete_fn: CompleteFn,
                     count: int = 3, topic_title: str = "") -> list[dict]:
     """Prefer the book's own questions, then fill gaps from the book's text."""
-    count = max(1, min(int(count), MAX_TEST_QUESTIONS))
+    count = max(1, int(count))
     candidates = find_book_questions(book_text or source_text, limit=max(count * 3, 12))
     questions = _book_mcqs(candidates, book_text or source_text, complete_fn, count, topic_title)
     if len(questions) < count:
         questions.extend(_generated_mcqs(source_text, complete_fn, count - len(questions), topic_title))
-    return questions[:count]
+    return questions

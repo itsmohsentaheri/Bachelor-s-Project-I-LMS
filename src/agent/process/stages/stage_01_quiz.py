@@ -66,18 +66,27 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
     questions: list[dict[str, Any]] = []
     for index, excerpt in enumerate(slices):
         topic = f"{title} (section {index + 1}/{len(slices)})"
-        for question in book_questions.build_questions(excerpt, excerpt, _complete, 8, topic):
+        word_count = len(re.findall(r"\b[\w'-]+\b", excerpt))
+        question_capacity = max(4, (word_count + 149) // 150)
+        for question in book_questions.build_questions(excerpt, excerpt, _complete, question_capacity, topic):
             questions.append({**question, "topic": topic})
     questions.sort(key=lambda question: question["origin"] != "book")
     if not questions:
         raise ValueError("The agent did not produce any quiz questions.")
     cleaned = []
-    for item in questions[:40]:
+    for item in questions:
+        if str(item.get("type", "multiple_choice")).lower() in ("explanatory", "open", "text"):
+            expected = str(item.get("expected_answer", item.get("answer", ""))).strip()
+            if isinstance(item.get("question"), str) and item["question"].strip() and expected:
+                cleaned.append({"type": "explanatory", "question": item["question"], "expected_answer": expected,
+                                "topic": str(item.get("topic", "Course concepts")),
+                                "explanation": str(item.get("explanation", expected))})
+            continue
         options = item.get("options", {})
         answer = str(item.get("answer", "")).strip().upper()
         if (isinstance(item.get("question"), str) and all(letter in options for letter in "ABCD")
                 and answer in "ABCD"):
-            cleaned.append({"question": item["question"], "options": {k: str(options[k]) for k in "ABCD"},
+            cleaned.append({"type": "multiple_choice", "question": item["question"], "options": {k: str(options[k]) for k in "ABCD"},
                             "answer": answer, "topic": str(item.get("topic", "Course concepts")),
                             "explanation": str(item.get("explanation", ""))})
     if not cleaned:
@@ -86,7 +95,7 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
     base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id
     base.mkdir(parents=True, exist_ok=True)
     (base / f"quiz-{quiz_id}.json").write_text(json.dumps({"title": title, "questions": cleaned, "final": final}, ensure_ascii=False), encoding="utf-8")
-    return {"quiz_id": quiz_id, "title": title, "questions": [{k: q[k] for k in ("question", "options", "topic")} for q in cleaned]}
+    return {"quiz_id": quiz_id, "title": title, "questions": [{k: q[k] for k in ("question", "type", "options", "topic") if k in q} for q in cleaned]}
 
 
 def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> dict[str, Any]:
@@ -104,20 +113,33 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
         raise ValueError("Answer every question before submitting the quiz.")
     reviewed = []
     for question, answer in zip(questions, answers):
-        selected = str(answer).strip().upper()
-        if selected not in "ABCD":
-            raise ValueError("Choose an answer for every question.")
-        reviewed.append({**question, "selected": selected, "correct": selected == question["answer"]})
-    score = sum(item["correct"] for item in reviewed)
+        selected = str(answer or "").strip()
+        if not selected or len(selected) > 5000:
+            raise ValueError("Answer every question before submitting the quiz.")
+        if question.get("type") == "explanatory":
+            grade = _json(_complete(
+                "You are a fair learning-assessment grader. Accept any answer that demonstrates the expected concept, including different wording or valid alternative examples. Return JSON only: {score: integer 0-100, feedback: short string}.",
+                json.dumps({"question": question["question"], "expected_answer": question["expected_answer"],
+                            "learner_answer": selected}, ensure_ascii=False), 500))
+            score_value = max(0, min(100, int(grade.get("score", 0))))
+            reviewed.append({**question, "selected": selected, "correct": score_value >= 60,
+                             "score": score_value, "feedback": str(grade.get("feedback", ""))})
+        else:
+            selected = selected.upper()
+            if selected not in "ABCD":
+                raise ValueError("Choose an answer for every multiple-choice question.")
+            reviewed.append({**question, "selected": selected, "correct": selected == question["answer"],
+                             "score": 100 if selected == question["answer"] else 0})
+    score = round(sum(item["score"] for item in reviewed) / len(reviewed))
     analysis = _json(_complete(
         "You are a learning assessment coach. Return JSON with summary (string), strengths (array of strings), "
         "gaps (array of strings), recommendations (array of strings). Diagnose patterns from the supplied scored results. "
         "Do not reproduce individual questions or answers.",
-        json.dumps({"course": quiz["title"], "score": f"{score}/{len(reviewed)}", "results": [
-            {"topic": q["topic"], "correct": q["correct"], "expected_concept": q["explanation"]} for q in reviewed]}, ensure_ascii=False),
+        json.dumps({"course": quiz["title"], "score": f"{score}%", "results": [
+            {"topic": q["topic"], "score": q["score"], "correct": q["correct"], "expected_concept": q.get("expected_answer", q["explanation"]), "learner_answer": q["selected"] if q.get("type") == "explanatory" else ""} for q in reviewed]}, ensure_ascii=False),
         1800,
     ))
-    lines = [f"# Quiz assessment: {quiz['title']}", "", f"**Score:** {score}/{len(reviewed)} ({round(score * 100 / len(reviewed))}%)", "", analysis.get("summary", "")]
+    lines = [f"# Quiz assessment: {quiz['title']}", "", f"**Score:** {score}%", "", analysis.get("summary", "")]
     for heading, key in (("Strengths", "strengths"), ("Areas to work on", "gaps"), ("Recommended next steps", "recommendations")):
         lines.extend(["", f"## {heading}"])
         lines.extend(f"- {item}" for item in analysis.get(key, []) if isinstance(item, str))
@@ -126,4 +148,4 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
     from process.stages.stage_02_03_course import mark_quiz
     mark_quiz(document_id, chat_id, bool(quiz.get("final")))
     path.unlink(missing_ok=True)
-    return {"score": score, "total": len(reviewed), "review": [{"selected": q["selected"], "answer": q["answer"], "explanation": q["explanation"]} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}&kind={'final' if quiz.get('final') else 'opening'}"}
+    return {"score": score, "total": len(reviewed), "review": [{"type": q.get("type", "multiple_choice"), "selected": q["selected"], "answer": q.get("answer", q.get("expected_answer", "")), "correct": q["correct"], "explanation": q.get("feedback", q.get("explanation", ""))} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}&kind={'final' if quiz.get('final') else 'opening'}"}

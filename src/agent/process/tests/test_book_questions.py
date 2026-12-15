@@ -72,6 +72,34 @@ class BookQuestionsTest(unittest.TestCase):
         self.assertEqual(len(questions), 3)
         self.assertTrue(all(q["origin"] == "generated" for q in questions))
 
+    def test_agent_can_return_more_questions_than_the_planning_estimate(self):
+        def complete(system, user, limit):
+            return json.dumps({"questions": [mcq(f"Generated {i}?") for i in range(5)]})
+
+        questions = book_questions.build_questions(
+            "A detailed source passage.", "No exercise questions here.", complete,
+            count=2, topic_title="Tokens")
+        self.assertEqual(len(questions), 5)
+
+    def test_explanatory_question_and_free_text_grading_are_supported(self):
+        def complete(system, user, limit):
+            if "candidate list" in system:
+                return json.dumps({"questions": [{
+                    "type": "explanatory", "question": "Explain how tokens are used.",
+                    "expected_answer": "Tokens represent pieces of text.",
+                    "explanation": "Mention text representation."}]})
+            raise AssertionError("A valid book question should not need regeneration.")
+
+        questions = book_questions.build_questions(
+            "Tokens represent text pieces.", "Exercises 1. Explain how tokens are used.",
+            complete, count=1, topic_title="Tokens")
+        self.assertEqual(questions[0]["type"], "explanatory")
+        with patch.object(course, "_complete", return_value=json.dumps({
+                "score": 90, "feedback": "Correct; equivalent wording accepted."})):
+            review = course._review_answer(questions[0], "They split text into representable pieces.")
+        self.assertEqual(review["score"], 90)
+        self.assertTrue(review["correct"])
+
     def test_uses_all_available_book_questions_without_generation(self):
         book_text = "Exercises 1. What is a token? 2. Why use attention? 3. How do tokens work?"
         calls = []
@@ -122,9 +150,9 @@ class BookQuestionsTest(unittest.TestCase):
                 result = quiz.generate("a" * 64, "chat-12345", final=True)
                 self.assertEqual(len(result["questions"]), 8)
                 self.assertEqual(result["questions"][0]["question"], "What is a token?")
-                self.assertEqual(calls, [8, 7])
+                self.assertEqual(calls, [4, 3])
 
-    def test_document_quiz_keeps_later_book_questions_at_the_cap(self):
+    def test_document_quiz_keeps_all_book_questions_without_a_global_cap(self):
         section = 0
 
         def build(source, book, complete, count, title):
@@ -136,10 +164,11 @@ class BookQuestionsTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             with (patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}),
+                  patch.object(course, "read", return_value={}),
                   patch.object(quiz, "_all_text", return_value=("x" * (24000 * 6), "Book")),
                   patch.object(quiz.book_questions, "build_questions", side_effect=build)):
                 result = quiz.generate("a" * 64, "chat-12345")
-                self.assertEqual(len(result["questions"]), 40)
+                self.assertEqual(len(result["questions"]), 48)
                 self.assertEqual([question["question"] for question in result["questions"][:6]],
                                  [f"Book {index}?" for index in range(1, 7)])
 

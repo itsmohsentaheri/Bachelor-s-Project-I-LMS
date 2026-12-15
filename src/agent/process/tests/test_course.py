@@ -97,10 +97,10 @@ class CourseTest(unittest.TestCase):
 
         quiz = course.chapter_quiz(document_id, chat_id, "Chapter 1")
         chapter_quiz = quiz["chapters"][0]["quiz"]
-        self.assertEqual(len(chapter_quiz["questions"]), course.CHAPTER_QUIZ_SIZE)
+        self.assertGreaterEqual(len(chapter_quiz["questions"]), 3)
         self.assertNotIn("answer", chapter_quiz["questions"][0])
         result = course.chapter_submit(document_id, chat_id, "Chapter 1",
-                                       chapter_quiz["id"], ["A"] * course.CHAPTER_QUIZ_SIZE)
+                                       chapter_quiz["id"], ["A"] * len(chapter_quiz["questions"]))
         self.assertTrue(result["chapters"][0]["quiz_complete"])
         self.assertTrue(result["chapters"][1]["unlocked"])
         self.assertFalse(result["ready_for_final"])
@@ -113,7 +113,7 @@ class CourseTest(unittest.TestCase):
         quiz = course.chapter_quiz(document_id, chat_id, "Chapter 2")
         chapter_quiz = quiz["chapters"][1]["quiz"]
         result = course.chapter_submit(document_id, chat_id, "Chapter 2",
-                                       chapter_quiz["id"], ["A"] * course.CHAPTER_QUIZ_SIZE)
+                                       chapter_quiz["id"], ["A"] * len(chapter_quiz["questions"]))
         self.assertTrue(result["ready_for_final"])
 
   def test_knowledge_graph_onboarding_builds_a_personalized_plan(self):

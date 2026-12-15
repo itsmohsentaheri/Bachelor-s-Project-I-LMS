@@ -198,6 +198,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .quiz-options { display: grid; gap: 9px; }
 .quiz-option { display: flex; gap: 10px; padding: 12px; border: 1px solid #e5e8ee; border-radius: 7px; color: #454c59; font-size: 13px; line-height: 1.5; cursor: pointer; }
 .quiz-option:has(input:checked) { border-color: #7187dc; background: #f5f7ff; }
+.quiz-response { width: 100%; min-height: 120px; padding: 12px; border: 1px solid #dfe4ee; border-radius: 7px; color: #343a46; font: inherit; line-height: 1.5; resize: vertical; }
 .quiz-origin { margin: 2px 0 8px; font-size: 11px; color: #7a8394; }
 .quiz-controls { display: flex; justify-content: space-between; margin-top: 20px; }
 .quiz-controls .primary { border-color: #4267d5; background: #4267d5; color: white; }

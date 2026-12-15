@@ -11,7 +11,7 @@
   const heading = document.createElement('div');
   heading.className = 'quiz-progress';
   heading.textContent = activeQuiz.error ? 'Quiz unavailable' : activeQuiz.review
-    ? `Results Â· ${activeQuiz.result.score} of ${activeQuiz.result.total} correct`
+    ? `Results Â· ${activeQuiz.result.score}%`
     : `Question ${activeQuiz.index + 1} of ${activeQuiz.questions.length}`;
   card.append(heading);
   if (activeQuiz.loading) {
@@ -19,13 +19,15 @@
   } else if (activeQuiz.error) {
     const p = document.createElement('p'); p.textContent = activeQuiz.error; card.append(p);
   } else if (activeQuiz.review) {
-    const score = document.createElement('h3'); score.textContent = `You scored ${activeQuiz.result.score}/${activeQuiz.result.total}`; card.append(score);
+    const score = document.createElement('h3'); score.textContent = `You scored ${activeQuiz.result.score}%`; card.append(score);
     activeQuiz.questions.forEach((q, i) => {
       const block = document.createElement('article'); block.className = 'quiz-review';
       const prompt = document.createElement('strong'); appendMarkdownInline(prompt, `${i + 1}. ${q.question}`);
       const details = document.createElement('p');
       const answer = activeQuiz.result.review[i];
-      details.textContent = `Your answer: ${answer.selected} Â· Correct answer: ${answer.answer}${answer.explanation ? ` â€” ${answer.explanation}` : ''}`;
+      details.textContent = answer.type === 'explanatory'
+        ? `Your answer: ${answer.selected} Â· Expected idea: ${answer.answer}${answer.explanation ? ` â€” ${answer.explanation}` : ''}`
+        : `Your answer: ${answer.selected} Â· Correct answer: ${answer.answer}${answer.explanation ? ` â€” ${answer.explanation}` : ''}`;
       block.append(prompt, details); card.append(block);
     });
     const reportName = activeQuiz.final ? 'final-quiz.md' : 'quiz.md';
@@ -45,19 +47,31 @@
   } else {
     const q = activeQuiz.questions[activeQuiz.index];
     const title = document.createElement('h3'); appendMarkdownInline(title, q.question); card.append(title);
-    const options = document.createElement('div'); options.className = 'quiz-options';
-    for (const letter of 'ABCD') {
-      const label = document.createElement('label'); label.className = 'quiz-option';
-      const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'quiz-answer'; radio.value = letter; radio.checked = activeQuiz.answers[activeQuiz.index] === letter;
-      radio.addEventListener('change', () => { activeQuiz.answers[activeQuiz.index] = letter; renderQuiz(); });
-      const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`);
-      label.append(radio, text); options.append(label);
+    if (q.type === 'explanatory') {
+      const response = document.createElement('textarea'); response.rows = 5; response.maxLength = 5000;
+      response.className = 'quiz-response'; response.placeholder = 'Explain your answer…';
+      response.setAttribute('aria-label', 'Your answer'); response.value = activeQuiz.answers[activeQuiz.index] || '';
+      response.addEventListener('input', () => {
+        activeQuiz.answers[activeQuiz.index] = response.value;
+        const submit = card.querySelector('.quiz-controls button.primary');
+        if (submit) submit.disabled = !response.value.trim();
+      });
+      card.append(response);
+    } else {
+      const options = document.createElement('div'); options.className = 'quiz-options';
+      for (const letter of 'ABCD') {
+        const label = document.createElement('label'); label.className = 'quiz-option';
+        const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'quiz-answer'; radio.value = letter; radio.checked = activeQuiz.answers[activeQuiz.index] === letter;
+        radio.addEventListener('change', () => { activeQuiz.answers[activeQuiz.index] = letter; renderQuiz(); });
+        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`);
+        label.append(radio, text); options.append(label);
+      }
+      card.append(options);
     }
-    card.append(options);
     const controls = document.createElement('div'); controls.className = 'quiz-controls';
     if (activeQuiz.index > 0) { const back = document.createElement('button'); back.type = 'button'; back.textContent = 'Previous'; back.addEventListener('click', () => { activeQuiz.index--; renderQuiz(); }); controls.append(back); }
     const next = document.createElement('button'); next.type = 'button'; next.className = 'primary'; next.textContent = activeQuiz.index === activeQuiz.questions.length - 1 ? 'Finish quiz' : 'Next';
-    next.disabled = !activeQuiz.answers[activeQuiz.index];
+    next.disabled = !String(activeQuiz.answers[activeQuiz.index] || '').trim();
     next.addEventListener('click', async () => {
       if (activeQuiz.index < activeQuiz.questions.length - 1) { activeQuiz.index++; renderQuiz(); return; }
       next.disabled = true; next.textContent = 'Reviewingâ€¦';

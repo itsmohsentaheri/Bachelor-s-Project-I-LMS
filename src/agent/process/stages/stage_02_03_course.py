@@ -22,6 +22,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
+from typing import Any
 
 from agent_tools import _fetch_chunks, _load_graph, _search_chunks
 from process.stages import book_questions, onboarding
@@ -33,8 +34,6 @@ from user_path import update_user_path
 _LOCK = RLock()
 
 MIN_ATOM_TEST_SIZE = 3
-MAX_ATOM_TEST_SIZE = 15
-CHAPTER_QUIZ_SIZE = 5
 PASS_SCORE = 80
 _LOGGER = logging.getLogger(__name__)
 
@@ -489,9 +488,31 @@ def _public_test(test: dict | None) -> dict | None:
             "dialogue": test.get("dialogue", []),
         }
     return {"id": test["id"], "questions": [
-        {"question": q["question"], "options": q["options"],
+        {"question": q["question"], "type": q.get("type", "multiple_choice"), "options": q.get("options", {}),
          "origin": q.get("origin", "generated")}
         for q in test["questions"]]}
+
+
+def _review_answer(question: dict, answer: Any) -> dict:
+    selected = str(answer or "").strip()
+    if question.get("type") == "explanatory":
+        try:
+            grade = _json_response(_complete(
+                "You are a fair learning-assessment grader. Accept any answer that demonstrates the expected concept, including different wording or valid alternative examples. Return JSON only: {score: integer 0-100, feedback: short string}.",
+                json.dumps({"question": question["question"], "expected_answer": question.get("expected_answer", ""),
+                            "learner_answer": selected}, ensure_ascii=False), 500))
+            score = max(0, min(100, int(grade.get("score", 0))))
+            feedback = str(grade.get("feedback", ""))
+        except Exception:
+            score, feedback = 0, "The answer could not be scored reliably. Please retake the assessment."
+        return {"question": question["question"], "type": "explanatory", "selected": selected,
+                "answer": question.get("expected_answer", ""), "correct": score >= 60,
+                "score": score, "explanation": feedback or question.get("explanation", "")}
+    selected = selected.upper()
+    correct = selected == question.get("answer")
+    return {"question": question["question"], "type": "multiple_choice", "options": question.get("options", {}),
+            "selected": selected, "answer": question.get("answer", ""), "correct": correct,
+            "score": 100 if correct else 0, "explanation": question.get("explanation", "")}
 
 
 def _public(state: dict, graph: dict) -> dict:
@@ -712,7 +733,7 @@ def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear:
     source = _source(document_id, topic)
     book_text = _chapter_source(document_id, chapter) if linear and chapter else source
     word_count = len(re.findall(r"\b[\w'-]+\b", source))
-    content_count = (word_count + 149) // 150
+    content_count = (word_count + 99) // 100
     try:
         time_count = (max(0, int(topic.get("estimated_time_min") or 0)) + 4) // 5
     except (TypeError, ValueError):
@@ -721,8 +742,7 @@ def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear:
         difficulty_count = (max(0, int(topic.get("difficulty_weight") or 0)) * 3 + 3) // 4
     except (TypeError, ValueError):
         difficulty_count = 0
-    question_count = min(MAX_ATOM_TEST_SIZE, max(
-        MIN_ATOM_TEST_SIZE, content_count, time_count, difficulty_count))
+    question_count = max(MIN_ATOM_TEST_SIZE, content_count, time_count, difficulty_count)
     questions = book_questions.build_questions(
         source, book_text, _complete, question_count, topic["title"])
     if len(questions) < MIN_ATOM_TEST_SIZE:
@@ -747,12 +767,15 @@ def _socratic_questions(document_id: str, topic: dict) -> list[dict]:
     if not source.strip():
         raise ValueError("No source passages were found for this atom.")
     raw = _complete(
-        "Create exactly 3 short Socratic assessment questions for a learner who has just studied the supplied lesson topic. "
-        "Each question should invite explanation, reasoning, or application, not recall alone. Return JSON only: "
+        "Choose a suitable number of Socratic assessment questions for a learner who has just studied the supplied lesson topic. "
+        "Base the number on how many distinct important ideas the source contains; do not use a fixed count. "
+        "Ask enough questions to cover the topic without repeating the same idea. Each question should invite "
+        "explanation, reasoning, or application, not recall alone. Return JSON only: "
         '{"questions":[{"question":"...","rubric":"...","reference_answer":"..."}]}. '
         "Use only the supplied source. Keep reference answers and rubrics private; they are for scoring.",
         json.dumps({"topic": topic.get("title"), "objective": topic.get("learning_objective"),
-                    "source_passages": source[:18000]}, ensure_ascii=False), 1800)
+                    "source_passages": source[:18000]}, ensure_ascii=False),
+        min(7000, max(2200, len(re.findall(r"\b[\w'-]+\b", source)) * 8 + 1200)))
     value = _json_response(raw)
     questions = value.get("questions")
     if not isinstance(questions, list):
@@ -761,9 +784,9 @@ def _socratic_questions(document_id: str, topic: dict) -> list[dict]:
               "rubric": str(q.get("rubric", "")).strip(),
               "reference_answer": str(q.get("reference_answer", "")).strip()}
              for q in questions if isinstance(q, dict)]
-    valid = [q for q in valid if q["question"] and q["rubric"] and q["reference_answer"]][:3]
-    if len(valid) != 3:
-        raise ValueError("The Socratic agent could not prepare three valid questions. Please retry.")
+    valid = [q for q in valid if q["question"] and q["rubric"] and q["reference_answer"]]
+    if not valid:
+        raise ValueError("The Socratic agent could not prepare any valid questions. Please retry.")
     return valid
 
 
@@ -803,8 +826,10 @@ def _chapter_questions(document_id: str, chapter: dict) -> list[dict]:
     source = _chapter_source(document_id, chapter)
     if not source.strip():
         raise ValueError("No source passages were found for this chapter.")
+    word_count = len(re.findall(r"\b[\w'-]+\b", source))
+    question_capacity = max(6, (word_count + 179) // 180)
     questions = book_questions.build_questions(
-        source, source, _complete, CHAPTER_QUIZ_SIZE, chapter["title"])
+        source, source, _complete, question_capacity, chapter["title"])
     if len(questions) < 3:
         raise ValueError("The assessment agent could not prepare the chapter quiz. Please retry.")
     return questions
@@ -1196,19 +1221,17 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
         if not test_data or test_data["id"] != test_id:
             raise ValueError("This atom test is no longer active.")
         questions = test_data["questions"]
-        if not isinstance(answers, list) or len(answers) != len(questions) or any(str(a).upper() not in "ABCD" for a in answers):
+        if not isinstance(answers, list) or len(answers) != len(questions) or any(not str(a or "").strip() or len(str(a)) > 5000 for a in answers):
             raise ValueError("Answer every question before submitting the test.")
-        review = [{"question": q["question"], "options": q.get("options", {}), "selected": str(a).upper(),
-                   "answer": q["answer"], "explanation": q["explanation"]}
-                  for q, a in zip(questions, answers)]
-        score = round(100 * sum(r["selected"] == r["answer"] for r in review) / len(review))
+        review = [_review_answer(q, a) for q, a in zip(questions, answers)]
+        score = round(sum(r["score"] for r in review) / len(review))
         attempt = {"score": score, "review": review, "submitted_at": _now()}
         history = item.setdefault("test_history", [])
         history.append(attempt)
         item.update({"score": score, "attempts": item.get("attempts", 0) + 1,
                      "status": "complete" if score >= PASS_SCORE else "needs_review", "test": None})
         update_user_path(chat_id, document_id, graph["topics"], "Atom test submitted",
-                         [{"node_id": node_id, "score": score, "evidence": f"Agent test: {sum(r['selected'] == r['answer'] for r in review)}/{len(review)} correct."}], graph.get("course"))
+                         [{"node_id": node_id, "score": score, "evidence": f"Agent test: {score}% across {len(review)} questions."}], graph.get("course"))
         unit_id = item.get("unit_id")
         if unit_id:
             chapter = _chapter_for(state, graph, node_id)
@@ -1253,11 +1276,10 @@ def chapter_submit(document_id: str, chat_id: str, chapter_title: str,
         if not quiz or quiz["id"] != quiz_id:
             raise ValueError("This chapter quiz is no longer active.")
         questions = quiz["questions"]
-        if not isinstance(answers, list) or len(answers) != len(questions) or any(str(a).upper() not in "ABCD" for a in answers):
+        if not isinstance(answers, list) or len(answers) != len(questions) or any(not str(a or "").strip() or len(str(a)) > 5000 for a in answers):
             raise ValueError("Answer every question before submitting the chapter quiz.")
-        review = [{"selected": str(a).upper(), "answer": q["answer"], "explanation": q["explanation"]}
-                  for q, a in zip(questions, answers)]
-        score = round(100 * sum(r["selected"] == r["answer"] for r in review) / len(review))
+        review = [_review_answer(q, a) for q, a in zip(questions, answers)]
+        score = round(sum(r["score"] for r in review) / len(review))
         cstate.update({"score": score, "attempts": cstate.get("attempts", 0) + 1,
                        "quiz_complete": score >= PASS_SCORE, "quiz": None})
         _save(document_id, chat_id, state)
