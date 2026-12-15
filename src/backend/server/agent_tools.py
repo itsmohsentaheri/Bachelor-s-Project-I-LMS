@@ -20,6 +20,7 @@ if str(_GRAPH_PACKAGE) not in sys.path:
 
 DEFAULT_ALLOWED_TOOLS = frozenset({
     "read_graph", "read_db", "read_user_path", "read_roadmap_file", "read_log", "update_user_path",
+    "set_learning_scope",
 })
 
 
@@ -191,12 +192,24 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
     """Apply backend capability and document policy before reading any data."""
     if name not in allowed_tools():
         raise PermissionError("The backend has not enabled this tool for the agent.")
-    authorize_document(authorized_document_id, allow_graph_only=allow_graph_only or name == "read_graph")
+    authorize_document(authorized_document_id,
+                       allow_graph_only=allow_graph_only or name in ("read_graph", "set_learning_scope"))
     requested_id = arguments.get("document_id")
     if requested_id is not None and requested_id != authorized_document_id:
         raise PermissionError("The agent can only access the document selected for this chat.")
     if name == "read_graph":
         return _load_graph(authorized_document_id)
+    if name == "set_learning_scope":
+        if not chat_id:
+            raise PermissionError("A chat is required to save a personal learning scope.")
+        from process.stages import stage_02_03_course as course
+        result = course.set_learning_scope(
+            authorized_document_id, chat_id,
+            arguments.get("include_through_node_id", ""),
+            arguments.get("reason", ""),
+        )
+        return {"scope_update": result.get("scope_update"),
+                "learning_scope": result.get("learning_scope")}
     if name in ("read_user_path", "update_user_path", "read_log", "read_roadmap_file"):
         if not chat_id:
             raise PermissionError("This chat data is not available without a chat context.")

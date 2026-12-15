@@ -15,7 +15,30 @@ from typing import Callable
 
 CompleteFn = Callable[[str, str, int], str]
 
-MAX_TURNS = 6
+MAX_TURNS = 8
+
+_FOLLOW_UP_QUESTIONS = (
+    "How familiar are you with the main ideas in this subject so far?",
+    "Which topic in the course outline feels most unfamiliar or difficult?",
+    "Would you prefer to start with foundations, or move quickly into harder applications?",
+    "How much time can you usually spend studying, and how often?",
+    "What helps you learn best: explanations, worked examples, practice questions, or a mix?",
+    "Are there any topics you would like to skip or spend less time on?",
+    "What has made this subject challenging for you before, if anything?",
+    "Is there anything else about your goals or learning needs I should account for?",
+)
+
+
+def _normalise(text: str) -> str:
+    return " ".join(str(text or "").casefold().split()).strip(" ?.!\t\n")
+
+
+def _wants_to_stop(text: str) -> bool:
+    answer = _normalise(text)
+    return any(phrase in answer for phrase in (
+        "no more questions", "stop asking", "start the course", "that's all",
+        "that is all", "nothing else to add", "i'm ready to start", "im ready to start",
+    ))
 
 
 def _json(raw: str) -> dict:
@@ -137,41 +160,27 @@ def _keep_prerequisites(chapters: list[dict], requires: dict[str, list[str]]) ->
 
 
 def start(graph: dict, complete_fn: CompleteFn) -> dict:
-    """Return the first onboarding question."""
-    system = (
-        "You are a course onboarding agent. Learn the learner's goals, needs, "
-        "prior knowledge, available time, and which parts of the course matter to them. "
-        "Ask ONE short, natural question at a time; never dump a questionnaire. "
-        "Do not mention that you are following a script. "
-        "Return JSON only: {reply:string, done:boolean, profile:{goals:[], needs:[], "
-        "topics:[], prior_knowledge:string, time_budget:string, notes:string}}. "
-        "For the first turn set done=false and leave profile empty."
-    )
-    user = json.dumps({
-        "course": graph.get("course"),
-        "chapters": _chapters(graph),
-        "conversation": [],
-    }, ensure_ascii=False)
-    try:
-        data = _json(complete_fn(system, user, 700))
-    except Exception:
-        data = {}
-    reply = str(data.get("reply") or "").strip()
-    if not reply:
-        reply = ("Before we start, what do you want to get out of this course, "
-                 "and what would you like to focus on?")
+    """Return the first question immediately; later turns can use the LLM."""
+    course = str(graph.get("course") or "this course").strip()
+    reply = (f"What would you like to get out of {course}, and are there any topics "
+             "you especially want to focus on?")
     return {"reply": reply, "done": False, "profile": {}}
 
 
 def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn) -> dict:
     """Continue the interview and signal when the profile is ready."""
-    user_turns = sum(1 for message in messages if message.get("role") == "user")
+    user_messages = [message for message in messages if message.get("role") == "user"]
+    user_turns = len(user_messages)
+    fallback_index = min(max(user_turns - 1, 0), len(_FOLLOW_UP_QUESTIONS) - 1)
     system = (
         "You are a course onboarding agent. Learn the learner's goals, needs, "
         "prior knowledge, available time, and which parts of the course matter to them. "
         "Ask ONE short, natural question at a time; never dump a questionnaire. "
-        "When you have enough to personalize the course, set done=true, write a brief "
-        "summary in reply, and fill profile. Do not ask for information you already have. "
+        "Ask about a different aspect of the learner's goals, prior knowledge, topics, "
+        "difficulty, study time, preferred learning style, or scope on each turn. "
+        "Do not repeat or paraphrase a question already asked. Keep asking until turn 8, "
+        "unless the learner clearly asks to stop. On the final turn, set done=true, write "
+        "a brief summary in reply, and fill profile. Do not ask for information already given. "
         "Return JSON only: {reply:string, done:boolean, profile:{goals:[], needs:[], "
         "topics:[], prior_knowledge:string, time_budget:string, notes:string}}."
     )
@@ -193,6 +202,18 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn) -> dict:
     if not reply_text:
         reply_text = ("Thanks — I have enough to build your roadmap." if done
                       else "What else matters to you in this course?")
+    latest_answer = str(user_messages[-1].get("content") or "") if user_messages else ""
+    done = user_turns >= MAX_TURNS or _wants_to_stop(latest_answer)
+    prior_questions = {
+        _normalise(str(message.get("content") or ""))
+        for message in messages if message.get("role") == "assistant"
+    }
+    if done:
+        if not reply_text or reply_text.endswith("?"):
+            reply_text = "Thanks. I have enough to shape your course around what you shared."
+    elif (not reply_text or not reply_text.endswith("?")
+          or _normalise(reply_text) in prior_questions):
+        reply_text = _FOLLOW_UP_QUESTIONS[fallback_index]
     return {"reply": reply_text, "done": done, "profile": profile}
 
 

@@ -111,6 +111,11 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .db-status.bad i { background: #d2504a; }
 .db-status.bad { color: #a03a35; border-color: #f0c8c6; background: #fdf3f2; }
 .agent-chat { border: 1px solid #e5e8ee; border-radius: 10px; background: #fff; overflow: hidden; }
+.course-notifications { display: grid; gap: 5px; margin: 0; padding: 8px 14px; list-style: none; }
+.course-notifications:empty { display: none; }
+.course-notifications li { padding: 7px 10px; border: 1px solid #cde8d8; border-radius: 6px; background: #f2faf5; color: #2e7652; font-size: 11px; }
+.graph-topic.excluded { border-color: #e9d5b5; background: #fffaf1; }
+.scope-badge { display: inline-block; margin-top: 6px; padding: 3px 7px; border-radius: 5px; background: #fff0d7; color: #80571d; font-size: 10px; font-weight: 650; }
 .course-view { flex: 1; min-height: 180px; padding: 17px; overflow-y: auto; background: #fcfcfd; }
 .course-view .math-expression { font-size: 1.08em; }
 .course-view .math-expression[display="block"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: .65em 0; padding: .35em 0; }
@@ -126,10 +131,12 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .atom-navigator-heading, .atom-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; color: #4f5e7a; font-size: 11px; }
 .atom-navigator-heading button, .atom-list-heading button { min-height: 30px; padding: 5px 10px; }
 .atom-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; padding: 2px 2px 5px; }
+.atom-strip.with-onboarding { grid-template-columns: minmax(95px, 1.2fr) minmax(30px, 1.6fr) repeat(6, minmax(0, 1fr)); }
 .atom-strip[hidden] { display: none; }
 .atom-stop-placeholder, .atom-navigator .atom-stop { box-sizing: border-box; min-width: 0; width: 100%; min-height: 45px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .atom-stop-placeholder { display: block; }
 .atom-navigator .atom-stop { border-color: #e5e8ee; color: #4d5666; }
+.atom-navigator .atom-stop.onboarding-stop, .atom-navigator .atom-stop.onboarding-stop.current { border-color: #27945b; background: #e3f5e9; color: #17663b; box-shadow: 0 2px 8px #27945b26; }
 .atom-navigator .atom-stop.current { border-color: #4267d5; background: #4267d5; color: #fff; box-shadow: 0 2px 8px #4267d533; }
 .atom-navigator .atom-stop.complete:not(.current) { border-color: #a9bce9; background: #e8efff; }
 .atom-full-list { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; background: #fcfcfd; }

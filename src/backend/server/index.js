@@ -506,7 +506,7 @@ const server = http.createServer(async (req, res) => {
             ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, chapter: payload.chapter, message: payload.message, answer: payload.answer, answers: payload.answers, unit_id: payload.unit_id, reason: payload.reason, force: payload.force, replace: payload.replace }
             : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages };
       if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit', 'final_quiz_generate', 'final_quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
-      if (url.pathname.endsWith('/roadmap') && !['roadmap', 'teach', 'teach_unit', 'teaching_plan', 'expand_atom', 'atom_test', 'atom_submit', 'socratic_test', 'socratic_reply', 'chapter_quiz', 'chapter_submit', 'onboarding_start', 'onboarding_reply', 'onboarding_build'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
+      if (url.pathname.endsWith('/roadmap') && !['roadmap', 'teach', 'teach_unit', 'teaching_plan', 'expand_atom', 'atom_test', 'atom_submit', 'socratic_test', 'socratic_reply', 'chapter_quiz', 'chapter_submit', 'onboarding_start', 'onboarding_reply', 'onboarding_build', 'skip_opening'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
       const result = await runAgentRequest(request);
       return json(res, 200, result);
     } catch (error) {

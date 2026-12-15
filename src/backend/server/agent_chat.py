@@ -62,7 +62,8 @@ def main() -> None:
     request = json.load(sys.stdin)
     document_id = request.get("document_id")
     action = request.get('action')
-    graph_read = action in ('outline', 'graph', 'roadmap')
+    graph_read = action in ('outline', 'graph', 'roadmap', 'skip_opening',
+                            'onboarding_start', 'onboarding_reply', 'onboarding_build')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
     if action == 'outline':
         chat_id = request.get('chat_id')
@@ -84,7 +85,8 @@ def main() -> None:
     if request.get("action") in ("roadmap", "teach", "teach_unit", "teaching_plan", "expand_atom",
                                  "atom_test", "atom_submit", "socratic_test", "socratic_reply",
                                  "chapter_quiz", "chapter_submit",
-                                 "onboarding_start", "onboarding_reply", "onboarding_build"):
+                                 "onboarding_start", "onboarding_reply", "onboarding_build",
+                                 "skip_opening"):
         from process.stages import stage_02_03_course as course
         chat_id = request.get("chat_id")
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
@@ -92,6 +94,8 @@ def main() -> None:
         action = request["action"]
         if action == "roadmap":
             result = course.read(document_id, chat_id)
+        elif action == "skip_opening":
+            result = course.skip_opening(document_id, chat_id)
         elif action == "teach":
             result = course.teach(document_id, chat_id, request.get("node_id", ""))
         elif action == "teaching_plan":
@@ -163,7 +167,12 @@ def main() -> None:
         "available and the learner's context is relevant. After the learner "
         "demonstrates understanding in their own answer or work, use update_user_path to record "
         "evidence-based scores and a concise learning log event. Do not score passive reading, "
-        "your explanations, or questions as demonstrated mastery; leave unobserved topics unassessed."
+        "your explanations, or questions as demonstrated mastery; leave unobserved topics unassessed. "
+        "When the learner limits what they want to study (for example, only the first half of the "
+        "textbook), call read_graph, use its topic order to identify the last included atom, then "
+        "call set_learning_scope with that atom ID and the learner's stated reason. Do not guess "
+        "a cutoff from chapter titles when the graph order is available. Confirm how many atoms "
+        "were included and excluded."
     )
     chat = [{"role": "system", "content": prompt + f" Selected course: {authorized['title']}."}, *history]
     client, model = _client()

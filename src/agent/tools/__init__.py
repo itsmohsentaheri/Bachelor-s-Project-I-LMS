@@ -81,6 +81,22 @@ TOOL_DEFINITIONS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_learning_scope",
+            "description": "Set a learner-requested course cutoff. Read the graph first, choose the last atom they want in table-of-contents order, and exclude every later atom from their roadmap.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "include_through_node_id": {"type": "string", "minLength": 1, "maxLength": 200},
+                    "reason": {"type": "string", "minLength": 1, "maxLength": 300},
+                },
+                "required": ["include_through_node_id", "reason"],
+                "additionalProperties": False,
+            },
+        },
+    },
 ]
 
 __all__ = ["TOOL_DEFINITIONS"]

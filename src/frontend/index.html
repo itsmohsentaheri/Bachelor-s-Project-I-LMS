@@ -31,8 +31,9 @@
         <section class="workspace">
           <section class="agent-chat" aria-labelledby="agent-title">
             <div class="agent-heading"><div><h2 id="agent-title">Course</h2><p>Follow the roadmap for lessons and tests. Use chat when you need help.</p></div><div class="agent-actions"><button id="help-toggle" type="button" aria-expanded="false">Need help? Open chat</button><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
+            <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications"></ol>
             <section id="learning-start" class="learning-start" hidden aria-labelledby="knowledge-question">
-              <h3 id="knowledge-question">Do you know this topic already?</h3>
+              <h3 id="knowledge-question">Do you already know anything about this course?</h3>
               <p>Tell us where to begin. If you know some of it, take a short opening quiz. If it is new to you, skip the quiz and start learning.</p>
               <div class="learning-start-actions"><button id="knowledge-yes" type="button" class="primary">I know some of it · Take the first quiz</button><button id="knowledge-no" type="button">I’m new to this · Skip the first quiz</button></div>
             </section>

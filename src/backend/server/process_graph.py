@@ -415,6 +415,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
         _progress("Connecting related topics", 87, "Comparing topics across chapters to find related material.")
         cross_edges, _hist = cross_branch.run(
             embed_fn=vector_search.embed,
+            embed_many_fn=vector_search.embed_many,
             atoms_path=atoms_path,
             edges_path=cross_path,
         )

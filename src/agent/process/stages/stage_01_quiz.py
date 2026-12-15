@@ -41,11 +41,25 @@ def _json(raw: str) -> dict[str, Any]:
 
 
 def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, Any]:
+    from process.stages.stage_02_03_course import read
+    course = read(document_id, chat_id)
     if final:
-        from process.stages.stage_02_03_course import read
-        if not read(document_id, chat_id)["ready_for_final"]:
+        if not course["ready_for_final"]:
             raise ValueError("Complete every atom before taking the final quiz.")
-    text, title = _all_text(document_id)
+    title = course.get("course") or "Course"
+    scope = course.get("learning_scope")
+    if scope:
+        chunk_ids = list(dict.fromkeys(
+            chunk_id for atom in course.get("atoms", [])
+            for chunk_id in atom.get("source_chunk_ids", [])
+        ))
+        scoped_chunks = chunk_store.fetch(document_id, chunk_ids)
+        text = "\n\n".join(
+            f"[Page {chunk.get('page_number') or '?'}] {chunk.get('content') or ''}"
+            for chunk in scoped_chunks
+        )
+    else:
+        text, title = _all_text(document_id)
     if not text.strip():
         raise ValueError("This document has no readable text to quiz.")
     slices = [text[i:i + 24000] for i in range(0, len(text), 24000)]

@@ -75,6 +75,16 @@ This existing write tool is also available by default. Use it only when the lear
 
 The event is limited to 500 characters. There can be up to 50 updates; each `node_id` must belong to the selected document's graph, scores must be integers from 0 to 100, and evidence is limited to 500 characters. The backend validates these values and writes the progress record atomically.
 
+### `set_learning_scope`
+
+Sets a personal cutoff for the current chat and document. When a learner limits the course (for example, to the first half of a textbook), first call `read_graph`, choose the last included atom in graph order, then provide its ID and the learner's stated reason:
+
+```json
+{"include_through_node_id": "topic-node-id", "reason": "The learner wants to study only the first half."}
+```
+
+Atoms after that boundary are left out of the roadmap and atom navigator. The full graph retains them and marks them as outside the learner's requested scope. This setting is stored in the chat's course state.
+
 ## How dispatch works
 
 1. The frontend sends the chat ID, selected document ID, and conversation to the backend. These values establish request scope; the model does not provide them as tool arguments.
@@ -88,4 +98,4 @@ The event is limited to 500 characters. There can be up to 50 updates; each `nod
 3. When the model requests a tool, the backend checks the allowlist again, validates that the selected document has stored chunks, and dispatches the request using the request's chat and document scope. Database and per-chat file access are performed by backend modules, not by the model or frontend.
 4. The backend returns the result (or a bounded error) to the model. The model uses that result to form its response. A tool that was not enabled is unavailable to the model and is rejected if requested anyway.
 
-The graph viewer endpoint uses the same `read_graph` permission check. `read_graph`, `read_db`, `read_user_path`, `read_roadmap_file`, and `read_log` are read tools; `update_user_path` is the existing progress-write capability.
+The graph viewer endpoint uses the same `read_graph` permission check. `read_graph`, `read_db`, `read_user_path`, `read_roadmap_file`, and `read_log` are read tools; `update_user_path` and `set_learning_scope` write chat-scoped learning state.

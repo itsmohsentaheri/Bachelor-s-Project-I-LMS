@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Optional
 
@@ -31,6 +33,13 @@ from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import AtomMetadata
 
 from knowledge_graph.paths import ATOMS_PATH, CACHE_DIR
+
+
+def _worker_count() -> int:
+    try:
+        return max(1, min(32, int(os.getenv("GRAPH_LLM_CONCURRENCY", "8"))))
+    except ValueError:
+        return 8
 
 
 # ----------------------------- LLM + cache -----------------------------
@@ -100,13 +109,17 @@ def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path
 
     n_flagged = 0
     done_atoms: list[dict] = []
+    workers = _worker_count()
     for root in tree:
         root_atoms = list(iter_atoms([root]))
-        for atom in root_atoms:
-            if atom.get("learning_objective"):
-                continue  # already annotated (previous interrupted run)
-            if atom_meta(atom, generate=generate, fetch=fetch) is None:
-                n_flagged += 1
+        pending = [atom for atom in root_atoms if not atom.get("learning_objective")]
+        if workers == 1 or len(pending) < 2:
+            results = [atom_meta(atom, generate=generate, fetch=fetch) for atom in pending]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(atom_meta, atom, generate, fetch) for atom in pending]
+                results = [future.result() for future in as_completed(futures)]
+        n_flagged += sum(result is None for result in results)
         save_checkpoint(tree, tree_path)
         done_atoms.extend({k: a[k] for k in a if k != "children"} for a in root_atoms)
         save_atoms(done_atoms, atoms_path)

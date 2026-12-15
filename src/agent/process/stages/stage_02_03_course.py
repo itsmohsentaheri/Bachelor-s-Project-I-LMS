@@ -123,7 +123,21 @@ def _onboarding_complete(state: dict) -> bool:
 
 
 def _chapters_mode(state: dict, graph: dict) -> bool:
-    return _is_linear(graph) or _onboarding_complete(state)
+    return _is_linear(graph) or bool(state.get("opening_complete")) or _onboarding_complete(state)
+
+
+def _scope_excluded(state: dict) -> set[str]:
+    return set((state.get("learning_scope") or {}).get("excluded_atom_ids") or [])
+
+
+def _filter_scoped_chapters(state: dict, chapters: list[dict]) -> list[dict]:
+    excluded = _scope_excluded(state)
+    result = []
+    for chapter in chapters:
+        atoms = [topic for topic in chapter["atoms"] if topic["node_id"] not in excluded]
+        if atoms:
+            result.append({**chapter, "index": len(result), "atoms": atoms})
+    return result
 
 
 def _chapters_for(state: dict, graph: dict) -> list[dict]:
@@ -143,8 +157,8 @@ def _chapters_for(state: dict, graph: dict) -> list[dict]:
                     "why": item.get("why", ""),
                 })
         if chapters:
-            return chapters
-    return _group_chapters(graph)
+            return _filter_scoped_chapters(state, chapters)
+    return _filter_scoped_chapters(state, _group_chapters(graph))
 
 
 def _group_chapters(graph: dict) -> list[dict]:
@@ -527,7 +541,14 @@ def _public(state: dict, graph: dict) -> dict:
                 "test_history": item.get("test_history") or [],
                 "unit_id": unit_id,
                 "expansion": expansions[-1] if expansions else None,
+                "excluded": False,
             })
+    excluded_ids = _scope_excluded(state)
+    excluded_atoms = [
+        {"node_id": topic["node_id"], "title": topic["title"],
+         "reason": (state.get("learning_scope") or {}).get("reason") or "Outside the learner's requested scope."}
+        for topic in graph.get("topics", []) if topic["node_id"] in excluded_ids
+    ]
     if chapters_mode:
         ready = bool(chapters) and all(chapter["quiz_complete"] for chapter in chapters)
     else:
@@ -555,6 +576,8 @@ def _public(state: dict, graph: dict) -> dict:
             "skipped": plan.get("skipped", []),
         },
         "atoms": atoms,
+        "excluded_atoms": excluded_atoms,
+        "learning_scope": state.get("learning_scope"),
         "chapters": chapters,
         "ready_for_final": ready,
     }
@@ -575,6 +598,42 @@ def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:
         else:
             state["opening_complete"] = True
         _save(document_id, chat_id, state)
+
+
+def skip_opening(document_id: str, chat_id: str) -> dict:
+    """Mark the learner's choice to skip the opening quiz and start teaching."""
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        state["opening_complete"] = True
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def set_learning_scope(document_id: str, chat_id: str, include_through_node_id: str,
+                       reason: str = "") -> dict:
+    """Exclude atoms after a learner-selected boundary, preserving book order."""
+    graph = _load_graph(document_id)
+    topics = graph.get("topics") or []
+    node_ids = [topic["node_id"] for topic in topics]
+    if include_through_node_id not in node_ids:
+        raise ValueError("The requested learning boundary is not in this course graph.")
+    boundary = node_ids.index(include_through_node_id)
+    excluded_topics = topics[boundary + 1:]
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        state["learning_scope"] = {
+            "include_through_node_id": include_through_node_id,
+            "excluded_atom_ids": [topic["node_id"] for topic in excluded_topics],
+            "reason": str(reason or "Outside the learner's requested scope.")[:300],
+        }
+        _save(document_id, chat_id, state)
+        result = _public(state, graph)
+        result["scope_update"] = {
+            "included_count": boundary + 1,
+            "excluded_atoms": result["excluded_atoms"],
+        }
+        return result
 
 
 def _topic(graph: dict, node_id: str) -> dict:
@@ -1055,6 +1114,8 @@ def socratic_reply(document_id: str, chat_id: str, node_id: str, test_id: str, a
         raise ValueError("Write an answer of up to 3000 characters to continue.")
     with _LOCK:
         state = _state(document_id, chat_id, graph)
+        if _chapter_for(state, graph, node_id) is None:
+            raise ValueError("This atom is outside your requested learning scope.")
         item = state["atoms"][node_id]
         test_data = item.get("test")
         if not test_data or test_data.get("id") != test_id or test_data.get("mode") != "socratic":
@@ -1111,6 +1172,8 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
     _topic(graph, node_id)
     with _LOCK:
         state = _state(document_id, chat_id, graph)
+        if _chapter_for(state, graph, node_id) is None:
+            raise ValueError("This atom is outside your requested learning scope.")
         item = state["atoms"][node_id]
         test_data = item.get("test")
         if not test_data or test_data["id"] != test_id:

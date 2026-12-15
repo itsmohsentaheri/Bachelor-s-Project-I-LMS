@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Optional
 
@@ -38,6 +40,13 @@ from knowledge_graph.paths import CACHE_DIR, CROSS_EDGES_PATH
 
 CONFIDENCE_THRESHOLD = 0.7
 TOP_K = 8  # similar candidates per atom from other roots
+
+
+def _worker_count() -> int:
+    try:
+        return max(1, min(32, int(os.getenv("GRAPH_LLM_CONCURRENCY", "8"))))
+    except ValueError:
+        return 8
 
 
 # ----------------------------- book position -----------------------------
@@ -218,6 +227,7 @@ def load_cross_edges(path: Path = CROSS_EDGES_PATH) -> Optional[list[dict]]:
 def run(
     generate=None,
     embed_fn=None,
+    embed_many_fn=None,
     atoms_path=None,
     edges_path: Path = CROSS_EDGES_PATH,
     top_k: int = TOP_K,
@@ -235,23 +245,49 @@ def run(
 
     by_id = {a["temp_id"]: a for a in atoms}
 
-    if embed_fn is None:
+    if embed_fn is None and embed_many_fn is None:
         from knowledge_graph.stages.stage_02_retrieval.vector_search import embed as embed_fn  # lazy: heavy import
+        from knowledge_graph.stages.stage_02_retrieval.vector_search import embed_many as embed_many_fn
 
-    vectors = {a["temp_id"]: embed_fn(f"{a['title']}. {a.get('learning_objective', '')}") for a in atoms}
+    texts = [f"{a['title']}. {a.get('learning_objective', '')}" for a in atoms]
+    if embed_many_fn is not None:
+        vectors_list = [
+            vector
+            for start in range(0, len(texts), 32)
+            for vector in embed_many_fn(texts[start : start + 32])
+        ]
+    else:
+        vectors_list = [embed_fn(text) for text in texts]
+    vectors = {a["temp_id"]: vector for a, vector in zip(atoms, vectors_list)}
 
     pairs = candidates(atoms, vectors, top_k=top_k)
     print(f"= {len(pairs)} unique candidate pairs (top_k={top_k} + chunk overlap)")
 
     edges: list[dict] = []
     verdicts: dict[tuple[str, str], CrossBranchPairVerdict] = {}
-    for i, (a_id, b_id) in enumerate(pairs, start=1):
-        verdict = judge_pair(by_id[a_id], by_id[b_id], generate=generate)
-        verdicts[(a_id, b_id)] = verdict
+    workers = _worker_count()
+    def record(pair, verdict):
+        a_id, b_id = pair
+        verdicts[pair] = verdict
         edges.extend(verdicts_to_edges(by_id[a_id], by_id[b_id], verdict))
-        if i % 25 == 0 or i == len(pairs):
-            save_cross_edges(edges, edges_path)
-            print(f"= judged {i}/{len(pairs)} pairs, {len(edges)} edges kept so far")
+
+    if workers == 1 or len(pairs) < 2:
+        for i, (a_id, b_id) in enumerate(pairs, start=1):
+            record((a_id, b_id), judge_pair(by_id[a_id], by_id[b_id], generate=generate))
+            if i % 25 == 0 or i == len(pairs):
+                save_cross_edges(edges, edges_path)
+                print(f"= judged {i}/{len(pairs)} pairs, {len(edges)} edges kept so far")
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(judge_pair, by_id[a_id], by_id[b_id], generate): (a_id, b_id)
+                for a_id, b_id in pairs
+            }
+            for i, future in enumerate(as_completed(futures), start=1):
+                record(futures[future], future.result())
+                if i % 25 == 0 or i == len(pairs):
+                    save_cross_edges(edges, edges_path)
+                    print(f"= judged {i}/{len(pairs)} pairs, {len(edges)} edges kept so far")
 
     hist = confidence_histogram(verdicts)
     print("= confidence histogram:", json.dumps(hist))
