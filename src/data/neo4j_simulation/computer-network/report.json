@@ -1,0 +1,51 @@
+{
+  "course": "computer-network",
+  "graph_version": 3,
+  "status": "frozen",
+  "source": {
+    "atoms": "src/bachelor_s_project_i_lms/graph/computer-network/checkpoints/atoms.json",
+    "final_edges": "src/bachelor_s_project_i_lms/graph/computer-network/checkpoints/final_edges.json"
+  },
+  "counts": {
+    "atoms_in": 137,
+    "atoms_after_dedupe": 137,
+    "atoms_dropped_as_duplicates": 0,
+    "edges_in": 220,
+    "edges_after_dedupe": 220,
+    "topics": 8,
+    "stored_atoms": 137,
+    "stored_edges": 220
+  },
+  "gate": {
+    "errors": [],
+    "warnings": [],
+    "stats": {
+      "n_atoms": 137,
+      "n_edges": 220,
+      "n_roots": 8,
+      "n_flagged": 0,
+      "edge_origins": {
+        "cross_branch": 58,
+        "local": 162
+      }
+    }
+  },
+  "published": {
+    "version": 3,
+    "n_nodes": 137,
+    "n_edges": 220,
+    "n_topics": 8
+  },
+  "simulated_store_stats": {
+    "versions": 3,
+    "topics": 19,
+    "atoms": 260,
+    "edges": 406
+  },
+  "node_id_sample": [
+    "n_e6646345f61ab9368e6cf1dd",
+    "n_2f02b90f89938dc3d4d286f1",
+    "n_47676bb8dcb5dc99bbb39ebe"
+  ],
+  "cypher_statements_executed": 39
+}

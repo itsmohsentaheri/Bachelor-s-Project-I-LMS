@@ -27,10 +27,10 @@ dist/
 # Test runs and diagnostic output (keep tests/ source files)
 .coverage*
 coverage.xml
-htmlcov/
-coverage/
-test-results/
-playwright-report/
+/htmlcov/
+/coverage/
+/test-results/
+/playwright-report/
 *.log
 *.tmp
 *.bak
@@ -47,22 +47,14 @@ node_modules/
 Thumbs.db
 Desktop.ini
 
-# Local user uploads, runtime state and regenerable caches
-*.pdf
-/src/data/
-/data/
-/sources/
-/output/
-/downloads/
-.graph_jobs/
-.graph_imports/
-.chunk_store/
-.agent_chats/
+# Runtime uploads, learner state, and generated pipeline outputs
+/.graph_jobs/
+/.graph_imports/
+/.chunk_store/
+/.agent_chats/
+/src/data/graph_runs/*/checkpoints/
 **/courses/cache/
 **/checkpoints/llm_cache/
 **/checkpoints/syllabus_cache/
-embeddings_cache/
-models/
-
-# Local planning notes
-Phase1.md
+/embeddings_cache/
+/models/
