@@ -51,6 +51,8 @@ def _complete_lesson(system: str, user: str, limit: int) -> str:
         request = {}
     atoms = request.get("atoms") or []
     source = str(request.get("source_passages") or "")[:16000]
+    if not source.strip():
+        raise ValueError("The teaching agent returned no lesson text. Please retry the unit.")
     retry_system = (
         "You are a course teaching agent. Write a useful lesson as Markdown, not JSON. "
         "Start with a # title, use ## headings for sections, and use bullet lists for key "
@@ -68,7 +70,22 @@ def _complete_lesson(system: str, user: str, limit: int) -> str:
     retry = _complete(retry_system, retry_user, min(int(limit), 3000))
     if retry and retry.strip():
         return retry.strip()
-    raise ValueError("The teaching agent returned no lesson text. Please retry the unit.")
+
+    # A provider can return an empty completion for a later unit even after the
+    # plain-text retry. Keep the learner moving with the actual retrieved book
+    # material; never invent a lesson when the model supplied no content.
+    title = str(request.get("unit_title") or request.get("chapter") or "Course lesson").strip()
+    sections = [f"# {title}",
+                "The teaching agent did not return an explanation. These are the relevant passages retrieved from your course material."]
+    for atom in atoms:
+        atom_title = str(atom.get("title") or atom.get("node_id") or "Course concept").strip()
+        objective = str(atom.get("learning_objective") or "").strip()
+        sections.append(f"## {atom_title}")
+        if objective:
+            sections.append(f"Learning objective: {objective}")
+    if source.strip():
+        sections.extend(["## Relevant book passages", source.strip()])
+    return "\n\n".join(sections).strip()
 
 
 def _repair_lesson(user: str, raw: str, unit: dict,
