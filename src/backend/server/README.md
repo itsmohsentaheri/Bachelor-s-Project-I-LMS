@@ -1,37 +1,36 @@
-# Backend server
+# Backend web server
 
-The web app accepts PDF textbooks or lecture notes. After upload, Stage 0 extracts chunks; this backend creates embeddings and stores the chunks in a per-document CSV file under `.chunk_store/`. The graph stages retrieve only chunks from that upload. The user chooses a prerequisite knowledge graph (published to Neo4j) or a linear reading path (downloaded as CSV); both return a downloadable CSV.
+This directory contains the Node.js HTTP server and the Python workers it launches. The server delivers the static frontend, validates API requests, invokes graph and tutor workers, stores files, and reports job progress. Graph-building and learner-assessment logic live under `src/agent/`.
 
-You can also import an existing graph from the workspace with **Import an existing graph**. Supported formats are the project's exported node CSV (including `temp_id`, `title`, `root`, and optional `prerequisites`), edge-list CSV (`from`/`to` or `source`/`target`), JSON (`nodes` and `edges` arrays), and GraphML. Graph edges point from prerequisite to dependent topic. Imported graphs are checked for malformed endpoints and cycles, then published to Neo4j and made available to the graph viewer, tutor, and quiz. The workspace keeps a normalized CSV download.
+## Modules
 
-## Storage
+- `index.js` configures project paths and runtime helpers, spawns Python workers, handles uploads and job state, then starts the HTTP server.
+- `routes.js` maps API and static-file requests to their handlers. Static frontend files are explicitly allowlisted here.
+- `process_graph.py` validates runtime configuration, chunks and embeds PDFs, invokes the graph stages, and emits JSON progress events for Node.
+- `agent_chat.py` adapts chat, graph, roadmap, and quiz requests to the agent packages and emits a JSON response.
+- `agent_tools.py` authorizes and dispatches the model's tools using the request's chat/document scope.
+- `user_path.py` stores chat-scoped learning progress; `stored_files.py` reads and writes persisted file records.
+- `import_graph.py` parses supported graph formats, validates graph structure, and publishes imported graphs.
+- `check_database.py` performs the storage connectivity preflight.
 
-- **CSV chunk store** (`.chunk_store/<document_id>.csv`, override with `CHUNK_STORE_DIR`) stores uploaded PDF chunks and their embeddings. Reads are cached in memory; cosine search runs in Python. **PostgreSQL** stores ordinary LMS data, and original uploads and generated CSVs are retained as bytes in the `chat_files` table and served through `/api/file` when saved chats reopen.
-- **Neo4j** stores versioned learning graphs: course topics, learning atoms, and prerequisite relationships.
+## Setup
 
-Copy the repository root `.env.example` to `.env`, then fill in `DATABASE_URL`, the credentials for your selected provider, and the `NEO4J_*` values. `SOURCE=gapgpt` selects GapGPT for tutor chat and graph generation; `SOURCE=cloudflare` selects Cloudflare Workers AI. GapGPT uses `AGENT_BASE_URL`, `AGENT_API_KEY`, and `AGENT_MODEL`. Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AUTH_TOKEN`, and `LLM_MODEL` (tutor chat can override this with `AGENT_CLOUDFLARE_MODEL`). Embeddings have a separate `EMBEDDING_SOURCE` switch (`local`, `gapgpt`, or `cloudflare`). The PostgreSQL user only needs ordinary table access; pgvector and the chunk table are no longer required. Neo4j must be reachable and version 5.23 or newer.
+Requirements are Node.js and Python 3.12 or newer. From the repository root, install Python dependencies with `uv sync`. Copy `.env.example` to `.env` and configure the database and provider values needed for your selected workflow. From this directory run `npm install` once, then `npm start`; the default address is `http://localhost:3000`.
 
-Optionally set `AGENT_TEMPERATURE` and `AGENT_MAX_TOKENS` to customize tutor chat. Set `EMBEDDING_SOURCE=gapgpt` with `GAPGPT_EMBEDDING_MODEL` and `GAPGPT_EMBEDDING_DIMENSIONS=1024` to use GapGPT embeddings. The selected embedding model must support 1,024-dimensional output because the database column is fixed at that size. Changing the embedding provider or model requires regenerating stored chunk embeddings before retrieval will be consistent.
+`PYTHON` selects a Python executable explicitly. `BACHELOR_PROJECT_DIR` points to the repository root when the server is deployed separately. Graph/text generation uses `SOURCE=gapgpt|cloudflare`; embeddings independently use `EMBEDDING_SOURCE=local|gapgpt|cloudflare`. Configure `DATABASE_URL`, Neo4j credentials, provider credentials, and model names in `.env`. See `.env.example` and the repository setup section for the full variable list. Do not put live secrets in tracked files.
 
-Each agent chat also has a server-side `.agent_chats/<chat_id>/user_path.json` record for graph coverage, evidence-based topic scores, and learning events. Agent tool contracts live in `src/agent/tools`; backend implementations and capability checks live in this server. Set `AGENT_ALLOWED_TOOLS` to a comma-separated allowlist (`read_graph`, `read_db`, `read_user_path`, `read_roadmap_file`, `read_log`, `update_user_path`). If unset, all listed tools are enabled; an empty value disables them. Roadmap and log files are read from the selected chat and document scope when present. See [`user_path.md`](../../agent/tools/user_path.md) for the progress schema and access flow.
+Uploaded chunks are stored as CSV under `.chunk_store/` by default (override with `CHUNK_STORE_DIR`). Original uploads and generated files are persisted through the `chat_files` PostgreSQL table. Neo4j stores versioned course graphs. Resumable pipeline work is isolated under `.graph_jobs/`; graph imports are exported under `.graph_imports/`; per-chat learner state is under `.agent_chats/`.
 
-## Run locally
+## API surface
 
-Requirements: Node.js and Python 3.12 or newer.
+- `POST /api/process` processes a PDF; `GET /api/progress?id=...` reads its in-memory job state.
+- `POST /api/graph-upload` imports a graph; `GET|HEAD /api/graph-download?id=...` downloads a normalized import export.
+- `POST /api/file?id=...&kind=source` stores a PDF; `GET|HEAD /api/file?...` retrieves saved source or result files.
+- `POST /api/agent/chat`, `/graph`, `/quiz`, `/roadmap`, and `/outline` dispatch agent requests; `GET|HEAD /api/agent/quiz-report` downloads a report.
+- `GET|HEAD /api/database-status` runs the storage preflight.
 
-1. From the repository root, install Python dependencies with `uv sync`.
-2. Configure the database values and provider credentials in `.env`. Set `SOURCE` to `gapgpt` or `cloudflare`; for GapGPT, provide `AGENT_BASE_URL`, `AGENT_API_KEY`, and `AGENT_MODEL`.
-3. Set `EMBEDDING_SOURCE` independently to `gapgpt` or `cloudflare`. GapGPT embeddings use `AGENT_BASE_URL`, `AGENT_API_KEY`, `GAPGPT_EMBEDDING_MODEL`, and `GAPGPT_EMBEDDING_DIMENSIONS=1024`. Cloudflare embeddings default to `@cf/baai/bge-large-en-v1.5`; optionally override this with `CLOUDFLARE_EMBEDDING_MODEL`. No Hugging Face token or local embedding-model download is needed.
-4. From this directory, run `npm install` and then `npm start`.
-5. Open `http://localhost:3000`. The storage status checks PostgreSQL and Neo4j connectivity; the databases do not need preloaded chunks.
+Request bodies and file sizes are bounded by the server. Agent endpoints validate document IDs and require valid chat IDs for chat-scoped operations. Tool permissions and argument validation are enforced by the backend, not by the frontend. See [`PROCESS.MD`](PROCESS.MD), [`GENGRAPH.MD`](GENGRAPH.MD), and [`TOOLS.MD`](TOOLS.MD) for technical details.
 
-The Python executable is found via `PATH` (`python3` first on Linux/macOS, `python` on Windows). Set `PYTHON` to override it, and `BACHELOR_PROJECT_DIR` if the deployed server is separate from the project source.
+## Checks
 
-## Upload flow
-
-- The endpoint accepts PDFs up to 20 MB.
-- The upload chooses an output mode: `knowledge_graph` (default) or `linear`. Both share Stages 0-5 and the same `graph_work/` directory; the knowledge graph continues through prerequisites, validation, and Neo4j (`graph.csv`), while the linear mode runs Stage 9, returns `reading_path.csv`, and publishes its atoms to Neo4j with `mode = "linear"` so the tutor can teach the course chapter by chapter.
-- Knowledge-graph courses begin with an adaptive onboarding interview. The resulting profile builds a personalized chapter plan from the published atoms, then teaching follows the same chapter flow as linear mode.
-- The stage code extracts page-aware chunks. This backend embeds and stores them in `.chunk_store/<sha256>.csv`, then scopes graph retrieval to that PDF's SHA-256 document ID.
-- Graph checkpoints and LLM caches are kept in `.graph_jobs/`, isolated by a fingerprint of the PDF contents and upload metadata. Re-uploading the same file resumes from saved checkpoints and rewrites the same chunk CSV. CSV keeps the chunks; Neo4j keeps the graph; the user receives the CSV download.
-- If PostgreSQL or Neo4j is unavailable, the request fails before any LLM calls.
+Run Python tests from the repository root with `pytest`. The Node server has no separate test framework configured; `node --check index.js` and `node --check routes.js` validate syntax, while request-level checks should run the server and exercise the API routes.

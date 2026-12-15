@@ -1,11 +1,19 @@
-# Agent code
+# Agent packages
 
-The graph agent lives in `gen_graph/knowledge_graph/`. Its runtime flow is orchestrated by `src/backend/server/process_graph.py`; implementation and guide are together in each numbered directory under `knowledge_graph/stages/`. Stage 0 extracts PDF chunks; the backend embeds and saves them to PostgreSQL before the syllabus and graph stages run.
+`src/agent/` contains the Python domain logic used by the web backend: knowledge-graph generation, learner onboarding and teaching, assessments, and model-facing tool contracts. The Node/Python integration layer that launches these packages is in `src/backend/server/`.
 
-Supporting code is grouped by role inside the package: `stages/` contains ordered processing stages, `db/` contains PostgreSQL models and sessions, and `llm/` contains request handling and response schemas. Automated checks are in `tests/`.
+## Packages
 
-The tutor's model-facing tool contracts are in `tools/`. The backend owns tool permissions and implementations, including document-scoped database access and per-chat files. The `user_path.json` progress record and read/update behavior are described in [`tools/user_path.md`](tools/user_path.md).
+- `gen_graph/knowledge_graph/` builds, validates, and publishes a course graph or a linear reading path. Ordered pipeline implementations and prompt templates are grouped under `stages/`; shared paths, chunk storage, database support, and LLM client/schema code live at package level in `paths.py`, `chunk_store.py`, `db/`, and `llm/`.
+- `process/` contains learner-facing onboarding, quizzes, adaptive course planning, teaching, and book-grounded assessment. The stage entry points are under `process/stages/`.
+- `tools/` defines the tutor's tool schemas and guidance. Implementations and permission checks are in the backend's `agent_tools.py`.
 
-Stages 0-5 are shared. The user then chooses either the prerequisite knowledge graph (Stages 6-8) or the linear reading path (Stage 9, `stages/stage_09_linear_traversal/`).
+## Data flow
 
-For a PDF upload, the backend chunks the uploaded file and stores those chunks and embeddings in PostgreSQL. The graph stages retrieve only that PDF's chunks; the server returns a downloadable CSV and stores the graph in Neo4j. It keeps the uploaded PDF, course outline, graph checkpoints, and LLM response caches in `.graph_jobs/`, keyed by the file's content hash and upload metadata. Uploading the same file again resumes from saved stages and already-stored chunks. See `knowledge_graph/stages/stage_08_review_publish/README.md` for the complete output list and CSV columns.
+The backend extracts chunks from the uploaded PDF, generates embeddings, and stores them in the CSV chunk store. Graph retrieval is scoped to the document ID derived from the PDF content. The graph package uses those passages to create grounded course structure and publishes graph versions to Neo4j. The process package later reads the published graph and source passages to teach and assess one learner. Chat-specific plans and progress are persisted by the backend under `.agent_chats/`.
+
+Stages 0–5 of graph generation are shared. Knowledge-graph mode continues through prerequisite generation, cross-branch relationships, validation, and review/publication. Linear mode follows table-of-contents order. See [`GENGRAPH.MD`](GENGRAPH.MD) and [`PROCESS.MD`](PROCESS.MD).
+
+## Tests
+
+Graph tests are in `gen_graph/knowledge_graph/tests/`; learner-process tests are in `process/tests/`. Run them from the repository root with `pytest` after installing the dependencies defined by `pyproject.toml`.
