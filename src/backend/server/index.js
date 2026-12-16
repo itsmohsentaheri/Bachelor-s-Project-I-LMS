@@ -230,10 +230,17 @@ function databaseStatus() {
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const child = spawn(python, [check], { cwd: project, env, windowsHide: true });
     let out = '';
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 12000);
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { out += d; });
-    child.on('error', () => resolve({ ok: false, error: `Python was not found (${python}). Set PYTHON to the Python executable path.` }));
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: `Python was not found (${python}). Set PYTHON to the Python executable path.` });
+    });
     child.on('close', code => {
+      clearTimeout(timer);
+      if (timedOut) return resolve({ ok: false, error: 'Database checks timed out after 12 seconds.' });
       if (code === 0) return resolve({ ok: true });
       const match = out.match(/DB_ERROR:(.*)/);
       resolve({ ok: false, error: match ? match[1].trim() : 'The database check failed unexpectedly.' });
@@ -338,7 +345,7 @@ async function processUpload(req, res, url) {
     const env = { ...process.env, PYTHONPATH: [path.join(project, 'src', 'agent', 'gen_graph'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     const python = findPython();
     const result = await new Promise((resolve, reject) => {
-      const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name, '--mode', mode], { cwd: project, env, windowsHide: true });
+      const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name, '--mode', mode, '--source-name', fileName], { cwd: project, env, windowsHide: true });
       let stderr = '';
       let stdout = '';
       child.stdout.setEncoding('utf8');
@@ -405,7 +412,8 @@ async function processUpload(req, res, url) {
       'Content-Length': contents.length,
       'X-Document-Id': contentHash,
       'X-Result-Url': validFileId(chatId) ? fileUrl(chatId, 'result') : '',
-      'Access-Control-Expose-Headers': 'X-Document-Id, X-Result-Url',
+      'X-Graph-Log-Url': `/api/graph-log?id=${fingerprint}`,
+      'Access-Control-Expose-Headers': 'X-Document-Id, X-Result-Url, X-Graph-Log-Url',
       'Cache-Control': 'no-store'
     });
     res.end(contents);

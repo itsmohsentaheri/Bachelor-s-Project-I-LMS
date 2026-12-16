@@ -226,7 +226,7 @@ processButton.addEventListener('click', async () => {
   try {
     const params = new URLSearchParams({ kind, name, mode });
     if (item.uploadPromise) await item.uploadPromise;
-    const { blob, disposition, documentId, resultUrl } = await new Promise((resolve, reject) => {
+    const { blob, disposition, documentId, resultUrl, graphLogUrl } = await new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open('POST', `/api/process?${params}`);
       request.responseType = 'blob';
@@ -241,7 +241,7 @@ processButton.addEventListener('click', async () => {
       });
       request.addEventListener('load', async () => {
         if (request.status >= 200 && request.status < 300) {
-          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '', documentId: request.getResponseHeader('X-Document-Id') || '', resultUrl: request.getResponseHeader('X-Result-Url') || '' });
+          resolve({ blob: request.response, disposition: request.getResponseHeader('Content-Disposition') || '', documentId: request.getResponseHeader('X-Document-Id') || '', resultUrl: request.getResponseHeader('X-Result-Url') || '', graphLogUrl: request.getResponseHeader('X-Graph-Log-Url') || '' });
           return;
         }
         let body = {};
@@ -255,6 +255,7 @@ processButton.addEventListener('click', async () => {
     const match = disposition.match(/filename="?([^";]+)"?/i);
     const resultSuffix = mode === 'linear' ? '-reading-path.csv' : '-graph.csv';
     item.result = { url: resultUrl || URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode, documentId };
+    item.graphLogUrl = graphLogUrl;
     if (resultUrl) item.sourceUrl = item.sourceUrl || `/api/file?id=${encodeURIComponent(item.id)}&kind=source`;
     storeFile(`${item.id}:result`, blob).catch(error => { notice.textContent = `Could not save the CSV: ${error.message}`; });
     item.state = 'Ready to download';
@@ -265,8 +266,8 @@ processButton.addEventListener('click', async () => {
       chat.initialKnowledgeChoice = null;
       chat.outline = null;
       const existing = savedDocs.find(doc => doc.id === documentId);
-      if (existing) { existing.name = item.file.name; existing.sourceUrl = item.sourceUrl; existing.mode = mode; }
-      else savedDocs.unshift({ id: documentId, name: item.file.name, sourceUrl: item.sourceUrl, mode });
+      if (existing) { existing.name = item.file.name; existing.sourceUrl = item.sourceUrl; existing.mode = mode; existing.graphLogUrl = graphLogUrl; }
+      else savedDocs.unshift({ id: documentId, name: item.file.name, sourceUrl: item.sourceUrl, mode, graphLogUrl });
       saveWorkspace();
       renderDocumentOptions();
       if (activeChatId === processingChatId) {

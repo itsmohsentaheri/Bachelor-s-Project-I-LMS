@@ -5,6 +5,8 @@ import argparse
 import json
 import os
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -30,6 +32,9 @@ def _short(exc: Exception) -> str:
 
 
 _CURRENT_STAGE = "Starting graph processor"
+_LOG_PATH: Path | None = None
+_RUN_STARTED = time.monotonic()
+_STAGE_STARTED = _RUN_STARTED
 _STAGE_STARTS = {
     "Checking storage": (6, "Checking the CSV chunk store, PostgreSQL, and Neo4j connections."),
     "Chunking uploaded PDF": (10, "Extracting text and splitting the PDF into chunks."),
@@ -49,7 +54,36 @@ _STAGE_STARTS = {
 
 
 def _progress(stage: str, percent: float, message: str) -> None:
+    _write_log(f"PROGRESS [{percent:.0f}%] {stage}: {message}")
     print(json.dumps({"event": "progress", "stage": stage, "percent": percent, "message": message}), flush=True)
+
+
+def _write_log(message: str) -> None:
+    """Append a real processing event to this upload's downloadable text log."""
+    if _LOG_PATH is None:
+        return
+    elapsed = max(0, time.monotonic() - _RUN_STARTED)
+    hours, remainder = divmod(elapsed, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    line = (f"{datetime.now(timezone.utc).isoformat(timespec='milliseconds')} UTC "
+            f"[+{int(hours):02d}:{int(minutes):02d}:{seconds:06.3f}] {message}\n")
+    try:
+        with _LOG_PATH.open("a", encoding="utf-8") as log:
+            log.write(line)
+    except OSError as exc:
+        print(f"= could not write graph log: {_short(exc)}", file=sys.stderr, flush=True)
+
+
+def _timed_call(label: str, callback, *args, **kwargs):
+    started = time.monotonic()
+    _write_log(f"START {label}")
+    try:
+        result = callback(*args, **kwargs)
+    except Exception as exc:
+        _write_log(f"FAILED {label} after {time.monotonic() - started:.3f}s: {_short(exc)}")
+        raise
+    _write_log(f"DONE {label} in {time.monotonic() - started:.3f}s")
+    return result
 
 
 # ----------------------------- database preflight -----------------------------
@@ -163,7 +197,7 @@ def _preflight_neo4j() -> None:
 
     try:
         with neo4j_store.open_session() as session:
-            session.run("RETURN 1 AS ok").single()
+            _timed_call("Neo4j preflight query (RETURN 1)", lambda: session.run("RETURN 1 AS ok").single())
     except neo4j_store.GraphStoreError as exc:
         _die("Checking Neo4j", str(exc))
         raise SystemExit(2)
@@ -204,6 +238,24 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     # Event logging appends to the events table; this job only reads chunks, so
     # silence it (same seam the test suite uses).
     llm_client.log_event = lambda **_kwargs: 0
+    original_generate = llm_client._cloudflare_generate
+
+    def logged_generate(messages, system):
+        started = time.monotonic()
+        model = os.environ.get("AGENT_MODEL") if os.environ.get("SOURCE", "cloudflare").lower() == "gapgpt" else os.environ.get("LLM_MODEL", "@cf/openai/gpt-oss-20b")
+        _write_log(f"START LLM agent call (provider={os.environ.get('SOURCE', 'cloudflare')}; model={model}; "
+                   f"messages={len(messages) + bool(system)})")
+        try:
+            response = original_generate(messages, system)
+        except Exception as exc:
+            _write_log(f"FAILED LLM agent call after {time.monotonic() - started:.3f}s: {_short(exc)}")
+            raise
+        usage = response[1] if isinstance(response, tuple) and len(response) > 1 else {}
+        _write_log(f"DONE LLM agent call in {time.monotonic() - started:.3f}s; "
+                   f"input_tokens={usage.get('input_tokens', 0)}; output_tokens={usage.get('output_tokens', 0)}")
+        return response
+
+    llm_client._cloudflare_generate = logged_generate
 
     _stage("Chunking uploaded PDF")
     source_id = chunk_pdf.document_id(pdf_path)
@@ -225,7 +277,10 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     with chunk_store.ChunkWriter(source_id, course_name) as writer:
         for start in range(0, len(chunks), 32):
             batch = chunks[start : start + 32]
-            embeddings = vector_search.embed_many([chunk["content"] for chunk in batch])
+            embeddings = _timed_call(
+                f"Embedding batch {start // 32 + 1} ({len(batch)} PDF chunks)",
+                vector_search.embed_many, [chunk["content"] for chunk in batch],
+            )
             for chunk, embedding in zip(batch, embeddings):
                 writer.add({**chunk, "embedding": embedding})
             _progress(
@@ -291,8 +346,8 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     # (vector_search.search minus the per-query print noise). atom_meta imports
     # fetch_chunks by value, so both module globals must be patched.
     def db_fetch(query: str, k: int = 8) -> list[dict]:
-        qvec = vector_search.embed(query)
-        rows = chunk_store.search(source_id, qvec, k)
+        qvec = _timed_call("Embedding graph retrieval query", vector_search.embed, query)
+        rows = _timed_call("Searching this PDF's CSV chunk store", chunk_store.search, source_id, qvec, k)
         return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
                 for row in rows]
 
@@ -390,9 +445,10 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             ).single()
             already_linear = latest is not None and latest["mode"] == "linear"
             if not already_linear:
-                version = neo4j_store.next_version(session)
+                version = _timed_call("Neo4j query for next graph version", neo4j_store.next_version, session)
                 node_rows, _ = freeze.build_node_rows(unique_atoms, version)
-                published = neo4j_store.store_graph(
+                published = _timed_call(
+                    "Writing linear course atoms to Neo4j", neo4j_store.store_graph,
                     session, node_rows, [], version,
                     course=course_name, kind=kind, notes="linear reading path",
                     source_id=source_id, mode="linear",
@@ -459,7 +515,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     if not stage_complete("neo4j"):
         unique_atoms, id_map = freeze.dedupe_atoms(atoms)
         with neo4j_store.open_session() as session:
-            version = neo4j_store.next_version(session)
+            version = _timed_call("Neo4j query for next graph version", neo4j_store.next_version, session)
             node_rows, _ = freeze.build_node_rows(unique_atoms, version)
             edge_rows = freeze.build_edge_rows(edges, id_map, version)
             # merged duplicates can alias edges: drop resulting self-loops and
@@ -467,7 +523,8 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             edge_rows = freeze.dedupe_edges(
                 [e for e in edge_rows if e["from_id"] != e["to_id"]]
             )
-            published = neo4j_store.store_graph(
+            published = _timed_call(
+                "Writing graph nodes and relationships to Neo4j", neo4j_store.store_graph,
                 session, node_rows, edge_rows, version,
                 course=course_name, kind=kind, source_id=source_id,
                 mode="knowledge_graph",
@@ -494,35 +551,57 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
 
 
 def _stage(value: str) -> None:
-    global _CURRENT_STAGE
+    global _CURRENT_STAGE, _STAGE_STARTED
+    if _CURRENT_STAGE:
+        _write_log(f"END STAGE {_CURRENT_STAGE} after {time.monotonic() - _STAGE_STARTED:.3f}s")
     _CURRENT_STAGE = value
+    _STAGE_STARTED = time.monotonic()
+    _write_log(f"START STAGE {value}")
     start, message = _STAGE_STARTS.get(value, (5, value))
     _progress(value, start, message)
 
 
 def main() -> None:
+    global _LOG_PATH, _RUN_STARTED, _STAGE_STARTED
     parser = argparse.ArgumentParser(description="Build a graph CSV from an uploaded PDF")
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--kind", required=True, choices=("textbook", "lecture_notes"))
     parser.add_argument("--name", required=True)
+    parser.add_argument("--source-name", default="")
     parser.add_argument("--mode", choices=("knowledge_graph", "linear"),
                         default="knowledge_graph",
                         help="knowledge_graph publishes prerequisites to Neo4j; "
                              "linear writes a table-of-contents reading path")
     args = parser.parse_args()
+    _LOG_PATH = args.output.parent / "graph-generation.txt"
+    _RUN_STARTED = _STAGE_STARTED = time.monotonic()
+    _LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    _LOG_PATH.write_text(
+        "Graph generation process log\n"
+        f"Source file: {args.source_name or args.source.name}\nCourse: {args.name}\n"
+        f"Output mode: {args.mode}\nStarted: {datetime.now(timezone.utc).isoformat(timespec='seconds')} UTC\n"
+        "Durations are measured from this worker's actual operation timings.\n\n",
+        encoding="utf-8",
+    )
     try:
+        _write_log("Worker started; preparing to validate storage and configuration.")
+        _write_log("START STAGE Starting graph processor")
         _progress("Starting graph processor", 5, "PDF received. Starting processing.")
         build_graph(args.source, args.output, args.kind, args.name, args.mode)
         done = ("Linear course ready. Start teaching from the roadmap." if args.mode == "linear"
                 else "Graph saved to Neo4j and CSV is ready.")
         _progress("Complete", 100, done)
-    except SystemExit:
+        _write_log(f"END STAGE {_CURRENT_STAGE} after {time.monotonic() - _STAGE_STARTED:.3f}s")
+        _write_log(f"RUN COMPLETE in {time.monotonic() - _RUN_STARTED:.3f}s")
+    except SystemExit as exc:
         # Preflight failures (SystemExit(2)) already printed their structured
         # GRAPH_ERROR; propagate the non-zero exit code so the server reports
         # the real reason instead of treating the job as a silent success.
+        _write_log(f"RUN STOPPED during {_CURRENT_STAGE} with exit code {exc.code}.")
         raise
     except Exception as exc:
+        _write_log(f"RUN FAILED during {_CURRENT_STAGE}: {type(exc).__name__}: {_short(exc)}")
         if isinstance(exc, ModuleNotFoundError):
             message = f"Python dependency is missing: {exc.name}. Install the project dependencies with uv sync."
         elif isinstance(exc, ValueError):

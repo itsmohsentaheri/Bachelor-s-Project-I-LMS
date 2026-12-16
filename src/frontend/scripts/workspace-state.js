@@ -192,7 +192,7 @@ function saveWorkspace() {
       uploads: uploads.map(item => ({ id: item.id, chatId: item.chatId, state: item.state,
         file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
         result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
-        sourceUrl: item.sourceUrl, quizReport: item.quizReport })) }));
+        sourceUrl: item.sourceUrl, graphLogUrl: item.graphLogUrl, quizReport: item.quizReport })) }));
   } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; }
 }
 

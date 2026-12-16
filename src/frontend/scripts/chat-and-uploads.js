@@ -503,8 +503,14 @@ async function refreshDbStatus() {
   dbReady = false;
   dbStatus.className = 'db-status checking';
   dbStatus.innerHTML = '<i></i> Checking storageâ€¦';
+  let timeout;
   try {
-    const response = await fetch('/api/database-status');
+    const response = await Promise.race([
+      fetch('/api/database-status', { cache: 'no-store' }),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(Object.assign(new Error('Storage status timed out.'), { name: 'StatusTimeoutError' })), 15000);
+      })
+    ]);
     const body = await response.json().catch(() => ({}));
     if (response.ok && body.ok) {
       dbReady = true;
@@ -514,10 +520,12 @@ async function refreshDbStatus() {
       dbStatus.className = 'db-status bad';
       dbStatus.innerHTML = `<i></i> Storage not ready: ${body.error || 'unknown error'}`;
     }
-  } catch {
+  } catch (error) {
     dbStatus.className = 'db-status bad';
-    dbStatus.innerHTML = '<i></i> Storage not ready: the server did not answer the status check.';
-  }
+    dbStatus.innerHTML = error.name === 'StatusTimeoutError'
+      ? '<i></i> Storage check timed out: the server did not answer within 15 seconds.'
+      : '<i></i> Storage not ready: the server did not answer the status check.';
+  } finally { clearTimeout(timeout); }
 }
 refreshDbStatus();
 
@@ -634,6 +642,12 @@ function renderFiles() {
       }
       row.append(link);
     }
+    if (item.graphLogUrl) {
+      const logLink = document.createElement('a');
+      logLink.className = 'download'; logLink.href = item.graphLogUrl;
+      logLink.download = 'graph-generation.txt'; logLink.textContent = 'Download process log';
+      row.append(logLink);
+    }
     fileList.append(row);
     if (item.quizReport) {
       const reportRow = document.createElement('div'); reportRow.className = 'file-row';
@@ -671,6 +685,9 @@ function renderFiles() {
       const link = document.createElement('a'); link.className = 'download'; link.href = doc.quizReport; link.download = 'quiz.md'; link.textContent = 'Download'; row.append(link);
     } else if (doc.graphDownloadUrl) {
       const link = document.createElement('a'); link.className = 'download'; link.href = doc.graphDownloadUrl; link.download = 'imported-graph.csv'; link.textContent = 'Download'; row.append(link);
+    }
+    if (doc.graphLogUrl) {
+      const link = document.createElement('a'); link.className = 'download'; link.href = doc.graphLogUrl; link.download = 'graph-generation.txt'; link.textContent = 'Download process log'; row.append(link);
     }
     fileList.append(row);
   }

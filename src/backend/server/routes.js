@@ -76,6 +76,24 @@ function createRequestHandler(dependencies) {
         return res.end(req.method === 'HEAD' ? undefined : content);
       } catch { return json(res, 404, { error: 'Imported graph export was not found.' }); }
     }
+    if (url.pathname === '/api/graph-log') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Use GET to download the graph log.' });
+      const id = url.searchParams.get('id') || '';
+      if (!/^[a-f0-9]{64}$/.test(id)) return json(res, 400, { error: 'Invalid graph log id.' });
+      const jobRoot = path.resolve(project, '.graph_jobs');
+      const logPath = path.resolve(jobRoot, id, 'graph-generation.txt');
+      if (!logPath.startsWith(jobRoot + path.sep)) return json(res, 400, { error: 'Invalid graph log path.' });
+      try {
+        const content = await fs.readFile(logPath);
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Disposition': `attachment; filename="graph-generation-${id.slice(0, 12)}.txt"`,
+          'Content-Length': content.length,
+          'Cache-Control': 'no-store'
+        });
+        return res.end(req.method === 'HEAD' ? undefined : content);
+      } catch { return json(res, 404, { error: 'Graph generation log was not found.' }); }
+    }
     if (url.pathname === '/api/agent/chat' || url.pathname === '/api/agent/graph' || url.pathname === '/api/agent/quiz' || url.pathname === '/api/agent/roadmap' || url.pathname === '/api/agent/outline') {
       if (req.method !== 'POST') return json(res, 405, { error: 'Use POST for agent requests.' });
       try {
@@ -142,7 +160,10 @@ function createRequestHandler(dependencies) {
     const file = path.resolve(root, relative);
     try {
       const contents = await fs.readFile(file);
-      res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+      res.writeHead(200, {
+        'Content-Type': types[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': 'no-store'
+      });
       res.end(req.method === 'HEAD' ? undefined : contents);
     } catch {
       res.writeHead(404).end('Not found');
