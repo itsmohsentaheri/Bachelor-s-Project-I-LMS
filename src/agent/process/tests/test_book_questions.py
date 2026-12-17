@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -171,6 +172,22 @@ class BookQuestionsTest(unittest.TestCase):
                 self.assertEqual(len(result["questions"]), 48)
                 self.assertEqual([question["question"] for question in result["questions"][:6]],
                                  [f"Book {index}?" for index in range(1, 7)])
+
+    def test_document_quiz_prepares_sections_concurrently_in_document_order(self):
+        barrier = threading.Barrier(2, timeout=5)
+
+        def build(source, book, complete, count, title):
+            barrier.wait()
+            return [{**mcq(title), "origin": "book"}]
+
+        with tempfile.TemporaryDirectory() as directory:
+            with (patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}),
+                  patch.object(course, "read", return_value={}),
+                  patch.object(quiz, "_all_text", return_value=("x" * 48000, "Book")),
+                  patch.object(quiz.book_questions, "build_questions", side_effect=build)):
+                result = quiz.generate("a" * 64, "chat-12345")
+        self.assertEqual([item["question"] for item in result["questions"]],
+                         ["Book (section 1/2)", "Book (section 2/2)"])
 
 
 if __name__ == "__main__":

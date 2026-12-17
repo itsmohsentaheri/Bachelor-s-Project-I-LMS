@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -63,13 +64,17 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
     if not text.strip():
         raise ValueError("This document has no readable text to quiz.")
     slices = [text[i:i + 24000] for i in range(0, len(text), 24000)]
-    questions: list[dict[str, Any]] = []
-    for index, excerpt in enumerate(slices):
+    def prepare_section(section: tuple[int, str]) -> list[dict[str, Any]]:
+        index, excerpt = section
         topic = f"{title} (section {index + 1}/{len(slices)})"
         word_count = len(re.findall(r"\b[\w'-]+\b", excerpt))
         question_capacity = max(4, (word_count + 149) // 150)
-        for question in book_questions.build_questions(excerpt, excerpt, _complete, question_capacity, topic):
-            questions.append({**question, "topic": topic})
+        return [{**question, "topic": topic} for question in
+                book_questions.build_questions(excerpt, excerpt, _complete, question_capacity, topic)]
+
+    with ThreadPoolExecutor(max_workers=min(4, len(slices))) as executor:
+        sections = list(executor.map(prepare_section, enumerate(slices)))
+    questions = [question for section in sections for question in section]
     questions.sort(key=lambda question: question["origin"] != "book")
     if not questions:
         raise ValueError("The agent did not produce any quiz questions.")

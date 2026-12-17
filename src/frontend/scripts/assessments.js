@@ -18,6 +18,7 @@
     const p = document.createElement('p'); p.textContent = 'Preparing questions from the full document…'; card.append(p);
   } else if (activeQuiz.error) {
     const p = document.createElement('p'); p.textContent = activeQuiz.error; card.append(p);
+    card.append(courseButton('Try again', () => startQuiz(activeQuiz.final), true));
   } else if (activeQuiz.review) {
     const score = document.createElement('h3'); score.textContent = `You scored ${activeQuiz.result.score}%`; card.append(score);
     activeQuiz.questions.forEach((q, i) => {
