@@ -520,16 +520,20 @@ def _public(state: dict, graph: dict) -> dict:
     chapters_mode = _chapters_mode(state, graph)
     onboarding_state = _onboarding_state(state)
     plan = onboarding_state.get("plan") or {}
+    chapters_for = _chapters_for(state, graph)
+    # Adaptive plans are induced subgraphs: only atoms the learner will actually
+    # study are taught, so only edges between those atoms are drawn.
+    selected_ids = {topic["node_id"] for chapter in chapters_for for topic in chapter["atoms"]}
     prerequisites: dict[str, list[str]] = {}
     dependents: dict[str, list[str]] = {}
     for edge in graph.get("prerequisites") or []:
         before_id, after_id = edge.get("prerequisite_id"), edge.get("dependent_id")
-        if before_id and after_id:
+        if before_id and after_id and before_id in selected_ids and after_id in selected_ids:
             prerequisites.setdefault(after_id, []).append(edge.get("prerequisite") or before_id)
             dependents.setdefault(before_id, []).append(edge.get("topic") or after_id)
     atoms: list[dict] = []
     chapters: list[dict] = []
-    for chapter in _chapters_for(state, graph):
+    for chapter in chapters_for:
         cstate = state["chapters"].get(chapter["title"], {})
         complete = _chapter_complete(state, chapter)
         unlocked = _chapter_unlocked(state, graph, chapter["index"]) if chapters_mode else True
