@@ -121,8 +121,8 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
   if (!graph) {
     if (graphLoads.has(key)) return;
     graphLoads.add(key);
-    caption.textContent = 'Loading graph topicsâ€¦';
-    content.replaceChildren(loadingState('Loading graph topicsâ€¦'));
+    caption.textContent = 'Loading graph topics…';
+    content.replaceChildren(loadingState('Loading graph topics…'));
     try {
       const response = await fetch('/api/agent/graph', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -148,8 +148,8 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
     const selectedTopic = graph.topics.find(topic => topic.node_id === selectedNodeId);
     const excludedById = new Map((roadmap?.excluded_atoms || []).map(atom => [atom.node_id, atom]));
     const edges = selectedTopic ? graph.prerequisites.filter(edge => edge.topic === selectedTopic.title || edge.prerequisite === selectedTopic.title) : graph.prerequisites;
-    caption.textContent = selectedTopic ? `${selectedTopic.title} Â· ${edges.length} related links`
-      : `${graph.course || 'Course'} Â· ${graph.topics.length} topics Â· ${edges.length} prerequisite links`;
+    caption.textContent = selectedTopic ? `${selectedTopic.title} · ${edges.length} related links`
+      : `${graph.course || 'Course'} · ${graph.topics.length} topics · ${edges.length} prerequisite links`;
     const list = document.createElement('div');
     list.className = 'graph-topic-list';
     if (selectedTopic) {
@@ -175,8 +175,8 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       if (exclusion) {
         const badge = document.createElement('span');
         badge.className = 'scope-badge';
-        badge.textContent = 'User doesnâ€™t want this atom';
-        badge.title = exclusion.reason || 'Outside the learnerâ€™s requested scope.';
+        badge.textContent = 'User doesn’t want this atom';
+        badge.title = exclusion.reason || 'Outside the learner’s requested scope.';
         row.append(badge);
       }
       list.append(row);
@@ -189,7 +189,7 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       for (const edge of edges) {
         const row = document.createElement('div');
         row.className = 'graph-edge';
-        row.textContent = `${edge.prerequisite} â†’ ${edge.topic}`;
+        row.textContent = `${edge.prerequisite} → ${edge.topic}`;
         list.append(row);
       }
     }

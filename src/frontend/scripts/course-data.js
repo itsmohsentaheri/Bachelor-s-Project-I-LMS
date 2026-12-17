@@ -5,13 +5,13 @@
   const caption = document.getElementById('graph-caption');
   content.replaceChildren();
   if (!chat?.documentId || !outline) {
-    caption.textContent = chat?.documentId ? 'Preparing topic namesâ€¦' : 'Select a processed document to inspect its topics.';
+    caption.textContent = chat?.documentId ? 'Preparing topic names…' : 'Select a processed document to inspect its topics.';
     if (chat?.outlineError) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
       empty.textContent = chat.outlineError;
       content.append(empty);
-    } else if (chat?.documentId) content.append(loadingState('Loading graph topicsâ€¦'));
+    } else if (chat?.documentId) content.append(loadingState('Loading graph topics…'));
     else {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
@@ -21,7 +21,7 @@
     if (chat?.outlineError) content.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
     return;
   }
-  caption.textContent = `${outline.course || 'Course'} Â· ${outline.topics.length} topics Â· Select a topic for full details`;
+  caption.textContent = `${outline.course || 'Course'} · ${outline.topics.length} topics · Select a topic for full details`;
   const list = document.createElement('div');
   list.className = 'graph-topic-list';
   for (const topic of outline.topics) {
@@ -39,12 +39,12 @@ function renderRoadmapPreview() {
   const outline = cachedOutline(chat);
   roadmapList.replaceChildren();
   if (!chat?.documentId || !outline) {
-    roadmapCaption.textContent = chat?.outlineError || (chat?.documentId ? 'Loading topic names in the backgroundâ€¦' : 'Choose a processed document to see its atoms.');
+    roadmapCaption.textContent = chat?.outlineError || (chat?.documentId ? 'Loading topic names in the background…' : 'Choose a processed document to see its atoms.');
     if (chat?.outlineError) roadmapList.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
-    else if (chat?.documentId) roadmapList.append(loadingState('Loading atom namesâ€¦'));
+    else if (chat?.documentId) roadmapList.append(loadingState('Loading atom names…'));
     return;
   }
-  roadmapCaption.textContent = `${outline.topics.length} topics Â· Select a topic to load lessons and progress`;
+  roadmapCaption.textContent = `${outline.topics.length} topics · Select a topic to load lessons and progress`;
   roadmapList.append(courseButton('Open full course', () => loadRoadmap()));
   const topics = new Map(outline.topics.map(topic => [topic.node_id, topic]));
   for (const chapter of outline.chapters) {
@@ -99,7 +99,7 @@ async function preloadRoadmap(chat, force = false) {
   roadmapCache.delete(key);
   roadmapLoads.add(key);
   if (activeChatId === chat.id && !activeQuiz) {
-    courseView.replaceChildren(loadingState('Preparing the atom listâ€¦'));
+    courseView.replaceChildren(loadingState('Preparing the atom list…'));
     courseView.hidden = false;
   }
   try {
@@ -179,8 +179,8 @@ async function loadRoadmap() {
   }
   if (roadmapLoads.has(key)) return;
   roadmapLoads.add(key);
-  roadmapCaption.textContent = 'Loading full courseâ€¦';
-  courseView.replaceChildren(loadingState('Loading your course atomsâ€¦'));
+  roadmapCaption.textContent = 'Loading full course…';
+  courseView.replaceChildren(loadingState('Loading your course atoms…'));
   courseView.hidden = false;
   try {
     const result = await roadmapRequest('roadmap');
@@ -234,24 +234,24 @@ function renderRoadmap() {
   if (roadmap.chapters?.length) {
     const current = roadmap.chapters.find(chapter => chapter.unlocked && !chapter.quiz_complete);
     const skipped = Array.isArray(onboardingState.skipped) ? onboardingState.skipped : [];
-    const skippedNote = skipped.length ? ` Â· ${skipped.length} skipped for your goals` : '';
+    const skippedNote = skipped.length ? ` · ${skipped.length} skipped for your goals` : '';
     roadmapCaption.textContent = current
-      ? `Chapter ${current.index + 1} of ${roadmap.chapters.length} Â· ${done}/${roadmap.atoms.length} atoms complete${skippedNote}`
-      : `All chapters complete Â· ${done}/${roadmap.atoms.length} atoms${skippedNote}`;
+      ? `Chapter ${current.index + 1} of ${roadmap.chapters.length} · ${done}/${roadmap.atoms.length} atoms complete${skippedNote}`
+      : `All chapters complete · ${done}/${roadmap.atoms.length} atoms${skippedNote}`;
     for (const chapter of roadmap.chapters) {
       const heading = document.createElement('div');
       heading.className = `roadmap-chapter${chapter.complete ? ' complete' : ''}${chapter.unlocked ? '' : ' locked'}`;
-      const suffix = chapter.quiz_complete ? ' âœ“'
-        : chapter.complete ? ' Â· chapter quiz due'
-          : chapter.unlocked ? '' : ' Â· locked';
-      heading.textContent = `Chapter ${chapter.index + 1} Â· ${chapter.title}${suffix}`;
+      const suffix = chapter.quiz_complete ? ' ✓'
+        : chapter.complete ? ' · chapter quiz due'
+          : chapter.unlocked ? '' : ' · locked';
+      heading.textContent = `Chapter ${chapter.index + 1} · ${chapter.title}${suffix}`;
       roadmapList.append(heading);
       if (roadmap.adaptive?.enabled && Array.isArray(chapter.units)) {
         for (const unit of chapter.units) {
           const block = document.createElement('div'); block.className = 'roadmap-unit';
           const head = document.createElement('button'); head.type = 'button';
           head.className = `roadmap-unit-head${unit.status === 'complete' ? ' complete' : ''}`;
-          head.textContent = `Unit ${unit.order} Â· ${unit.title}`;
+          head.textContent = `Unit ${unit.order} · ${unit.title}`;
           head.disabled = courseBusy || !chapter.unlocked;
           head.addEventListener('click', () => {
             const first = unit.atom_ids.map(id => roadmap.atoms.find(item => item.node_id === id))
@@ -263,8 +263,8 @@ function renderRoadmap() {
             roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
           });
           const meta = document.createElement('div'); meta.className = 'unit-meta';
-          meta.textContent = `${depthLabel(unit.teaching_depth)} Â· ${unit.estimated_minutes} min Â· ${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}${unit.status === 'complete' ? ' Â· complete' : ''}`;
-          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = ' Â· plan may be stale'; meta.append(dot); }
+          meta.textContent = `${depthLabel(unit.teaching_depth)} · ${unit.estimated_minutes} min · ${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}${unit.status === 'complete' ? ' · complete' : ''}`;
+          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = ' · plan may be stale'; meta.append(dot); }
           block.append(head, meta);
           const rows = document.createElement('div'); rows.className = 'unit-atoms';
           for (const atomId of unit.atom_ids) {
@@ -370,7 +370,7 @@ function renderOnboarding() {
   const onboardingState = roadmap.onboarding || {};
   const card = document.createElement('div'); card.className = 'course-card onboarding-card';
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
-  heading.textContent = 'Onboarding Â· shape your course';
+  heading.textContent = 'Onboarding · shape your course';
   const intro = document.createElement('p');
   intro.textContent = 'A few questions so the agent can build a roadmap around your goals.';
   card.append(heading, intro);
@@ -378,7 +378,7 @@ function renderOnboarding() {
   const messages = onboardingState.messages || [];
   if (!messages.length) {
     const empty = document.createElement('p');
-    empty.textContent = courseBusy ? 'Preparing the first questionâ€¦' : 'Starting onboardingâ€¦';
+    empty.textContent = courseBusy ? 'Preparing the first question…' : 'Starting onboarding…';
     log.append(empty);
   }
   for (const message of messages) {
@@ -398,7 +398,7 @@ function renderOnboarding() {
   if (onboardingState.status !== 'complete') {
     const form = document.createElement('div'); form.className = 'onboarding-form';
     const input = document.createElement('textarea');
-    input.rows = 2; input.maxLength = 2000; input.placeholder = 'Type your answerâ€¦'; input.disabled = courseBusy;
+    input.rows = 2; input.maxLength = 2000; input.placeholder = 'Type your answer…'; input.disabled = courseBusy;
     const send = courseButton('Send answer', () => {
       const text = input.value.trim();
       if (text) onboardingAction('onboarding_reply', { message: text });
