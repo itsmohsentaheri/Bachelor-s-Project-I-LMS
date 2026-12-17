@@ -80,21 +80,64 @@ def _title_to_id(graph: dict) -> dict[str, str]:
     return mapping
 
 
+def _resolve_edge(edge: dict, title_to_id: dict[str, str]) -> tuple[str, str] | None:
+    """Return ``(prerequisite_id, dependent_id)`` for a graph edge.
+
+    Prefer the stable ids the graph loader supplies and fall back to resolving
+    titles so callers that only have title edges still work.
+    """
+    if not isinstance(edge, dict):
+        return None
+    prereq = edge.get("prerequisite_id") or title_to_id.get((edge.get("prerequisite") or "").strip())
+    dependent = edge.get("dependent_id") or title_to_id.get((edge.get("topic") or "").strip())
+    if not prereq or not dependent or prereq == dependent:
+        return None
+    return str(prereq), str(dependent)
+
+
 def _requires(graph: dict) -> dict[str, list[str]]:
-    """Map each atom id to the atom ids it depends on (title edges resolved)."""
+    """Map each atom id to the atom ids it depends on."""
     title_to_id = _title_to_id(graph)
     requires: dict[str, list[str]] = {}
     for edge in graph.get("prerequisites", []):
-        if not isinstance(edge, dict):
+        resolved = _resolve_edge(edge, title_to_id)
+        if resolved is None:
             continue
-        prereq = title_to_id.get((edge.get("prerequisite") or "").strip())
-        dependent = title_to_id.get((edge.get("topic") or "").strip())
-        if not prereq or not dependent or prereq == dependent:
-            continue
+        prereq, dependent = resolved
         needs = requires.setdefault(dependent, [])
         if prereq not in needs:
             needs.append(prereq)
     return requires
+
+
+def _selected_edges(graph: dict, selected_ids: set[str]) -> list[dict]:
+    """Prerequisite edges whose two endpoints are both in the selected set.
+
+    The adaptive plan is an induced subgraph of the published graph: an edge is
+    kept only when the learner will actually study both atoms, so the drawn
+    graph never points at a node that was pruned from the plan.
+    """
+    title_to_id = _title_to_id(graph)
+    edges: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for edge in graph.get("prerequisites", []):
+        resolved = _resolve_edge(edge, title_to_id)
+        if resolved is None:
+            continue
+        prereq, dependent = resolved
+        if prereq not in selected_ids or dependent not in selected_ids:
+            continue
+        if (prereq, dependent) in seen:
+            continue
+        seen.add((prereq, dependent))
+        edges.append({
+            "prerequisite_id": prereq,
+            "dependent_id": dependent,
+            "prerequisite": edge.get("prerequisite") or "",
+            "topic": edge.get("topic") or "",
+            "rationale": edge.get("rationale") or "",
+        })
+    return edges
 
 
 def _closure(node: str, requires: dict[str, list[str]]) -> set[str]:
@@ -223,11 +266,15 @@ def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
     Pruning is driven by the goals and needs the onboarding interview captured:
     atoms that do not serve those goals are skipped, but their prerequisites are
     always kept so the learner is never asked to study an atom whose foundations
-    were pruned away.
+    were pruned away. The returned plan is an induced subgraph: ``edges`` holds
+    only prerequisite links whose two endpoints are both in the selected atoms.
     """
     if not any(profile.get(key) for key in ("goals", "needs", "topics")):
-        return {"chapters": _fallback_chapters(graph), "skipped": [],
+        chapters = _fallback_chapters(graph)
+        selected = {atom_id for chapter in chapters for atom_id in chapter["atom_ids"]}
+        return {"chapters": chapters, "skipped": [],
                 "kept_prerequisites": [],
+                "edges": _selected_edges(graph, selected),
                 "rationale": "No learner goals were captured; using the full course."}
     atoms = [{
         "node_id": topic["node_id"],
@@ -238,11 +285,13 @@ def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
     system = (
         "You are a curriculum planner. Build a personalized knowledge tree for this "
         "learner using ONLY the provided atoms. The learner's goals and needs are the "
-        "filter: select the atoms that directly serve those goals, skip the atoms that "
-        "do not matter to them, order the selected atoms for learning, and group them "
-        "into chapters or phases. Prerequisites come before dependents. If the goals are "
-        "broad and genuinely cover the whole course, include every atom. Never invent "
-        "atom ids. "
+        "filter: select ONLY the atoms that directly serve those goals or needs. Do not "
+        "include atoms merely because they share a chapter or seem generally useful. The "
+        "system automatically adds any prerequisite atoms a selected atom needs, so you "
+        "do not need to include prerequisites unless they also directly serve the goals. "
+        "Order the selected atoms for learning and group them into chapters or phases. "
+        "Prerequisites come before dependents. If the goals are broad and genuinely cover "
+        "the whole course, include every atom. Never invent atom ids. "
         "Return JSON only: {chapters:[{title:string, atom_ids:[string], why:string}], "
         "skipped:[{atom_id:string, reason:string}], rationale:string}."
     )
@@ -280,12 +329,16 @@ def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
                 "why": str(item.get("why") or ""),
             })
     if not chapters:
-        return {"chapters": _fallback_chapters(graph),
+        fallback = _fallback_chapters(graph)
+        selected = {atom_id for chapter in fallback for atom_id in chapter["atom_ids"]}
+        return {"chapters": fallback,
                 "skipped": [], "kept_prerequisites": [],
+                "edges": _selected_edges(graph, selected),
                 "rationale": "The planner returned no usable chapters; using the full course."}
 
     added = _keep_prerequisites(chapters, _requires(graph))
     selected = {atom_id for chapter in chapters for atom_id in chapter["atom_ids"]}
+    edges = _selected_edges(graph, selected)
     reasons: dict[str, str] = {}
     for item in data.get("skipped") or []:
         if isinstance(item, dict) and item.get("atom_id") in valid:
@@ -297,4 +350,4 @@ def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
         "reason": reasons.get(atom["node_id"]) or "Not needed for your stated goals.",
     } for atom in atoms if atom["node_id"] not in selected]
     return {"chapters": chapters, "skipped": skipped, "kept_prerequisites": added,
-            "rationale": str(data.get("rationale") or "")}
+            "edges": edges, "rationale": str(data.get("rationale") or "")}

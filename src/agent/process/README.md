@@ -48,7 +48,7 @@ Knowledge-graph uploads start with an adaptive onboarding interview instead of a
 
 1. `onboarding_start` asks the first question.
 2. `onboarding_reply` continues the conversation one question at a time until the agent has the learner's goals, needs, prior knowledge, time, and focus topics.
-3. When the profile is ready, `onboarding.build_plan` prunes the published atoms against the learner's goals and needs, keeps the prerequisites of every selected atom, and orders the survivors into a personalized knowledge tree (chapters/phases). Skipped atoms are recorded with a reason in `plan.skipped`.
+3. When the profile is ready, `onboarding.build_plan` prunes the published atoms against the learner's goals and needs, keeps the prerequisites of every selected atom, and orders the survivors into a personalized knowledge tree (chapters/phases). Skipped atoms are recorded with a reason in `plan.skipped`. The plan is an induced subgraph: `plan.edges` contains only prerequisite links whose two endpoints are both selected, and the roadmap draws only those edges.
 4. Teaching then uses the same chapter flow as linear mode: atom lesson → atom test → chapter quiz → next chapter.
 
 `onboarding_build` can rebuild the plan from an existing profile. Atoms excluded by the personalized plan cannot be taught, and the roadmap reports how many were skipped for the learner's goals. When no goals were captured, the full course is used. The final quiz unlocks after every plan chapter quiz is passed.

@@ -59,6 +59,12 @@ the prerequisites of every selected atom so no lesson has a gap. If no goals
 were captured, the full course is used. Atoms outside the plan cannot be
 taught. The learner then follows the same chapter loop as linear mode.
 
+The personalized plan is an induced subgraph of the published graph: the
+selected atoms plus their transitive prerequisites form the node set, and
+`plan.edges` keeps only prerequisite links whose two endpoints are both in that
+set. The roadmap draws only those edges, so the learner is taught and shown
+only the nodes relevant to their goals and the prerequisites those nodes need.
+
 **Assessment policy**
 
 Questions are book-first. The assessment agent reuses the book's own questions

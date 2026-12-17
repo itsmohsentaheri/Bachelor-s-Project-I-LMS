@@ -125,6 +125,43 @@ class OnboardingTest(unittest.TestCase):
                          ["Chapter 1", "Chapter 2"])
         self.assertEqual(plan["skipped"], [])
 
+    def test_build_plan_draws_edges_only_between_selected_atoms(self):
+        def complete(system, user, limit):
+            return json.dumps({
+                "chapters": [{"title": "Application", "atom_ids": ["b1"], "why": "goal"}],
+                "skipped": [{"atom_id": "a1", "reason": "x"}, {"atom_id": "a2", "reason": "x"}],
+            })
+
+        plan = onboarding.build_plan(PREREQ_GRAPH, {"goals": ["apply chapter 2"]}, complete)
+        pairs = {(edge["prerequisite_id"], edge["dependent_id"]) for edge in plan["edges"]}
+        self.assertEqual(pairs, {("a2", "a1"), ("a1", "b1")})
+
+    def test_build_plan_omits_edges_to_unselected_atoms(self):
+        graph = {
+            **PREREQ_GRAPH,
+            "prerequisites": PREREQ_GRAPH["prerequisites"] + [
+                {"prerequisite": "Two", "topic": "Three", "rationale": "unused"},
+            ],
+        }
+
+        def complete(system, user, limit):
+            return json.dumps({
+                "chapters": [{"title": "Foundations", "atom_ids": ["a1"], "why": "goal"}],
+            })
+
+        plan = onboarding.build_plan(graph, {"goals": ["learn one"]}, complete)
+        # a1 needs a2, so a2 is kept; b1 is pruned and its edge is not drawn.
+        pairs = {(edge["prerequisite_id"], edge["dependent_id"]) for edge in plan["edges"]}
+        self.assertEqual(pairs, {("a2", "a1")})
+
+    def test_build_plan_without_goals_keeps_all_edges(self):
+        def complete(system, user, limit):
+            raise AssertionError("the planner should not run without learner goals")
+
+        plan = onboarding.build_plan(PREREQ_GRAPH, {}, complete)
+        pairs = {(edge["prerequisite_id"], edge["dependent_id"]) for edge in plan["edges"]}
+        self.assertEqual(pairs, {("a1", "b1"), ("a2", "a1")})
+
 
 if __name__ == "__main__":
     unittest.main()
