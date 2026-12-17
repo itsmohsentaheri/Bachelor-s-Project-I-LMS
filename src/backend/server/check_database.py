@@ -13,6 +13,7 @@ downloads the embedding model — a status check must stay instant.
 """
 import os
 import sys
+from pathlib import Path
 
 
 def _fail(message: str) -> None:
@@ -25,9 +26,10 @@ def main() -> None:
     if not url:
         try:
             from dotenv import load_dotenv
-            load_dotenv()
+            project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3]))
+            load_dotenv(project / ".env")
         except ModuleNotFoundError:
-            pass
+            _fail("Python dependency is missing: python-dotenv.")
         url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
         _fail("DATABASE_URL is not set.")

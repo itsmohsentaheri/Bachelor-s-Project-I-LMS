@@ -146,6 +146,56 @@ def _scope_excluded(state: dict) -> set[str]:
     return set((state.get("learning_scope") or {}).get("excluded_atom_ids") or [])
 
 
+def _onboarding_scope_count(message: str) -> int | None:
+    words = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+             "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+             "eighteen", "nineteen", "twenty")
+    text = str(message or "").lower()
+    if not re.search(r"\b(?:only|just)\b", text):
+        return None
+    if re.search(r"\b(?:not|never|don't|do not|dont)\b", text):
+        return None
+    match = re.search(r"\bfirst\s+(\d+|" + "|".join(words) + r")\s+(?:learning\s+)?atoms?\b", text)
+    if not match:
+        return None
+    count = match.group(1)
+    return int(count) if count.isdigit() else words.index(count) + 1
+
+
+def _apply_learning_scope(state: dict, graph: dict, boundary: int, reason: str) -> None:
+    topics = graph.get("topics") or []
+    previous_chapters = {chapter["title"]: set(_chapter_atom_ids(chapter))
+                         for chapter in _chapters_for(state, graph)}
+    state["learning_scope"] = {
+        "include_through_node_id": topics[boundary]["node_id"],
+        "excluded_atom_ids": [topic["node_id"] for topic in topics[boundary + 1:]],
+        "reason": str(reason or "Outside the learner's requested scope.")[:300],
+    }
+    for chapter in _chapters_for(state, graph):
+        chapter_state = state["chapters"].setdefault(chapter["title"], {
+            "index": chapter["index"], "quiz": None, "quiz_complete": False,
+            "score": None, "attempts": 0,
+        })
+        old_ids = previous_chapters.get(chapter["title"], set())
+        new_ids = set(_chapter_atom_ids(chapter))
+        if old_ids != new_ids:
+            chapter_state["quiz"] = None
+            if new_ids - old_ids:
+                chapter_state["quiz_complete"] = False
+
+
+def _scoped_plan(state: dict, plan: dict | None) -> dict | None:
+    if not plan or not state.get("learning_scope"):
+        return plan
+    excluded = _scope_excluded(state)
+    units = []
+    for unit in plan.get("units") or []:
+        atom_ids = [node_id for node_id in unit.get("atom_ids") or [] if node_id not in excluded]
+        if atom_ids:
+            units.append({**unit, "atom_ids": atom_ids})
+    return {**plan, "units": units}
+
+
 def _filter_scoped_chapters(state: dict, chapters: list[dict]) -> list[dict]:
     excluded = _scope_excluded(state)
     result = []
@@ -255,6 +305,18 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             "index": chapter["index"], "quiz": None, "quiz_complete": False,
             "score": None, "attempts": 0,
         })
+    recovered_scope = False
+    if not state.get("learning_scope") and not _is_linear(graph):
+        messages = _onboarding_state(state).get("messages") or []
+        for entry in reversed(messages):
+            if entry.get("role") != "user":
+                continue
+            count = _onboarding_scope_count(entry.get("content"))
+            if count is not None:
+                if 1 <= count <= len(graph.get("topics") or []):
+                    _apply_learning_scope(state, graph, count - 1, "Requested during onboarding.")
+                    recovered_scope = True
+                break
     recovered_legacy_lesson = False
     for unit_state in (state.get("teaching_units") or {}).values():
         lesson = unit_state.get("lesson") or {}
@@ -277,7 +339,7 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             recovered_legacy_lesson = True
         except teacher.LessonError:
             _LOGGER.exception("Unable to recover cached plain lesson %s as Markdown.", unit.get("unit_id"))
-    if recovered_legacy_lesson:
+    if recovered_legacy_lesson or recovered_scope:
         _save(document_id, chat_id, state)
     return state
 
@@ -378,7 +440,7 @@ def _ensure_plan(document_id: str, state: dict, graph: dict, chapter: dict,
     plans = state.setdefault("teaching_plans", {})
     saved = plans.get(title)
     if saved and not force and planner.plan_is_reusable(saved, atom_ids, graph_version, revision):
-        return saved
+        return _scoped_plan(state, saved)
 
     started = _chapter_started(state, chapter)
     if started:
@@ -386,7 +448,7 @@ def _ensure_plan(document_id: str, state: dict, graph: dict, chapter: dict,
             raise ValueError("This chapter has already started; its teaching plan cannot be rebuilt.")
         if saved:
             saved["status"] = "stale"
-            return saved
+            return _scoped_plan(state, saved)
         raise ValueError("This chapter has already started; its teaching plan cannot be rebuilt.")
     if saved and not force:
         # A stale plan with nothing started can be rebuilt silently.
@@ -405,7 +467,7 @@ def _ensure_plan(document_id: str, state: dict, graph: dict, chapter: dict,
         state.setdefault("teaching_units", {}).setdefault(unit["unit_id"], _new_unit())
         for node_id in unit["atom_ids"]:
             state["atoms"][node_id]["unit_id"] = unit["unit_id"]
-    return plan
+    return _scoped_plan(state, plan)
 
 
 def _recompute_unit_status(state: dict, unit: dict) -> None:
@@ -443,9 +505,19 @@ def _public_units(state: dict, plan: dict | None) -> list[dict] | None:
     units: list[dict] = []
     for unit in plan.get("units") or []:
         unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"), {})
+        lesson = unit_state.get("lesson")
+        if state.get("learning_scope") and lesson and set(lesson.get("covered_atom_ids") or []) != set(unit.get("atom_ids") or []):
+            lesson = None
+        status = unit_state.get("status", "not_started")
+        if state.get("learning_scope"):
+            atom_states = [state["atoms"][node_id] for node_id in unit.get("atom_ids") or []]
+            if atom_states and all(item.get("status") == "complete" for item in atom_states):
+                status = "complete"
+            elif status == "complete":
+                status = "in_progress"
         units.append({**unit,
-                      "status": unit_state.get("status", "not_started"),
-                      "lesson": unit_state.get("lesson"),
+                      "status": status,
+                      "lesson": lesson,
                       "expanded": bool(unit_state.get("expanded")),
                       "expansions": unit_state.get("expansions", 0)})
     return units
@@ -460,13 +532,12 @@ def _progress(state: dict, graph: dict, atoms: list[dict]) -> dict:
         return result
     total = complete = 0
     for chapter in _chapters_for(state, graph):
-        plan = plans.get(chapter["title"])
+        plan = _scoped_plan(state, plans.get(chapter["title"]))
         if not plan:
             continue
-        for unit in plan.get("units") or []:
+        for unit in _public_units(state, plan) or []:
             total += 1
-            unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"), {})
-            if unit_state.get("status") == "complete":
+            if unit.get("status") == "complete":
                 complete += 1
     result["units_total"] = total
     result["units_complete"] = complete
@@ -537,7 +608,7 @@ def _public(state: dict, graph: dict) -> dict:
         cstate = state["chapters"].get(chapter["title"], {})
         complete = _chapter_complete(state, chapter)
         unlocked = _chapter_unlocked(state, graph, chapter["index"]) if chapters_mode else True
-        chapter_plan = (state.get("teaching_plans") or {}).get(chapter["title"])
+        chapter_plan = _scoped_plan(state, (state.get("teaching_plans") or {}).get(chapter["title"]))
         chapters.append({
             "title": chapter["title"],
             "index": chapter["index"],
@@ -560,6 +631,9 @@ def _public(state: dict, graph: dict) -> dict:
             lesson = item.get("lesson")
             if lesson is None and unit_state:
                 lesson = unit_state.get("lesson")
+                unit = planner.unit_by_id(chapter_plan, unit_id) if chapter_plan else None
+                if state.get("learning_scope") and lesson and unit and set(lesson.get("covered_atom_ids") or []) != set(unit.get("atom_ids") or []):
+                    lesson = None
             expansions = item.get("expansions") or []
             atoms.append({
                 "node_id": topic["node_id"],
@@ -652,23 +726,22 @@ def skip_opening(document_id: str, chat_id: str) -> dict:
         return _public(state, graph)
 
 
-def set_learning_scope(document_id: str, chat_id: str, include_through_node_id: str,
-                       reason: str = "") -> dict:
+def set_learning_scope(document_id: str, chat_id: str, include_through_node_id: str = "",
+                       reason: str = "", include_first_count: int | None = None) -> dict:
     """Exclude atoms after a learner-selected boundary, preserving book order."""
     graph = _load_graph(document_id)
     topics = graph.get("topics") or []
     node_ids = [topic["node_id"] for topic in topics]
+    if include_first_count is not None:
+        if isinstance(include_first_count, bool) or not isinstance(include_first_count, int) or not 1 <= include_first_count <= len(node_ids):
+            raise ValueError("Choose a number of atoms between 1 and the total in this course.")
+        include_through_node_id = node_ids[include_first_count - 1]
     if include_through_node_id not in node_ids:
         raise ValueError("The requested learning boundary is not in this course graph.")
     boundary = node_ids.index(include_through_node_id)
-    excluded_topics = topics[boundary + 1:]
     with _LOCK:
         state = _state(document_id, chat_id, graph)
-        state["learning_scope"] = {
-            "include_through_node_id": include_through_node_id,
-            "excluded_atom_ids": [topic["node_id"] for topic in excluded_topics],
-            "reason": str(reason or "Outside the learner's requested scope.")[:300],
-        }
+        _apply_learning_scope(state, graph, boundary, reason)
         _save(document_id, chat_id, state)
         result = _public(state, graph)
         result["scope_update"] = {
@@ -931,6 +1004,8 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
                 raise ValueError("This teaching unit references an atom that is no longer available.")
         unit_state = state.setdefault("teaching_units", {}).setdefault(unit_id, _new_unit())
         cached_lesson = unit_state.get("lesson") or {}
+        if state.get("learning_scope") and cached_lesson and set(cached_lesson.get("covered_atom_ids") or []) != set(unit.get("atom_ids") or []):
+            cached_lesson = {}
         if (cached_lesson.get("format") == "plain"
                 and (cached_lesson.get("warnings") or not cached_lesson.get("markdown"))):
             old_sections = cached_lesson.get("sections") or []
@@ -1323,6 +1398,9 @@ def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
         if not ob.get("messages"):
             raise ValueError("Start onboarding first.")
         ob["messages"].append({"role": "user", "content": message[:2000]})
+        count = _onboarding_scope_count(message)
+        if count is not None and 1 <= count <= len(graph.get("topics") or []):
+            _apply_learning_scope(state, graph, count - 1, "Requested during onboarding.")
         result = onboarding.reply(graph, ob["messages"], _complete)
         ob["messages"].append({"role": "assistant", "content": result["reply"]})
         if result["done"]:

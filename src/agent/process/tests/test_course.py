@@ -15,6 +15,30 @@ from process.stages import stage_02_03_course as course
 
 
 class CourseTest(unittest.TestCase):
+  def test_onboarding_scope_is_saved_and_recovered_for_existing_courses(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": f"a{index}", "title": f"Atom {index}", "topic": "Chapter 1"}
+        for index in range(1, 7)]}
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course.onboarding, "start", return_value={"reply": "Your goal?"}), \
+         patch.object(course.onboarding, "reply", return_value={"reply": "Next?", "done": False}):
+        document_id, chat_id = "a" * 64, "chat-scope"
+        course.onboarding_start(document_id, chat_id)
+        result = course.onboarding_reply(document_id, chat_id, "I only want to learn the first 4 atoms")
+        self.assertEqual([atom["node_id"] for atom in result["excluded_atoms"]], ["a5", "a6"])
+        self.assertEqual(len(result["atoms"]), 4)
+
+        state = json.loads(course._path(document_id, chat_id).read_text(encoding="utf-8"))
+        del state["learning_scope"]
+        course._save(document_id, chat_id, state)
+        recovered = course.read(document_id, chat_id)
+        self.assertEqual([atom["node_id"] for atom in recovered["excluded_atoms"]], ["a5", "a6"])
+        self.assertEqual(json.loads(course._path(document_id, chat_id).read_text(encoding="utf-8"))
+                         ["learning_scope"]["include_through_node_id"], "a4")
+        self.assertIsNone(course._onboarding_scope_count("I do not only want the first 4 atoms"))
+
   def test_atom_requires_teaching_and_passing_agent_test(self):
     graph = {"course": "Example", "mode": "linear", "topics": [
         {"node_id": "atom-1", "title": "One", "learning_objective": "Understand one"},

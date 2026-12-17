@@ -41,6 +41,15 @@ def _json(raw: str) -> dict[str, Any]:
     return json.loads(raw[start:end + 1])
 
 
+def _quiz_complete(system: str, user: str, limit: int) -> str:
+    source = (os.getenv("SOURCE") or "cloudflare").strip().lower()
+    model = os.getenv("AGENT_MODEL", "") if source == "gapgpt" else os.getenv("AGENT_CLOUDFLARE_MODEL") or os.getenv("LLM_MODEL", "")
+    if "qwen" in model.lower():
+        user += "\n/no_think"
+    system += " For this quiz, return at most three questions with concise options and explanations."
+    return _complete(system, user, min(limit, 3000))
+
+
 def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, Any]:
     from process.stages.stage_02_03_course import read
     course = read(document_id, chat_id)
@@ -63,14 +72,13 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
         text, title = _all_text(document_id)
     if not text.strip():
         raise ValueError("This document has no readable text to quiz.")
-    slices = [text[i:i + 24000] for i in range(0, len(text), 24000)]
+    slices = [text[i:i + 5000] for i in range(0, len(text), 5000)]
     def prepare_section(section: tuple[int, str]) -> list[dict[str, Any]]:
         index, excerpt = section
         topic = f"{title} (section {index + 1}/{len(slices)})"
-        word_count = len(re.findall(r"\b[\w'-]+\b", excerpt))
-        question_capacity = max(4, (word_count + 149) // 150)
+        question_capacity = 3
         return [{**question, "topic": topic} for question in
-                book_questions.build_questions(excerpt, excerpt, _complete, question_capacity, topic)]
+                book_questions.build_questions(excerpt, excerpt, _quiz_complete, question_capacity, topic)]
 
     with ThreadPoolExecutor(max_workers=min(4, len(slices))) as executor:
         sections = list(executor.map(prepare_section, enumerate(slices)))

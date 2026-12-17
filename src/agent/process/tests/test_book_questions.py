@@ -151,7 +151,7 @@ class BookQuestionsTest(unittest.TestCase):
                 result = quiz.generate("a" * 64, "chat-12345", final=True)
                 self.assertEqual(len(result["questions"]), 8)
                 self.assertEqual(result["questions"][0]["question"], "What is a token?")
-                self.assertEqual(calls, [4, 3])
+                self.assertEqual(calls, [3, 2])
 
     def test_document_quiz_keeps_all_book_questions_without_a_global_cap(self):
         section = 0
@@ -166,7 +166,7 @@ class BookQuestionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with (patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}),
                   patch.object(course, "read", return_value={}),
-                  patch.object(quiz, "_all_text", return_value=("x" * (24000 * 6), "Book")),
+                  patch.object(quiz, "_all_text", return_value=("x" * (5000 * 6), "Book")),
                   patch.object(quiz.book_questions, "build_questions", side_effect=build)):
                 result = quiz.generate("a" * 64, "chat-12345")
                 self.assertEqual(len(result["questions"]), 48)
@@ -183,11 +183,19 @@ class BookQuestionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with (patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}),
                   patch.object(course, "read", return_value={}),
-                  patch.object(quiz, "_all_text", return_value=("x" * 48000, "Book")),
+                  patch.object(quiz, "_all_text", return_value=("x" * 10000, "Book")),
                   patch.object(quiz.book_questions, "build_questions", side_effect=build)):
                 result = quiz.generate("a" * 64, "chat-12345")
         self.assertEqual([item["question"] for item in result["questions"]],
                          ["Book (section 1/2)", "Book (section 2/2)"])
+
+    def test_qwen_quiz_requests_disable_reasoning_and_bound_output(self):
+        with (patch.dict(os.environ, {"SOURCE": "gapgpt", "AGENT_MODEL": "qwen3.8-flash"}),
+              patch.object(quiz, "_complete", return_value="{}") as complete):
+            quiz._quiz_complete("system", "question", 5000)
+        complete.assert_called_once_with(
+            "system For this quiz, return at most three questions with concise options and explanations.",
+            "question\n/no_think", 3000)
 
 
 if __name__ == "__main__":

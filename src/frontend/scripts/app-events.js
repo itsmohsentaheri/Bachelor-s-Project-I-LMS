@@ -175,7 +175,7 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       if (exclusion) {
         const badge = document.createElement('span');
         badge.className = 'scope-badge';
-        badge.textContent = 'User doesn’t want this atom';
+        badge.textContent = 'Outside learning scope';
         badge.title = exclusion.reason || 'Outside the learner’s requested scope.';
         row.append(badge);
       }

@@ -207,6 +207,7 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
             authorized_document_id, chat_id,
             arguments.get("include_through_node_id", ""),
             arguments.get("reason", ""),
+            arguments.get("include_first_count"),
         )
         return {"scope_update": result.get("scope_update"),
                 "learning_scope": result.get("learning_scope")}

@@ -36,7 +36,7 @@ class OnboardingTest(unittest.TestCase):
                                "done": False, "profile": {}})
 
         result = onboarding.start(GRAPH, complete)
-        self.assertIn("course", result["reply"].lower())
+        self.assertIn("example", result["reply"].lower())
         self.assertFalse(result["done"])
 
     def test_reply_returns_profile_when_done(self):
@@ -49,8 +49,9 @@ class OnboardingTest(unittest.TestCase):
                             "time_budget": "2 weeks", "notes": ""},
             })
 
-        messages = [{"role": "assistant", "content": "What matters to you?"},
-                    {"role": "user", "content": "I want to build a model."}]
+        messages = [{"role": "assistant", "content": "What matters to you?"}]
+        messages.extend({"role": "user", "content": "I want to build a model."}
+                        for _ in range(onboarding.MAX_TURNS))
         result = onboarding.reply(GRAPH, messages, complete)
         self.assertTrue(result["done"])
         self.assertEqual(result["profile"]["goals"], ["build a model"])
@@ -64,6 +65,20 @@ class OnboardingTest(unittest.TestCase):
         result = onboarding.reply(GRAPH, messages, complete)
         self.assertFalse(result["done"])
         self.assertTrue(result["reply"])
+
+    def test_follow_up_questions_exclude_removed_topics(self):
+        def complete(system, user, limit):
+            return json.dumps({"reply": "How much time can you study?", "profile": {}})
+
+        messages = [{"role": "assistant", "content": "What are your goals?"}]
+        for question in onboarding._FOLLOW_UP_QUESTIONS:
+            messages.append({"role": "user", "content": "My answer."})
+            result = onboarding.reply(GRAPH, messages, complete)
+            self.assertFalse(result["done"])
+            self.assertEqual(result["reply"], question)
+            messages.append({"role": "assistant", "content": result["reply"]})
+        messages.append({"role": "user", "content": "My last answer."})
+        self.assertTrue(onboarding.reply(GRAPH, messages, complete)["done"])
 
     def test_build_plan_drops_unknown_atom_ids_and_keeps_order(self):
         def complete(system, user, limit):

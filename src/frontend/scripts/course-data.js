@@ -1,6 +1,6 @@
 ﻿function renderGraphPreview() {
   const chat = activeChat();
-  const outline = cachedOutline(chat);
+  const outline = graphCache.get(chat?.documentId) || cachedOutline(chat);
   const content = document.getElementById('graph-content');
   const caption = document.getElementById('graph-caption');
   content.replaceChildren();
@@ -24,10 +24,16 @@
   caption.textContent = `${outline.course || 'Course'} · ${outline.topics.length} topics · Select a topic for full details`;
   const list = document.createElement('div');
   list.className = 'graph-topic-list';
+  const excluded = new Map((roadmap?.excluded_atoms || []).map(atom => [atom.node_id, atom]));
   for (const topic of outline.topics) {
     const button = document.createElement('button');
-    button.type = 'button'; button.className = 'graph-topic graph-preview-topic';
+    button.type = 'button'; button.className = `graph-topic graph-preview-topic${excluded.has(topic.node_id) ? ' excluded' : ''}`;
     button.textContent = topic.title;
+    if (excluded.has(topic.node_id)) {
+      const badge = document.createElement('span');
+      badge.className = 'scope-badge'; badge.textContent = 'Outside learning scope';
+      button.append(badge);
+    }
     button.addEventListener('click', () => loadGraph(true, topic.node_id));
     list.append(button);
   }
@@ -362,6 +368,7 @@ async function onboardingAction(action, extra = {}) {
       saveWorkspace();
     }
     renderRoadmap();
+    if (!graphPanel.hidden) loadGraph(false);
   } catch (error) { onboardingError = error.message; }
   finally { courseBusy = false; renderCourse(); }
 }

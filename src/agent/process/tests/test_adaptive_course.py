@@ -106,6 +106,34 @@ class AdaptiveCourseTest(unittest.TestCase):
         stack.enter_context(patch.object(course.book_questions, "build_questions", side_effect=build_questions))
         return directory
 
+    def test_scope_counts_and_excludes_atoms_from_progress(self):
+        graph = {"course": "Example", "mode": "linear", "version": 1,
+                 "topics": [topic(f"a{index}", f"Atom {index}") for index in range(1, 26)],
+                 "prerequisites": []}
+        self.env(graph, make_complete())
+        result = course.set_learning_scope("d" * 64, "chat-12345", include_first_count=20)
+        self.assertEqual(len(result["atoms"]), 20)
+        self.assertEqual(result["progress"]["atoms_total"], 20)
+        self.assertEqual([atom["node_id"] for atom in result["excluded_atoms"]],
+                         [f"a{index}" for index in range(21, 26)])
+        with self.assertRaises(ValueError):
+            course.teach("d" * 64, "chat-12345", "a21")
+        with self.assertRaises(ValueError):
+            course.set_learning_scope("d" * 64, "chat-12345", include_first_count=26)
+
+    def test_scope_filters_existing_grouped_units(self):
+        self.env(graph_one_chapter(), make_complete())
+        state = course._state("d" * 64, "chat-12345", graph_one_chapter())
+        state["learning_scope"] = {"excluded_atom_ids": ["a2", "a3"]}
+        plan = {"units": [{"unit_id": "unit_01_01", "atom_ids": ["a1", "a2"]},
+                          {"unit_id": "unit_01_02", "atom_ids": ["a3"]}]}
+        state["teaching_plans"]["Chapter 1"] = plan
+        state["teaching_units"]["unit_01_01"] = {
+            "status": "in_progress", "lesson": {"covered_atom_ids": ["a1", "a2"]}}
+        projected = course._scoped_plan(state, plan)
+        self.assertEqual([unit["atom_ids"] for unit in projected["units"]], [["a1"]])
+        self.assertIsNone(course._public_units(state, projected)[0]["lesson"])
+
     def test_single_atom_unit_teaches_and_exposes_lesson(self):
         self.env(graph_one_chapter(), make_complete())
         roadmap = course.teaching_plan("d" * 64, "chat-12345", "Chapter 1")

@@ -4,7 +4,7 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const root = __dirname;
 const projectRoot = path.resolve(root, '..', '..', '..');
@@ -107,17 +107,23 @@ function findPython() {
     candidates.push(path.join(project, '.venv', 'bin', 'python'));
     candidates.push(path.join(project, '.venv', 'bin', 'python3'));
   }
-  for (const candidate of candidates) {
-    try { if (fsSync.statSync(candidate).isFile()) return candidate; } catch { /* not present */ }
-  }
   const names = process.platform === 'win32' ? ['python.exe', 'python3.exe'] : ['python3', 'python'];
   const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
   for (const name of names) {
     for (const dir of dirs) {
       const candidate = path.join(dir, name);
-      try { if (fsSync.statSync(candidate).isFile()) return candidate; } catch { /* not present */ }
+      candidates.push(candidate);
     }
   }
+  let firstExisting;
+  for (const candidate of candidates) {
+    try { if (!fsSync.statSync(candidate).isFile()) continue; } catch { continue; }
+    firstExisting ||= candidate;
+    const probe = spawnSync(candidate, ['-c', "import importlib.util, sys; sys.exit(not all(importlib.util.find_spec(name) for name in ('dotenv', 'psycopg', 'neo4j', 'openai')))"],
+      { cwd: project, windowsHide: true, timeout: 5000, stdio: 'ignore' });
+    if (probe.status === 0) return candidate;
+  }
+  if (firstExisting) return firstExisting;
   return names[names.length - 1]; // let spawn() surface a clear ENOENT if nothing exists
 }
 
