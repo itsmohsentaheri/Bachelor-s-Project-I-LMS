@@ -343,6 +343,37 @@ def store_graph(session, node_rows: list[dict], edge_rows: list[dict], version: 
     }
 
 
+def store_candidate_edges(session, node_rows: list[dict], edge_rows: list[dict],
+                          version: int) -> int:
+    """Store prerequisite *candidates* on a graph version without drawing them.
+
+    Knowledge-graph uploads publish the linear graph first (atoms only). The
+    prerequisite candidates are kept aside so the onboarding planner can select
+    the goal-relevant induced subgraph later; they use a separate relationship
+    type and are never exposed as the graph's edges.
+    """
+    if not edge_rows:
+        return 0
+    _reject_invalid(node_rows, edge_rows, version)
+    session.execute_write(_store_candidate_edges_tx, edge_rows, version)
+    return len(edge_rows)
+
+
+def _store_candidate_edges_tx(tx, edge_rows: list[dict], version: int) -> None:
+    tx.run(
+        """
+        UNWIND $edges AS e
+        MATCH (u:Atom {node_id: e.from_id, graph_version: e.graph_version})
+        MATCH (v:Atom {node_id: e.to_id, graph_version: e.graph_version})
+        MERGE (u)-[r:CANDIDATE_PREREQUISITE_OF]->(v)
+        SET r.confidence = e.confidence,
+            r.rationale = e.rationale,
+            r.origin = e.origin
+        """,
+        edges=edge_rows,
+    )
+
+
 def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: int,
                     course: str, kind: str, notes: str,
                     source_id: Optional[str], mode: str = "") -> None:

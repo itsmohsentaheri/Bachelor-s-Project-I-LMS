@@ -120,7 +120,12 @@ async function setupCourseWindow(chat) {
     courseNotification(`Roadmap is ready (${roadmapCache.get(key).atoms.length} atoms).`);
     if (activeChatId === chat.id) {
       renderLearningStart(); renderCourse(); renderGraphPreview(); renderRoadmapPreview();
-      notice.textContent = 'Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.';
+      const loaded = roadmapCache.get(key);
+      notice.textContent = loaded?.mode === 'knowledge_graph'
+        ? (loaded.onboarding?.status === 'complete'
+          ? 'Course window is ready. Your goal-based roadmap is built from your onboarding answers.'
+          : 'Course window is ready. Answer the onboarding questions to build your goal-based roadmap.')
+        : 'Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.';
     }
   } catch (error) {
     if (activeChatId === chat.id && chat.documentId === documentId) {

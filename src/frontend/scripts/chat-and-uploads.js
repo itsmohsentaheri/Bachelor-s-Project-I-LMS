@@ -54,7 +54,9 @@ function renderLearningStart() {
   const hasDocument = Boolean(chat?.documentId);
   const choice = chat?.initialKnowledgeChoice;
   const canRetryOpeningQuiz = choice === 'yes' && !chat?.quiz && !activeQuiz?.loading;
-  learningStart.hidden = !hasDocument || (choice === 'yes' && !canRetryOpeningQuiz) || choice === 'no' || choice === 'complete';
+  // Knowledge-graph courses begin with the goal interview, not an opening quiz.
+  const knowledgeGraph = chat?.courseMode === 'knowledge_graph' || roadmap?.mode === 'knowledge_graph';
+  learningStart.hidden = !hasDocument || knowledgeGraph || (choice === 'yes' && !canRetryOpeningQuiz) || choice === 'no' || choice === 'complete';
 }
 
 function selectAtom(nodeId) {
@@ -352,6 +354,7 @@ function activateChat(id, initial = false) {
   if (!roadmapPanel.hidden) renderRoadmapPreview();
   if (!graphPanel.hidden) loadGraph(true);
   scheduleOutline(chat);
+  maybeStartOnboarding();
 }
 
 function createChat(title, documentId = '') {

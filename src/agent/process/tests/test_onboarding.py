@@ -28,6 +28,12 @@ PREREQ_GRAPH = {
     ],
 }
 
+CANDIDATE_GRAPH = {
+    **GRAPH,
+    "prerequisites": [],
+    "candidate_prerequisites": PREREQ_GRAPH["prerequisites"],
+}
+
 
 class OnboardingTest(unittest.TestCase):
     def test_start_returns_the_first_question(self):
@@ -38,6 +44,58 @@ class OnboardingTest(unittest.TestCase):
         result = onboarding.start(GRAPH, complete)
         self.assertIn("course", result["reply"].lower())
         self.assertFalse(result["done"])
+
+    def test_start_grounds_the_first_question_in_the_pdf(self):
+        seen = {}
+
+        def complete(system, user, limit):
+            seen["system"] = system
+            seen["user"] = json.loads(user)
+            return json.dumps({"reply": "Which chapter helps your goal?",
+                               "done": False, "profile": {}})
+
+        excerpts = [{"page": 3, "text": "Chapter 1 introduces One."}]
+        result = onboarding.start(GRAPH, complete, excerpts=excerpts)
+        self.assertIn("Chapter 1", seen["user"]["pdf_outline"])
+        self.assertEqual(seen["user"]["pdf_excerpts"][0]["page"], 3)
+        self.assertIn("PDF", seen["system"])
+        self.assertEqual(result["reply"], "Which chapter helps your goal?")
+
+    def test_start_fallback_names_pdf_chapters(self):
+        def complete(system, user, limit):
+            return "not json"
+
+        result = onboarding.start(GRAPH, complete)
+        self.assertIn("Chapter 1", result["reply"])
+
+    def test_merge_profiles_dedupes_and_fills_gaps(self):
+        merged = onboarding.merge_profiles(
+            {"goals": ["a"], "prior_knowledge": "beginner"},
+            {"goals": ["a", "b"], "topics": ["Ch 1"], "time_budget": "3 hours"},
+        )
+        self.assertEqual(merged["goals"], ["a", "b"])
+        self.assertEqual(merged["topics"], ["Ch 1"])
+        self.assertEqual(merged["prior_knowledge"], "beginner")
+        self.assertEqual(merged["time_budget"], "3 hours")
+        self.assertTrue(onboarding.has_signal(merged))
+        self.assertFalse(onboarding.has_signal({}))
+
+    def test_summarize_reads_the_conversation_into_a_profile(self):
+        seen = {}
+
+        def complete(system, user, limit):
+            seen["user"] = json.loads(user)
+            return json.dumps({"goals": ["implement Adam"], "needs": [],
+                               "topics": ["Variants and Optimizers"],
+                               "prior_knowledge": "basic python",
+                               "time_budget": "3 hours", "notes": "wants grade A"})
+
+        messages = [{"role": "assistant", "content": "What is your goal?"},
+                    {"role": "user", "content": "I want to implement Adam for a grade A."}]
+        profile = onboarding.summarize(GRAPH, messages, complete)
+        self.assertEqual(profile["goals"], ["implement Adam"])
+        self.assertEqual(seen["user"]["conversation"][1]["content"],
+                         "I want to implement Adam for a grade A.")
 
     def test_reply_returns_profile_when_done(self):
         def complete(system, user, limit):
@@ -64,6 +122,16 @@ class OnboardingTest(unittest.TestCase):
         result = onboarding.reply(GRAPH, messages, complete)
         self.assertFalse(result["done"])
         self.assertTrue(result["reply"])
+
+    def test_reply_ends_when_the_learner_says_they_are_ready(self):
+        def complete(system, user, limit):
+            return json.dumps({"reply": "Anything else?", "done": False,
+                               "profile": {"goals": ["build a model"]}})
+
+        messages = [{"role": "assistant", "content": "What is your goal?"},
+                    {"role": "user", "content": "That's all, start the course."}]
+        result = onboarding.reply(GRAPH, messages, complete)
+        self.assertTrue(result["done"])
 
     def test_build_plan_drops_unknown_atom_ids_and_keeps_order(self):
         def complete(system, user, limit):
@@ -161,6 +229,18 @@ class OnboardingTest(unittest.TestCase):
         plan = onboarding.build_plan(PREREQ_GRAPH, {}, complete)
         pairs = {(edge["prerequisite_id"], edge["dependent_id"]) for edge in plan["edges"]}
         self.assertEqual(pairs, {("a1", "b1"), ("a2", "a1")})
+
+    def test_build_plan_uses_candidate_prerequisites_before_edges_are_drawn(self):
+        def complete(system, user, limit):
+            return json.dumps({
+                "chapters": [{"title": "Application", "atom_ids": ["b1"], "why": "goal"}],
+                "skipped": [{"atom_id": "a1", "reason": "x"}, {"atom_id": "a2", "reason": "x"}],
+            })
+
+        plan = onboarding.build_plan(CANDIDATE_GRAPH, {"goals": ["apply chapter 2"]}, complete)
+        self.assertEqual(plan["chapters"][0]["atom_ids"], ["a2", "a1", "b1"])
+        pairs = {(edge["prerequisite_id"], edge["dependent_id"]) for edge in plan["edges"]}
+        self.assertEqual(pairs, {("a2", "a1"), ("a1", "b1")})
 
 
 if __name__ == "__main__":

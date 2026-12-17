@@ -17,6 +17,10 @@ CompleteFn = Callable[[str, str, int], str]
 
 MAX_TURNS = 8
 
+_PROFILE_LIST_KEYS = ("goals", "needs", "topics")
+_PROFILE_TEXT_KEYS = ("prior_knowledge", "time_budget", "notes")
+_PROFILE_KEYS = _PROFILE_LIST_KEYS + _PROFILE_TEXT_KEYS
+
 _FOLLOW_UP_QUESTIONS = (
     "How familiar are you with the main ideas in this subject so far?",
     "Which topic in the course outline feels most unfamiliar or difficult?",
@@ -57,6 +61,78 @@ def _chapters(graph: dict) -> list[str]:
     return titles
 
 
+def _outline_lines(graph: dict, limit: int = 80) -> list[str]:
+    """Compact PDF outline (chapters, topics, objectives) for the onboarding prompt."""
+    chapters: dict[str, list[dict]] = {}
+    order: list[str] = []
+    for topic in graph.get("topics", []):
+        chapter = (topic.get("topic") or "Course").strip() or "Course"
+        if chapter not in chapters:
+            chapters[chapter] = []
+            order.append(chapter)
+        chapters[chapter].append(topic)
+    lines: list[str] = []
+    for chapter in order:
+        lines.append(f"Chapter: {chapter}")
+        for topic in chapters[chapter][:10]:
+            title = (topic.get("title") or "").strip()
+            objective = (topic.get("learning_objective") or "").strip()
+            if title:
+                lines.append(f"  - {title}" + (f": {objective}" if objective else ""))
+            if len(lines) >= limit:
+                return lines
+    return lines
+
+
+def _pdf_context(graph: dict, excerpts: list[dict] | None = None) -> dict:
+    """The PDF-derived context the onboarding questions must be based on."""
+    context: dict = {
+        "course": graph.get("course"),
+        "pdf_outline": "\n".join(_outline_lines(graph)),
+    }
+    if excerpts:
+        context["pdf_excerpts"] = [
+            {"page": item.get("page"), "text": str(item.get("text") or "")[:1200]}
+            for item in excerpts[:8]
+        ]
+    return context
+
+
+def _fallback_question(graph: dict, index: int) -> str:
+    chapters = _chapters(graph)
+    if chapters:
+        chapter = chapters[index % len(chapters)]
+        return (f"Which parts of \u201c{chapter}\u201d matter most for your goal, "
+                "and is there anything there you already know?")
+    return _FOLLOW_UP_QUESTIONS[index % len(_FOLLOW_UP_QUESTIONS)]
+
+
+def merge_profiles(*profiles: dict) -> dict:
+    """Merge partial profiles from several turns, de-duplicating list fields."""
+    merged: dict = {key: [] for key in _PROFILE_LIST_KEYS}
+    merged.update({key: "" for key in _PROFILE_TEXT_KEYS})
+    for profile in profiles:
+        if not isinstance(profile, dict):
+            continue
+        for key in _PROFILE_LIST_KEYS:
+            value = profile.get(key)
+            items = value if isinstance(value, list) else ([value] if value else [])
+            for item in items:
+                text = str(item).strip()
+                if text and text not in merged[key]:
+                    merged[key].append(text)
+        for key in _PROFILE_TEXT_KEYS:
+            text = str(profile.get(key) or "").strip()
+            if text:
+                merged[key] = text
+    return merged
+
+
+def has_signal(profile: dict) -> bool:
+    """True when the profile names something the planner can filter on."""
+    return any((profile or {}).get(key) for key in _PROFILE_LIST_KEYS)
+
+
 def _fallback_chapters(graph: dict) -> list[dict]:
     chapters: list[dict] = []
     by_title: dict[str, dict] = {}
@@ -80,6 +156,17 @@ def _title_to_id(graph: dict) -> dict[str, str]:
     return mapping
 
 
+def _edges(graph: dict) -> list[dict]:
+    """Prerequisite edges the planner may draw from.
+
+    Knowledge-graph uploads publish the linear graph first and keep the
+    prerequisite candidates aside (``candidate_prerequisites``) because no
+    edges are drawn until onboarding completes. Fall back to ``prerequisites``
+    for callers that only have a plain graph.
+    """
+    return graph.get("candidate_prerequisites") or graph.get("prerequisites") or []
+
+
 def _resolve_edge(edge: dict, title_to_id: dict[str, str]) -> tuple[str, str] | None:
     """Return ``(prerequisite_id, dependent_id)`` for a graph edge.
 
@@ -99,7 +186,7 @@ def _requires(graph: dict) -> dict[str, list[str]]:
     """Map each atom id to the atom ids it depends on."""
     title_to_id = _title_to_id(graph)
     requires: dict[str, list[str]] = {}
-    for edge in graph.get("prerequisites", []):
+    for edge in _edges(graph):
         resolved = _resolve_edge(edge, title_to_id)
         if resolved is None:
             continue
@@ -120,7 +207,7 @@ def _selected_edges(graph: dict, selected_ids: set[str]) -> list[dict]:
     title_to_id = _title_to_id(graph)
     edges: list[dict] = []
     seen: set[tuple[str, str]] = set()
-    for edge in graph.get("prerequisites", []):
+    for edge in _edges(graph):
         resolved = _resolve_edge(edge, title_to_id)
         if resolved is None:
             continue
@@ -202,38 +289,62 @@ def _keep_prerequisites(chapters: list[dict], requires: dict[str, list[str]]) ->
     return added
 
 
-def start(graph: dict, complete_fn: CompleteFn) -> dict:
-    """Return the first question immediately; later turns can use the LLM."""
-    course = str(graph.get("course") or "this course").strip()
-    reply = (f"What would you like to get out of {course}, and are there any topics "
-             "you especially want to focus on?")
-    return {"reply": reply, "done": False, "profile": {}}
+def start(graph: dict, complete_fn: CompleteFn,
+          excerpts: list[dict] | None = None) -> dict:
+    """Ask the first goal question, grounded in the actual PDF content."""
+    system = (
+        "You are a course onboarding agent. You are given the actual PDF's outline "
+        "(chapters, topics, learning objectives) and source excerpts. Your job is to "
+        "understand the learner's exact goal: what they want to be able to understand, "
+        "do, or solve after studying this PDF, and which of its topics matter to them. "
+        "Ask ONE short, natural question that is grounded in the PDF's real topics "
+        "(name specific chapters or topics from the outline). Do not ask a generic "
+        "question that could fit any course. Return JSON only: "
+        "{reply: string, done: boolean, profile: {}}."
+    )
+    try:
+        data = _json(complete_fn(system, json.dumps(_pdf_context(graph, excerpts), ensure_ascii=False), 600))
+        reply_text = str(data.get("reply") or "").strip()
+    except Exception:
+        reply_text = ""
+    if not reply_text or not reply_text.endswith("?"):
+        chapters = _chapters(graph)
+        focus = ", ".join(chapters[:4]) if chapters else "its main topics"
+        reply_text = (
+            f"This PDF covers {focus}. What do you want to be able to understand or do "
+            "after studying it, and which of these topics matter most to you?"
+        )
+    return {"reply": reply_text, "done": False, "profile": {}}
 
 
-def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn) -> dict:
+def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
+          excerpts: list[dict] | None = None) -> dict:
     """Continue the interview and signal when the profile is ready."""
     user_messages = [message for message in messages if message.get("role") == "user"]
     user_turns = len(user_messages)
     fallback_index = min(max(user_turns - 1, 0), len(_FOLLOW_UP_QUESTIONS) - 1)
     system = (
-        "You are a course onboarding agent. Learn the learner's goals, needs, "
-        "prior knowledge, available time, and which parts of the course matter to them. "
-        "Ask ONE short, natural question at a time; never dump a questionnaire. "
-        "Ask about a different aspect of the learner's goals, prior knowledge, topics, "
-        "difficulty, study time, preferred learning style, or scope on each turn. "
-        "Do not repeat or paraphrase a question already asked. Keep asking until turn 8, "
-        "unless the learner clearly asks to stop. On the final turn, set done=true, write "
-        "a brief summary in reply, and fill profile. Do not ask for information already given. "
-        "Return JSON only: {reply:string, done:boolean, profile:{goals:[], needs:[], "
-        "topics:[], prior_knowledge:string, time_budget:string, notes:string}}."
+        "You are a course onboarding agent. Learn the learner's exact goal: what they "
+        "want to be able to understand, do, or solve after studying this PDF, and which "
+        "of its topics matter to them. Ground every question in the actual PDF outline "
+        "and excerpts (name specific chapters, topics, or objectives from the PDF); do "
+        "not ask generic questions that could fit any course. Ask ONE short, natural "
+        "question at a time and never repeat a question you already asked. Cover the "
+        "goal, prior knowledge, the specific topics to focus on or skip, and available "
+        "time. As soon as the exact goal and scope are clear, set done=true and give a "
+        "brief summary; do not pad the conversation. Do not ask for information the "
+        "learner already gave. On every turn fill profile with what you have learned "
+        "so far (partial is fine). Return JSON only: {reply:string, done:boolean, profile:"
+        "{goals:[], needs:[], topics:[], prior_knowledge:string, time_budget:string, "
+        "notes:string}}."
     )
-    user = json.dumps({
-        "course": graph.get("course"),
-        "chapters": _chapters(graph),
+    context = _pdf_context(graph, excerpts)
+    context.update({
         "turn": user_turns,
         "max_turns": MAX_TURNS,
         "conversation": messages[-14:],
-    }, ensure_ascii=False)
+    })
+    user = json.dumps(context, ensure_ascii=False)
     try:
         data = _json(complete_fn(system, user, 1200))
     except Exception:
@@ -246,7 +357,7 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn) -> dict:
         reply_text = ("Thanks — I have enough to build your roadmap." if done
                       else "What else matters to you in this course?")
     latest_answer = str(user_messages[-1].get("content") or "") if user_messages else ""
-    done = user_turns >= MAX_TURNS or _wants_to_stop(latest_answer)
+    done = done or _wants_to_stop(latest_answer)
     prior_questions = {
         _normalise(str(message.get("content") or ""))
         for message in messages if message.get("role") == "assistant"
@@ -256,8 +367,36 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn) -> dict:
             reply_text = "Thanks. I have enough to shape your course around what you shared."
     elif (not reply_text or not reply_text.endswith("?")
           or _normalise(reply_text) in prior_questions):
-        reply_text = _FOLLOW_UP_QUESTIONS[fallback_index]
+        reply_text = _fallback_question(graph, fallback_index)
     return {"reply": reply_text, "done": done, "profile": profile}
+
+
+def summarize(graph: dict, messages: list[dict], complete_fn: CompleteFn,
+              excerpts: list[dict] | None = None) -> dict:
+    """Extract the learner profile from the whole interview.
+
+    Used when the interview ends (including at the turn cap) without the
+    per-turn replies carrying a usable profile, so the plan is still built from
+    the learner's stated goals instead of silently using the full course.
+    """
+    system = (
+        "You extract a learner profile from an onboarding conversation. Read the "
+        "whole conversation with the PDF outline and excerpts, then state the "
+        "learner's exact goal (what they want to understand, do, or solve), their "
+        "needs, the specific topics to focus on or skip, prior knowledge, and "
+        "available time. Use the learner's own words and do not invent goals. "
+        "Return JSON only: {goals:[], needs:[], topics:[], prior_knowledge:string, "
+        "time_budget:string, notes:string}."
+    )
+    context = _pdf_context(graph, excerpts)
+    context["conversation"] = messages[-16:]
+    try:
+        data = _json(complete_fn(system, json.dumps(context, ensure_ascii=False), 800))
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: data[key] for key in _PROFILE_KEYS if key in data}
 
 
 def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
@@ -304,7 +443,7 @@ def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
         "time_budget": profile.get("time_budget", ""),
         "profile": profile,
         "atoms": atoms[:400],
-        "prerequisites": graph.get("prerequisites", [])[:200],
+        "prerequisites": _edges(graph)[:200],
     }, ensure_ascii=False)
     try:
         data = _json(complete_fn(system, user, 3000))

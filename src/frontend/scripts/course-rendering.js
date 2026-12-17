@@ -494,17 +494,6 @@ function renderCourse() {
     courseView.replaceChildren(loadingState('Starting your courseâ€¦'));
     return;
   }
-  const knowledgeGraph = chat.courseMode === 'knowledge_graph' || roadmap?.mode === 'knowledge_graph';
-  if (knowledgeGraph && !['no', 'complete'].includes(chat.initialKnowledgeChoice)) {
-    renderAtomNavigator();
-    if (showAtomList && roadmap?.atoms?.length) { courseView.hidden = true; return; }
-    courseView.hidden = false;
-    courseView.textContent = chat.initialKnowledgeChoice === 'yes'
-      ? 'Complete the opening quiz to continue to the course.'
-      : 'Waiting for your choice: â€œIâ€™m newâ€ or â€œI know some of it.â€';
-    if (roadmapLoads.has(roadmapKey(chat))) courseView.append(loadingState('Preparing the atom list in the backgroundâ€¦'));
-    return;
-  }
   if (!roadmap) {
     atomNavigator.hidden = true; atomFullList.hidden = true;
     courseView.replaceChildren(loadingState('Loading the course atomsâ€¦'));

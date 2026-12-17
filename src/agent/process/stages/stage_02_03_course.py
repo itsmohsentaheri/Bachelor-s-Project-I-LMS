@@ -128,6 +128,16 @@ def _is_linear(graph: dict) -> bool:
     return (graph.get("mode") or "").strip().lower() == "linear"
 
 
+def _candidate_edges(graph: dict) -> list[dict]:
+    """Prerequisite edges available for goal-based selection.
+
+    Knowledge-graph uploads publish the linear graph first and keep the
+    prerequisite candidates on a separate relationship, so the drawn
+    ``prerequisites`` stay empty until onboarding completes.
+    """
+    return graph.get("candidate_prerequisites") or graph.get("prerequisites") or []
+
+
 def _onboarding_state(state: dict) -> dict:
     return state.setdefault("onboarding", {
         "status": "not_started", "messages": [], "profile": {}, "plan": None,
@@ -394,7 +404,7 @@ def _ensure_plan(document_id: str, state: dict, graph: dict, chapter: dict,
 
     _purge_chapter_units(state, chapter)
     plan = planner.build_teaching_plan(
-        chapter, chapter["atoms"], graph.get("prerequisites") or [],
+        chapter, chapter["atoms"], _candidate_edges(graph),
         _profile(state), {node_id: state["atoms"][node_id] for node_id in atom_ids},
         _source_context(document_id, chapter),
         complete_fn=_complete, embeddings=_chapter_embeddings(chapter),
@@ -521,16 +531,19 @@ def _public(state: dict, graph: dict) -> dict:
     onboarding_state = _onboarding_state(state)
     plan = onboarding_state.get("plan") or {}
     chapters_for = _chapters_for(state, graph)
-    # Adaptive plans are induced subgraphs: only atoms the learner will actually
-    # study are taught, so only edges between those atoms are drawn.
+    # Knowledge-graph courses start as a linear graph: no edges are drawn until
+    # onboarding has learned the learner's goal. The goal-relevant induced
+    # subgraph is then drawn from the prerequisite candidates, so only edges
+    # between atoms the learner will actually study are exposed.
     selected_ids = {topic["node_id"] for chapter in chapters_for for topic in chapter["atoms"]}
     prerequisites: dict[str, list[str]] = {}
     dependents: dict[str, list[str]] = {}
-    for edge in graph.get("prerequisites") or []:
-        before_id, after_id = edge.get("prerequisite_id"), edge.get("dependent_id")
-        if before_id and after_id and before_id in selected_ids and after_id in selected_ids:
-            prerequisites.setdefault(after_id, []).append(edge.get("prerequisite") or before_id)
-            dependents.setdefault(before_id, []).append(edge.get("topic") or after_id)
+    if linear or _onboarding_complete(state):
+        for edge in _candidate_edges(graph):
+            before_id, after_id = edge.get("prerequisite_id"), edge.get("dependent_id")
+            if before_id and after_id and before_id in selected_ids and after_id in selected_ids:
+                prerequisites.setdefault(after_id, []).append(edge.get("prerequisite") or before_id)
+                dependents.setdefault(before_id, []).append(edge.get("topic") or after_id)
     atoms: list[dict] = []
     chapters: list[dict] = []
     for chapter in chapters_for:
@@ -849,7 +862,7 @@ def _prerequisite_context(graph: dict, state: dict, unit: dict) -> list[dict]:
     titles = {str(topic.get("title") or "").strip(): topic["node_id"] for topic in graph.get("topics", [])}
     context: list[dict] = []
     seen: set[str] = set()
-    for edge in graph.get("prerequisites") or []:
+    for edge in _candidate_edges(graph):
         dependent = edge.get("dependent_id") or titles.get(str(edge.get("topic") or "").strip())
         prerequisite = edge.get("prerequisite_id") or titles.get(str(edge.get("prerequisite") or "").strip())
         if dependent not in unit_atoms or prerequisite in unit_atoms or not prerequisite:
@@ -1291,6 +1304,28 @@ def chapter_submit(document_id: str, chat_id: str, chapter_title: str,
                 "result": {"score": score, "total": len(review), "review": review}}
 
 
+def _onboarding_excerpts(graph: dict) -> list[dict]:
+    """Fetch a few real PDF passages so onboarding questions stay grounded in the source."""
+    chunk_ids: list[str] = []
+    seen: set[str] = set()
+    for topic in graph.get("topics") or []:
+        for chunk_id in topic.get("chunk_ids") or []:
+            value = str(chunk_id)
+            if value and value not in seen:
+                seen.add(value)
+                chunk_ids.append(value)
+            if len(chunk_ids) >= 8:
+                break
+        if len(chunk_ids) >= 8:
+            break
+    if not chunk_ids:
+        return []
+    try:
+        return _fetch_chunks(graph.get("document_id") or "", chunk_ids)
+    except Exception:
+        return []
+
+
 def onboarding_start(document_id: str, chat_id: str) -> dict:
     graph = _load_graph(document_id)
     with _LOCK:
@@ -1301,7 +1336,7 @@ def onboarding_start(document_id: str, chat_id: str) -> dict:
         if ob.get("status") == "complete":
             return _public(state, graph)
         if not ob.get("messages"):
-            first = onboarding.start(graph, _complete)
+            first = onboarding.start(graph, _complete, excerpts=_onboarding_excerpts(graph))
             ob["messages"] = [{"role": "assistant", "content": first["reply"]}]
             ob["status"] = "in_progress"
             _save(document_id, chat_id, state)
@@ -1323,11 +1358,20 @@ def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
         if not ob.get("messages"):
             raise ValueError("Start onboarding first.")
         ob["messages"].append({"role": "user", "content": message[:2000]})
-        result = onboarding.reply(graph, ob["messages"], _complete)
+        result = onboarding.reply(graph, ob["messages"], _complete, excerpts=_onboarding_excerpts(graph))
         ob["messages"].append({"role": "assistant", "content": result["reply"]})
+        ob["profile"] = onboarding.merge_profiles(ob.get("profile") or {}, result.get("profile") or {})
         if result["done"]:
-            ob["profile"] = result["profile"]
-            ob["plan"] = onboarding.build_plan(graph, result["profile"], _complete)
+            if not onboarding.has_signal(ob["profile"]):
+                # The interview hit its turn cap (or the model omitted the
+                # profile): read the conversation back before planning so the
+                # roadmap still follows the learner's stated goal.
+                ob["profile"] = onboarding.merge_profiles(
+                    ob["profile"],
+                    onboarding.summarize(graph, ob["messages"], _complete,
+                                         excerpts=_onboarding_excerpts(graph)),
+                )
+            ob["plan"] = onboarding.build_plan(graph, ob["profile"], _complete)
             ob["status"] = "complete"
         _save(document_id, chat_id, state)
         return _public(state, graph)
@@ -1342,7 +1386,7 @@ def onboarding_build(document_id: str, chat_id: str) -> dict:
         ob = _onboarding_state(state)
         if ob.get("status") == "complete":
             return _public(state, graph)
-        if not ob.get("profile"):
+        if not onboarding.has_signal(ob.get("profile") or {}):
             raise ValueError("Answer the onboarding questions first.")
         ob["plan"] = onboarding.build_plan(graph, ob["profile"], _complete)
         ob["status"] = "complete"

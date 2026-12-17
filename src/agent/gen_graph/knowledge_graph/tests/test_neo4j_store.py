@@ -49,6 +49,9 @@ class _FakeSession:
         return _Result(None)
 
     def execute_write(self, work, *args):
+        if len(args) != 8:
+            return work(self.tx, *args)
+
         def run_with_edge_count(tx, node_rows, edge_rows, version, course, kind, notes, source_id, mode=""):
             original_run = tx.run
 
@@ -200,6 +203,24 @@ def test_store_graph_records_linear_mode():
     )
     version_params = next(p for q, p in session.tx.calls if "MERGE (g:GraphVersion" in q)
     assert version_params["mode"] == "linear"
+
+
+def test_store_candidate_edges_writes_candidate_relationship_not_drawn_edges():
+    session = _FakeSession()
+    count = neo4j_store.store_candidate_edges(
+        session, [node("n_1"), node("n_2")], [edge("n_1", "n_2")], version=1
+    )
+    assert count == 1
+    query, params = session.tx.calls[0]
+    assert "CANDIDATE_PREREQUISITE_OF" in query
+    assert "PREREQUISITE_OF" not in query.replace("CANDIDATE_PREREQUISITE_OF", "")
+    assert params["edges"][0]["from_id"] == "n_1"
+
+
+def test_store_candidate_edges_skips_empty_edges():
+    session = _FakeSession()
+    assert neo4j_store.store_candidate_edges(session, [node("n_1")], [], version=1) == 0
+    assert session.tx.calls == []
 
 
 def test_store_graph_rejects_duplicate_node_ids():

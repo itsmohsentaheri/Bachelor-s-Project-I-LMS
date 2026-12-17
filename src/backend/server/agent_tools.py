@@ -84,16 +84,30 @@ def _load_graph(document_id: str) -> dict[str, Any]:
             "    prerequisite: a.title, topic: b.title, prerequisite_id: a.node_id, "
             "    dependent_id: b.node_id, rationale: r.rationale } END) AS prerequisites "
             "} "
-            "RETURN g.version AS version, g.course AS course, g.mode AS mode, topics, prerequisites",
+            "CALL (g) { "
+            "  OPTIONAL MATCH (a:Atom {graph_version: g.version})-[r:CANDIDATE_PREREQUISITE_OF]->(b:Atom {graph_version: g.version}) "
+            "  WITH a, r, b ORDER BY a.title, b.title "
+            "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
+            "    prerequisite: a.title, topic: b.title, prerequisite_id: a.node_id, "
+            "    dependent_id: b.node_id, rationale: r.rationale } END) AS candidates "
+            "} "
+            "RETURN g.version AS version, g.course AS course, g.mode AS mode, topics, prerequisites, candidates",
             source_id=document_id,
         ).single()
         if graph is None:
             raise LookupError("No published knowledge graph is available for this document yet.")
         topics = [dict(row) for row in graph["topics"] if row]
-        edges = [dict(row) for row in graph["prerequisites"] if row]
+        goal_edges = [dict(row) for row in graph["prerequisites"] if row]
+        candidate_edges = [dict(row) for row in (graph.get("candidates") or []) if row]
+        # Knowledge-graph uploads publish the linear graph first (atoms only,
+        # no drawn edges) and keep prerequisite candidates aside. The onboarding
+        # planner selects the goal-relevant induced subgraph from those
+        # candidates, so `prerequisites` stays the drawn graph and
+        # `candidate_prerequisites` is the pool it selects from.
         return {"document_id": document_id, "version": int(graph["version"]),
                 "course": graph["course"], "mode": graph["mode"] or "knowledge_graph",
-                "topics": topics, "prerequisites": edges}
+                "topics": topics, "prerequisites": goal_edges,
+                "candidate_prerequisites": candidate_edges}
 
 
 def load_outline(document_id: str, chat_id: str) -> dict[str, Any]:

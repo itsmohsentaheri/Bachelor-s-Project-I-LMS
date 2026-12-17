@@ -89,6 +89,12 @@ async function roadmapRequest(action, extra = {}, chat = activeChat()) {
 function rememberRoadmap(chat, result) {
   if (!chat?.documentId || !result) return;
   roadmapCache.set(roadmapKey(chat), result);
+  // Knowledge-graph courses draw their edges from the onboarding plan, so the
+  // graph view follows the roadmap once onboarding is complete.
+  if (result.mode === 'knowledge_graph' && result.onboarding?.status === 'complete'
+      && typeof graphFromRoadmap === 'function') {
+    graphCache.set(chat.documentId, graphFromRoadmap(result));
+  }
   if (activeChatId === chat.id && activeChat()?.documentId === chat.documentId) roadmap = result;
 }
 
@@ -135,6 +141,7 @@ async function preloadRoadmap(chat, force = false) {
       renderCourse();
       if (!graphPanel.hidden) loadGraph(false);
       if (!roadmapPanel.hidden) renderRoadmapPreview();
+      maybeStartOnboarding();
     }
   } catch (error) {
     if (chat.documentId === documentId) chat.outlineError = error.message;
@@ -175,6 +182,7 @@ async function loadRoadmap() {
       ? chat.selectedAtomId : roadmap.atoms[0]?.node_id || null;
     selectedUnitId = roadmap.atoms.find(atom => atom.node_id === selectedAtomId)?.unit_id || null;
     renderRoadmap(); renderCourse();
+    maybeStartOnboarding();
     return;
   }
   if (roadmapLoads.has(key)) return;
@@ -196,6 +204,7 @@ async function loadRoadmap() {
     const selectedAtom = roadmap.atoms.find(atom => atom.node_id === selectedAtomId);
     selectedUnitId = selectedAtom?.unit_id || null;
     renderRoadmap(); renderCourse();
+    maybeStartOnboarding();
   } catch (error) {
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     if (cachedOutline(chat)) {
@@ -220,10 +229,6 @@ function renderRoadmap() {
   }
   roadmapList.replaceChildren();
   if (!roadmap) { roadmapCaption.textContent = 'Choose a processed document to see its atoms.'; return; }
-  if (roadmap.mode === 'knowledge_graph' && !['no', 'complete'].includes(activeChat()?.initialKnowledgeChoice)) {
-    roadmapCaption.textContent = 'Answer the starting question in the course to open its atoms.';
-    return;
-  }
   const done = roadmap.atoms.filter(atom => atom.status === 'complete').length;
   const onboardingState = roadmap.onboarding || {};
   const chaptersMode = roadmap.mode === 'linear' || onboardingState.status === 'complete';
@@ -362,8 +367,23 @@ async function onboardingAction(action, extra = {}) {
       saveWorkspace();
     }
     renderRoadmap();
+    if (result.onboarding?.status === 'complete' && !graphPanel.hidden) loadGraph(false);
   } catch (error) { onboardingError = error.message; }
   finally { courseBusy = false; renderCourse(); }
+}
+
+// Knowledge-graph courses start with the goal interview: as soon as the linear
+// graph is ready, ask the first question without waiting for an opening-quiz
+// choice. Existing conversations resume from their saved messages.
+function maybeStartOnboarding() {
+  const chat = activeChat();
+  if (!chat?.documentId || !roadmap) return;
+  if (roadmap.mode !== 'knowledge_graph') return;
+  const onboardingState = roadmap.onboarding || {};
+  if (onboardingState.status === 'complete') return;
+  if (Array.isArray(onboardingState.messages) && onboardingState.messages.length) return;
+  if (courseBusy || activeQuiz) return;
+  void onboardingAction('onboarding_start');
 }
 
 function renderOnboarding() {

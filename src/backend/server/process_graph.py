@@ -44,8 +44,9 @@ _STAGE_STARTS = {
     "Finding prerequisites": (72, "Finding prerequisite relationships between topics."),
     "Adding topic details": (77, "Adding objectives and source references to each topic."),
     "Building linear reading path": (92, "Walking the topic tree in table-of-contents order."),
-    "Connecting related topics": (86, "Connecting related topics across chapters."),
-    "Checking graph": (92, "Checking graph structure and removing invalid links."),
+    "Building linear graph": (86, "Walking the topic tree in table-of-contents order."),
+    "Connecting related topics": (89, "Connecting related topics across chapters."),
+    "Checking graph": (93, "Checking graph structure and removing invalid links."),
     "Storing graph in Neo4j": (96, "Uploading the finished graph to Neo4j."),
     "Storing linear course in Neo4j": (98, "Publishing the linear course atoms to Neo4j."),
     "Writing CSV": (99, "Preparing the downloadable CSV."),
@@ -408,8 +409,9 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
 
     # Two outputs share Stages 0-5. The linear mode walks the topic tree in book
     # order and publishes its atoms (no prerequisite edges) so the tutor can
-    # teach them; the knowledge-graph mode continues with prerequisites,
-    # cross-branch links, validation, and the Neo4j publish.
+    # teach them. The knowledge-graph mode also builds the linear graph first:
+    # it publishes the atoms without edges, keeps the prerequisite candidates
+    # aside, and lets onboarding select the goal-relevant induced subgraph.
     if mode == "linear":
         _stage("Building linear reading path")
         from knowledge_graph.stages.stage_09_linear_traversal import linear
@@ -466,9 +468,26 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                           "This linear course was already stored in Neo4j.")
         return
 
+    # Knowledge-graph uploads start from the linear (table-of-contents) graph.
+    # The onboarding interview learns the learner's goal first; the edges are
+    # then selected from the prerequisite candidates for the chosen atoms.
+    _stage("Building linear graph")
+    from knowledge_graph.stages.stage_09_linear_traversal import linear
+
+    reading_json = workdir / "reading_path.json"
+    if not stage_complete("linear") or not reading_json.exists():
+        _progress("Building linear graph", 86,
+                  "Walking the topic tree in table-of-contents order.")
+        steps = linear.run(tree_path=tree_path, atoms_path=atoms_path, json_path=reading_json)
+        mark_stage_complete("linear")
+        _progress("Building linear graph", 88,
+                  f"Built a linear reading path with {len(steps)} steps.")
+    else:
+        _progress("Building linear graph", 88, "Reusing the saved linear reading path.")
+
     _stage("Connecting related topics")
     if not stage_complete("cross_branch") or not cross_path.exists():
-        _progress("Connecting related topics", 87, "Comparing topics across chapters to find related material.")
+        _progress("Connecting related topics", 89, "Comparing topics across chapters to find related material.")
         cross_edges, _hist = cross_branch.run(
             embed_fn=vector_search.embed,
             embed_many_fn=vector_search.embed_many,
@@ -478,7 +497,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
         mark_stage_complete("cross_branch")
         _progress("Connecting related topics", 91, f"Kept {len(cross_edges)} cross-chapter links.")
     else:
-        _progress("Connecting related topics", 92, "Reusing saved cross-topic relationships.")
+        _progress("Connecting related topics", 91, "Reusing saved cross-topic relationships.")
     _stage("Checking graph")
     if not stage_complete("validation") or not final_edges_path.exists():
         _progress("Checking graph", 93, "Removing cycles and redundant links, then checking coverage.")
@@ -500,19 +519,22 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             f"{len(report['redundant_edges_removed'])} redundant links.",
         )
     else:
-        _progress("Checking graph", 96, "Reusing the validated graph.")
+        _progress("Checking graph", 95, "Reusing the validated graph.")
 
     atoms = json.loads(atoms_path.read_text(encoding="utf-8"))
     edges = json.loads(final_edges_path.read_text(encoding="utf-8"))
 
-    # The generated knowledge graph is stored in Neo4j, not in the PostgreSQL
-    # database: one frozen (:GraphVersion) per upload, with (:Topic), (:Atom)
-    # and [:PREREQUISITE_OF] edges. Stable node ids come from the freeze
+    # The generated graph is stored in Neo4j, not in the PostgreSQL database:
+    # one frozen (:GraphVersion) per upload, with (:Topic), (:Atom) and edges.
+    # Knowledge-graph uploads publish the linear graph first (atoms only). The
+    # prerequisite candidates are stored aside as
+    # [:CANDIDATE_PREREQUISITE_OF] and are drawn only after onboarding selects
+    # the goal-relevant induced subgraph. Stable node ids come from the freeze
     # identity (objective + provenance hash), so re-uploads stay comparable.
     _stage("Storing graph in Neo4j")
     from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
-    if not stage_complete("neo4j"):
+    if not stage_complete("neo4j_linear_graph"):
         unique_atoms, id_map = freeze.dedupe_atoms(atoms)
         with neo4j_store.open_session() as session:
             version = _timed_call("Neo4j query for next graph version", neo4j_store.next_version, session)
@@ -524,30 +546,34 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                 [e for e in edge_rows if e["from_id"] != e["to_id"]]
             )
             published = _timed_call(
-                "Writing graph nodes and relationships to Neo4j", neo4j_store.store_graph,
-                session, node_rows, edge_rows, version,
+                "Writing linear graph nodes to Neo4j", neo4j_store.store_graph,
+                session, node_rows, [], version,
                 course=course_name, kind=kind, source_id=source_id,
                 mode="knowledge_graph",
             )
-        mark_stage_complete("neo4j")
-        print(f"= stored in Neo4j: graph version {version} "
-              f"({published['n_nodes']} atoms, {published['n_edges']} edges, "
+            _timed_call(
+                "Writing prerequisite candidates to Neo4j", neo4j_store.store_candidate_edges,
+                session, node_rows, edge_rows, version,
+            )
+        mark_stage_complete("neo4j_linear_graph")
+        print(f"= stored linear graph in Neo4j: graph version {version} "
+              f"({published['n_nodes']} atoms, {len(edge_rows)} prerequisite candidates, "
               f"{published['n_topics']} topics)", flush=True)
         _progress(
             "Storing graph in Neo4j",
             98,
-            f"Stored graph version {version}: {published['n_nodes']} atoms, "
-            f"{published['n_edges']} links, {published['n_topics']} topics.",
+            f"Stored linear graph version {version}: {published['n_nodes']} atoms, "
+            f"{len(edge_rows)} prerequisite candidates. Goal-based edges are set after onboarding.",
         )
     else:
         with neo4j_store.open_session() as session:
             neo4j_store.bind_source_id(session, source_id)
-        _progress("Storing graph in Neo4j", 99, "This graph was already stored in Neo4j.")
+        _progress("Storing graph in Neo4j", 99, "This linear graph was already stored in Neo4j.")
 
     _stage("Writing CSV")
-    review.export_nodes_csv(atoms, edges, csv_path)
+    review.export_nodes_csv(atoms, [], csv_path)
     mark_stage_complete("csv")
-    _progress("Writing CSV", 99, f"Wrote {len(atoms)} topics and {len(edges)} links to the CSV.")
+    _progress("Writing CSV", 99, f"Wrote {len(atoms)} topics to the linear graph CSV.")
 
 
 def _stage(value: str) -> None:

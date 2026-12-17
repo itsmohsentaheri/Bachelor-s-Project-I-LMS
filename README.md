@@ -24,8 +24,12 @@ upload's chunks.
   document order and writes `reading_path.json` plus
   `<course>-reading-path.csv`. Atoms are published to Neo4j with
   `mode = "linear"` and no prerequisite edges.
-- **Knowledge graph** uploads run Stages 0-8: prerequisites, cross-branch
-  links, validation, and a versioned publish to Neo4j.
+- **Knowledge graph** uploads build the linear graph first: Stages 0-8 find
+  prerequisites, cross-branch links, and validation, then publish the atoms
+  (no drawn edges) to Neo4j and keep the prerequisite candidates aside as
+  `CANDIDATE_PREREQUISITE_OF`. The onboarding interview learns the learner's
+  goal and draws only the goal-relevant induced subgraph from those
+  candidates.
 
 **Teaching**
 
@@ -51,19 +55,27 @@ Set `ADAPTIVE_TEACHING_ENABLED=0` to restore the original one-atom lesson path.
 **Knowledge-graph onboarding**
 
 Knowledge-graph courses start with an adaptive interview instead of an opening
-quiz. The agent asks one question at a time to learn the learner's goals,
-needs, prior knowledge, available time, and focus topics. The resulting profile
-drives plan-time pruning: `onboarding.build_plan` keeps the atoms that serve
-those goals, records the rest in `plan.skipped` with a reason, and re-inserts
-the prerequisites of every selected atom so no lesson has a gap. If no goals
-were captured, the full course is used. Atoms outside the plan cannot be
-taught. The learner then follows the same chapter loop as linear mode.
+quiz. As soon as the linear graph is published, the web UI starts onboarding
+automatically. Every question is grounded in the actual PDF: the agent receives
+the course outline (chapters, topics, learning objectives) and source excerpts,
+and names specific chapters or topics from the outline. It asks one question at
+a time to learn the learner's exact goal — what they want to understand, do, or
+solve — plus prior knowledge, available time, and focus topics, and stops as
+soon as that goal and scope are clear.
 
-The personalized plan is an induced subgraph of the published graph: the
-selected atoms plus their transitive prerequisites form the node set, and
-`plan.edges` keeps only prerequisite links whose two endpoints are both in that
-set. The roadmap draws only those edges, so the learner is taught and shown
-only the nodes relevant to their goals and the prerequisites those nodes need.
+The resulting profile drives plan-time pruning: `onboarding.build_plan` keeps
+the atoms that serve those goals, records the rest in `plan.skipped` with a
+reason, and re-inserts the prerequisites of every selected atom so no lesson
+has a gap. If no goals were captured, the full course is used. Atoms outside
+the plan cannot be taught. The learner then follows the same chapter loop as
+linear mode.
+
+The personalized plan is an induced subgraph of the prerequisite candidates:
+the selected atoms plus their transitive prerequisites form the node set, and
+`plan.edges` keeps only links whose two endpoints are both in that set. The
+roadmap and graph view draw only those edges, so the learner is taught and
+shown only the nodes relevant to their goals and the prerequisites those nodes
+need.
 
 **Assessment policy**
 
@@ -117,7 +129,8 @@ Generated artifacts are not committed: graph checkpoints and LLM caches live in
 ## Output modes
 
 - **Knowledge graph** (`--mode knowledge_graph`, default) downloads
-  `<course>-graph.csv`.
+  `<course>-graph.csv` (atoms in table-of-contents order; goal-based edges are
+  selected after onboarding).
 - **Linear reading path** (`--mode linear`) downloads
   `<course>-reading-path.csv` and also writes `reading_path.json`.
 
@@ -129,7 +142,7 @@ generated chunks, outline, tree, and atoms.
 
 - The CSV chunk store (`.chunk_store/`, override with `CHUNK_STORE_DIR`) holds uploaded PDF chunks and their embeddings; cosine retrieval runs in Python.
 - PostgreSQL stores ordinary LMS data and saved chat files.
-- Neo4j stores versioned knowledge graphs with topic, atom, and prerequisite relationships. The linear mode does not publish a prerequisite graph, but topic and atom nodes carry `toc_order` so a published graph can be re-read in reading order.
+- Neo4j stores versioned knowledge graphs with topic, atom, and relationship records. Linear uploads publish atoms only. Knowledge-graph uploads publish the linear graph (atoms only) plus `CANDIDATE_PREREQUISITE_OF` candidates; after onboarding, the goal-relevant induced subgraph is drawn from those candidates. Topic and atom nodes carry `toc_order` so a published graph can be re-read in reading order.
 
 ## Setup
 

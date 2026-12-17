@@ -296,6 +296,82 @@ class AdaptiveCourseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             course.teach("d" * 64, "chat-12345", "a2")
 
+    def test_knowledge_graph_hides_edges_until_onboarding_completes(self):
+        graph = {
+            "course": "Example", "mode": "knowledge_graph", "version": 7,
+            "topics": [topic("a1", "One"), topic("a2", "Two"), topic("b1", "Three", "Chapter 2")],
+            "prerequisites": [],
+            "candidate_prerequisites": [
+                {"prerequisite": "One", "topic": "Two",
+                 "prerequisite_id": "a1", "dependent_id": "a2"},
+                {"prerequisite": "Two", "topic": "Three",
+                 "prerequisite_id": "a2", "dependent_id": "b1"},
+            ],
+        }
+        plan = {"chapters": [{"title": "Goal phase", "atom_ids": ["a1", "a2"], "why": "goal"}],
+                "edges": [{"prerequisite_id": "a1", "dependent_id": "a2"}], "skipped": []}
+        self.env(graph, make_complete())
+        before = course.read("d" * 64, "chat-12345")
+        self.assertTrue(all(not atom["prerequisites"] for atom in before["atoms"]))
+        with patch.object(course.onboarding, "start", return_value={"reply": "q", "done": False, "profile": {}}), \
+             patch.object(course.onboarding, "reply", return_value={"reply": "ok", "done": True,
+                                                                    "profile": {"goals": ["goal"]}}), \
+             patch.object(course.onboarding, "build_plan", return_value=plan):
+            course.onboarding_start("d" * 64, "chat-12345")
+            after = course.onboarding_reply("d" * 64, "chat-12345", "goal")
+        by_id = {atom["node_id"]: atom for atom in after["atoms"]}
+        self.assertEqual(by_id["a2"]["prerequisites"], ["One"])
+        self.assertEqual(by_id["a1"]["dependents"], ["Two"])
+        self.assertNotIn("b1", by_id)
+
+    def test_onboarding_excerpts_returns_empty_when_chunks_unavailable(self):
+        graph = {"document_id": "d" * 64, "topics": [topic("a1", "One")]}
+        with patch.object(course, "_fetch_chunks", side_effect=RuntimeError("no store")):
+            self.assertEqual(course._onboarding_excerpts(graph), [])
+
+    def test_onboarding_excerpts_fetches_pdf_passages(self):
+        graph = {"document_id": "d" * 64, "topics": [topic("a1", "One")]}
+        with patch.object(course, "_fetch_chunks",
+                          return_value=[{"chunk_id": "c-a1", "page": 1, "text": "x"}]) as fetch:
+            excerpts = course._onboarding_excerpts(graph)
+        fetch.assert_called_once_with("d" * 64, ["c-a1"])
+        self.assertEqual(excerpts[0]["page"], 1)
+
+    def test_onboarding_reply_summarizes_when_the_model_omits_the_profile(self):
+        graph = {"course": "Example", "mode": "knowledge_graph", "version": 7,
+                 "topics": [topic("a1", "One"), topic("a2", "Two")], "prerequisites": [],
+                 "candidate_prerequisites": [
+                     {"prerequisite": "One", "topic": "Two",
+                      "prerequisite_id": "a1", "dependent_id": "a2"}]}
+        plan = {"chapters": [{"title": "Goal phase", "atom_ids": ["a1", "a2"], "why": "goal"}],
+                "edges": [{"prerequisite_id": "a1", "dependent_id": "a2"}], "skipped": []}
+        self.env(graph, make_complete())
+        with patch.object(course.onboarding, "start", return_value={"reply": "q", "done": False, "profile": {}}), \
+             patch.object(course.onboarding, "reply", return_value={"reply": "ok", "done": True, "profile": {}}), \
+             patch.object(course.onboarding, "summarize",
+                          return_value={"goals": ["implement Adam"], "topics": ["Two"]}) as summarize, \
+             patch.object(course.onboarding, "build_plan", return_value=plan) as build:
+            course.onboarding_start("d" * 64, "chat-12345")
+            result = course.onboarding_reply("d" * 64, "chat-12345", "I want to implement Adam")
+        summarize.assert_called_once()
+        build.assert_called_once()
+        self.assertEqual(build.call_args[0][1]["goals"], ["implement Adam"])
+        self.assertEqual(result["onboarding"]["status"], "complete")
+
+    def test_onboarding_reply_keeps_an_inline_profile_without_summarizing(self):
+        graph = {"course": "Example", "mode": "knowledge_graph", "version": 7,
+                 "topics": [topic("a1", "One")], "prerequisites": []}
+        self.env(graph, make_complete())
+        with patch.object(course.onboarding, "start", return_value={"reply": "q", "done": False, "profile": {}}), \
+             patch.object(course.onboarding, "reply",
+                          return_value={"reply": "ok", "done": True,
+                                        "profile": {"goals": ["learn One"]}}), \
+             patch.object(course.onboarding, "summarize") as summarize, \
+             patch.object(course.onboarding, "build_plan", return_value={"chapters": [], "edges": [], "skipped": []}):
+            course.onboarding_start("d" * 64, "chat-12345")
+            course.onboarding_reply("d" * 64, "chat-12345", "learn One")
+        summarize.assert_not_called()
+
     def test_full_linear_flow_across_two_chapters(self):
         self.env(graph_two_chapters(), make_complete())
         roadmap = course.teaching_plan("d" * 64, "chat-12345", "Chapter 1")

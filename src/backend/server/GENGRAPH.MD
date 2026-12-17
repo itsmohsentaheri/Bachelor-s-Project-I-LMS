@@ -10,7 +10,7 @@ The Node process launches `process_graph.py` with the PDF, output path, kind, co
 
 ## Modes and storage
 
-- `knowledge_graph` runs the shared stages and then prerequisite discovery, cross-branch links, validation, and Neo4j publication.
+- `knowledge_graph` runs the shared stages and then prerequisite discovery, cross-branch links, and validation. It publishes the linear graph first (atoms only, no drawn edges) and stores the prerequisite candidates as `CANDIDATE_PREREQUISITE_OF`; onboarding later selects the learner's goal-relevant induced subgraph from those candidates.
 - `linear` builds the table-of-contents reading path and publishes linear atoms to Neo4j.
 - Imported graphs arrive through `POST /api/graph-upload`; `import_graph.py` normalizes supported formats, rejects invalid endpoints/cycles, and writes a normalized CSV export.
 
