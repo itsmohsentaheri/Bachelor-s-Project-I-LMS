@@ -52,6 +52,27 @@ def _json(raw: str) -> dict:
     return json.loads(raw[start:end + 1])
 
 
+def _complete_json(complete_fn: CompleteFn, system: str, user: str, limit: int) -> dict:
+    """Call the model and parse its JSON, retrying with a larger budget.
+
+    Reasoning models spend part of ``max_tokens`` on hidden thinking and can
+    return empty or truncated content when the budget is small, so a parse
+    failure retries once with room for the answer.
+    """
+    for budget in (max(limit, 1200), max(limit * 2, 8192)):
+        try:
+            raw = complete_fn(system, user, budget)
+        except Exception:
+            continue
+        if not raw or not raw.strip():
+            continue
+        try:
+            return _json(raw)
+        except Exception:
+            continue
+    return {}
+
+
 def _chapters(graph: dict) -> list[str]:
     titles: list[str] = []
     for topic in graph.get("topics", []):
@@ -302,11 +323,9 @@ def start(graph: dict, complete_fn: CompleteFn,
         "question that could fit any course. Return JSON only: "
         "{reply: string, done: boolean, profile: {}}."
     )
-    try:
-        data = _json(complete_fn(system, json.dumps(_pdf_context(graph, excerpts), ensure_ascii=False), 600))
-        reply_text = str(data.get("reply") or "").strip()
-    except Exception:
-        reply_text = ""
+    data = _complete_json(complete_fn, system,
+                          json.dumps(_pdf_context(graph, excerpts), ensure_ascii=False), 600)
+    reply_text = str(data.get("reply") or "").strip()
     if not reply_text or not reply_text.endswith("?"):
         chapters = _chapters(graph)
         focus = ", ".join(chapters[:4]) if chapters else "its main topics"
@@ -345,10 +364,7 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
         "conversation": messages[-14:],
     })
     user = json.dumps(context, ensure_ascii=False)
-    try:
-        data = _json(complete_fn(system, user, 1200))
-    except Exception:
-        data = {}
+    data = _complete_json(complete_fn, system, user, 1200)
 
     done = bool(data.get("done")) or user_turns >= MAX_TURNS
     profile = data.get("profile") if isinstance(data.get("profile"), dict) else {}
@@ -390,10 +406,7 @@ def summarize(graph: dict, messages: list[dict], complete_fn: CompleteFn,
     )
     context = _pdf_context(graph, excerpts)
     context["conversation"] = messages[-16:]
-    try:
-        data = _json(complete_fn(system, json.dumps(context, ensure_ascii=False), 800))
-    except Exception:
-        return {}
+    data = _complete_json(complete_fn, system, json.dumps(context, ensure_ascii=False), 800)
     if not isinstance(data, dict):
         return {}
     return {key: data[key] for key in _PROFILE_KEYS if key in data}
@@ -445,10 +458,7 @@ def build_plan(graph: dict, profile: dict, complete_fn: CompleteFn) -> dict:
         "atoms": atoms[:400],
         "prerequisites": _edges(graph)[:200],
     }, ensure_ascii=False)
-    try:
-        data = _json(complete_fn(system, user, 3000))
-    except Exception:
-        data = {}
+    data = _complete_json(complete_fn, system, user, 3000)
 
     valid = {atom["node_id"] for atom in atoms}
     seen: set[str] = set()

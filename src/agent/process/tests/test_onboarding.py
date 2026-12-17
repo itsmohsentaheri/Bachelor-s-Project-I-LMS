@@ -80,6 +80,21 @@ class OnboardingTest(unittest.TestCase):
         self.assertTrue(onboarding.has_signal(merged))
         self.assertFalse(onboarding.has_signal({}))
 
+    def test_start_retries_a_reasoning_model_that_returns_no_text(self):
+        calls = []
+
+        def complete(system, user, limit):
+            calls.append(limit)
+            if len(calls) == 1:
+                return ""
+            return json.dumps({"reply": "Which chapter helps your goal?",
+                               "done": False, "profile": {}})
+
+        result = onboarding.start(GRAPH, complete)
+        self.assertEqual(result["reply"], "Which chapter helps your goal?")
+        self.assertEqual(len(calls), 2)
+        self.assertGreater(calls[1], calls[0])
+
     def test_summarize_reads_the_conversation_into_a_profile(self):
         seen = {}
 

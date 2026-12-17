@@ -70,6 +70,13 @@ has a gap. If no goals were captured, the full course is used. Atoms outside
 the plan cannot be taught. The learner then follows the same chapter loop as
 linear mode.
 
+The profile is accumulated across turns. If the interview reaches its turn cap,
+or a reply carries no usable profile, the agent re-reads the whole conversation
+to extract the learner's goal before planning (`onboarding.summarize`), so the
+roadmap never silently falls back to the full course. Onboarding requests also
+retry with a larger token budget when a reasoning model spends its whole budget
+on hidden thinking and returns no answer.
+
 The personalized plan is an induced subgraph of the prerequisite candidates:
 the selected atoms plus their transitive prerequisites form the node set, and
 `plan.edges` keeps only links whose two endpoints are both in that set. The
