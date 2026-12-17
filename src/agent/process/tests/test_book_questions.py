@@ -23,6 +23,24 @@ def mcq(question, answer="A"):
 
 
 class BookQuestionsTest(unittest.TestCase):
+    def test_recovers_complete_questions_from_truncated_json(self):
+        raw = '{"questions":[' + ','.join(json.dumps(mcq(f"Question {index}?"))
+                                          for index in range(3)) + ',{"question":"incomplete'
+        questions = book_questions.build_questions(
+            "Book passage.", "Book passage.", lambda *_: raw, count=3, topic_title="Example")
+        self.assertEqual([question["question"] for question in questions],
+                         ["Question 0?", "Question 1?", "Question 2?"])
+
+    def test_atom_assessment_retries_short_result_without_duplicates(self):
+        topic = {"title": "Example", "estimated_time_min": 5}
+        first = [mcq("Question one?")]
+        second = [mcq("Question one?"), mcq("Question two?"), mcq("Question three?")]
+        with patch.object(course, "_source", return_value="Book passage."), \
+             patch.object(book_questions, "build_questions", side_effect=[first, second]):
+            result = course._atom_questions("doc", topic, None, False)
+        self.assertEqual([question["question"] for question in result],
+                         ["Question one?", "Question two?", "Question three?"])
+
     def test_extracts_numbered_and_sentence_questions_from_collapsed_text(self):
         text = ("Chapter 1 Exercises 1. What is a token? 2. Explain how attention works. "
                 "3. The sky is blue. 4. Why does scaling help?")

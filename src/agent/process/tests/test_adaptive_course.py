@@ -149,6 +149,30 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertEqual(lesson["format"], "plain")
         self.assertIn("plain explanation", lesson["sections"][0]["content"])
 
+    def test_truncated_json_lesson_is_readable_and_cached_output_is_recovered(self):
+        raw = ('{"unit_id":"unit_01_01","title":"Carbon uptake",'
+               '"introduction":"Carbon enters leaves as CO₂.","sections":['
+               '{"title":"Accounting","content":"Subtract release from fixation.",'
+               '"formulas":["Net')
+        self.env(graph_one_chapter(), make_complete(lesson=raw))
+        document_id, chat_id = "d" * 64, "chat-12345"
+        unit = course.teaching_plan(document_id, chat_id, "Chapter 1")["chapters"][0]["units"][0]
+        result = course.teach_unit(document_id, chat_id, unit["unit_id"])
+        lesson = result["chapters"][0]["units"][0]["lesson"]
+        self.assertIn("Carbon enters leaves as CO₂.", lesson["markdown"])
+        self.assertIn("Subtract release from fixation.", lesson["markdown"])
+        self.assertIn("lesson was incomplete", lesson["markdown"])
+        self.assertNotIn('"unit_id"', lesson["markdown"])
+
+        state = json.loads(course._path(document_id, chat_id).read_text(encoding="utf-8"))
+        cached = state["teaching_units"][unit["unit_id"]]["lesson"]
+        cached["markdown"] = "# Lesson\n\n## Explanation\n\n" + raw
+        cached["sections"][0]["content"] = cached["markdown"]
+        course._save(document_id, chat_id, state)
+        recovered = course.read(document_id, chat_id)["chapters"][0]["units"][0]["lesson"]
+        self.assertIn("Subtract release from fixation.", recovered["markdown"])
+        self.assertNotIn('"unit_id"', recovered["markdown"])
+
     def test_lesson_validation_rejects_bad_coverage(self):
         unit = {"unit_id": "unit_01_01", "atom_ids": ["a1", "a2"], "teaching_depth": "standard"}
         raw = json.dumps({"sections": [{"title": "S", "atom_ids": ["a1"], "content": "Body"}],

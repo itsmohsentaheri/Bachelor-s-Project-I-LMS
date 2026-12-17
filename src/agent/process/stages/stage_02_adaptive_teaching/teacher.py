@@ -251,11 +251,44 @@ def plain_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> dict
     return markdown_lesson(raw, unit, config)
 
 
+def contains_lesson_json(raw: str) -> bool:
+    return bool(re.search(r'\{\s*"(?:unit_?id|title|introduction|sections)"\s*:', str(raw or "")))
+
+
+def _partial_lesson(raw: str, unit: Mapping) -> str:
+    fields = re.finditer(r'"(title|introduction|content)"\s*:\s*("(?:\\.|[^"\\])*")', raw)
+    title = str(unit.get("title") or "Lesson")
+    blocks = []
+    section_title = None
+    for match in fields:
+        try:
+            value = json.loads(match.group(2)).strip()
+        except (ValueError, AttributeError):
+            continue
+        if not value:
+            continue
+        key = match.group(1)
+        if key == "title":
+            if not blocks:
+                title = value
+            else:
+                section_title = value
+        elif key == "introduction":
+            blocks.append(value)
+        else:
+            blocks.extend([f"## {section_title or 'Explanation'}", value])
+            section_title = None
+    if not blocks:
+        raise LessonError("The lesson response was incomplete and contained no readable explanation. Please rework this unit.")
+    return "\n\n".join([f"# {title}", *blocks,
+                        "**This lesson was incomplete. Rework the unit to generate the full lesson.**"])
+
+
 def markdown_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> dict:
     """Recover usable model output as rendered Markdown after schema repair fails."""
     cfg = config or adaptive_config.CONFIG
     limit = int(cfg["lesson"]["max_text_chars"])
-    text = str(raw or "").strip()[:limit]
+    text = str(raw or "").strip()
     if not text:
         raise LessonError("The teaching agent returned an empty lesson.")
 
@@ -309,6 +342,8 @@ def markdown_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> d
             if alternate:
                 blocks.append(alternate)
         text = "\n\n".join(blocks).strip()
+    elif contains_lesson_json(text):
+        text = _partial_lesson(text, unit)
 
     title = str(unit.get("title") or "Lesson")
     if not text.startswith("# "):

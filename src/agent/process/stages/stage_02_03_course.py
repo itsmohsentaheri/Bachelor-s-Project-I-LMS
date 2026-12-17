@@ -259,7 +259,8 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
     for unit_state in (state.get("teaching_units") or {}).values():
         lesson = unit_state.get("lesson") or {}
         if (lesson.get("format") != "plain"
-                or (not lesson.get("warnings") and lesson.get("markdown"))):
+                or (not lesson.get("warnings") and lesson.get("markdown")
+                    and not teacher.contains_lesson_json(lesson.get("markdown")))):
             continue
         sections = lesson.get("sections") or []
         first_section = sections[0] if sections and isinstance(sections[0], dict) else {}
@@ -749,6 +750,15 @@ def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear:
     question_count = max(MIN_ATOM_TEST_SIZE, content_count, time_count, difficulty_count)
     questions = book_questions.build_questions(
         source, book_text, _complete, question_count, topic["title"])
+    if len(questions) < MIN_ATOM_TEST_SIZE:
+        retry = book_questions.build_questions(
+            source, book_text, _complete, MIN_ATOM_TEST_SIZE, topic["title"])
+        seen = {str(question.get("question") or "").strip().casefold() for question in questions}
+        for question in retry:
+            key = str(question.get("question") or "").strip().casefold()
+            if key and key not in seen:
+                questions.append(question)
+                seen.add(key)
     if len(questions) < MIN_ATOM_TEST_SIZE:
         raise ValueError("The assessment agent could not prepare enough valid questions. Please retry.")
     return questions
