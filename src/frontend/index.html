@@ -49,15 +49,30 @@
 
           <section class="upload-panel" aria-labelledby="upload-title">
             <div class="upload-heading"><div class="eyebrow">FILE WORKSPACE</div><h1 id="upload-title">Upload a file</h1><p>PDF textbook or lecture notes</p></div>
-            <p id="db-status" class="db-status"><i></i> Checking storage…</p>
+            <p id="db-status" class="db-status checking"><i></i> Checking storage…</p>
             <script>
-              setTimeout(() => {
+              window.storageReady = false;
+              (async () => {
                 const status = document.getElementById('db-status');
-                if (status?.classList.contains('checking')) {
+                let timeout;
+                try {
+                  const result = await Promise.race([
+                    fetch('/api/database-status', { cache: 'no-store' }).then(async response => ({
+                      response, body: await response.json().catch(() => ({}))
+                    })),
+                    new Promise((_, reject) => {
+                      timeout = setTimeout(() => reject(new Error('Storage check timed out after 15 seconds.')), 15000);
+                    })
+                  ]);
+                  if (!result.response.ok || !result.body.ok) throw new Error(result.body.error || 'Storage check failed.');
+                  window.storageReady = true;
+                  status.className = 'db-status ok';
+                  status.textContent = 'PostgreSQL + Neo4j connected';
+                } catch (error) {
                   status.className = 'db-status bad';
-                  status.textContent = 'Storage status script did not finish. Reload the page and check the browser console.';
-                }
-              }, 20000);
+                  status.textContent = `Storage not ready: ${error.message}`;
+                } finally { clearTimeout(timeout); }
+              })();
             </script>
             <label class="upload-box" id="upload-box" for="file-input">
               <span class="upload-icon">↑</span>
@@ -95,7 +110,7 @@
       </main>
     </div>
     <script src="/scripts/workspace-state.js"></script>
-    <script src="/scripts/chat-and-uploads.js?v=20261216-storage-status"></script>
+    <script src="/scripts/chat-and-uploads.js?v=20261217-storage-status"></script>
     <script src="/scripts/course-data.js"></script>
     <script src="/scripts/course-rendering.js"></script>
     <script src="/scripts/assessments.js"></script>

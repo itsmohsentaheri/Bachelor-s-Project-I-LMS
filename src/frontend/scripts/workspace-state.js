@@ -46,7 +46,6 @@ let uploads = (Array.isArray(savedState.uploads) ? savedState.uploads : []).map(
   missingFile: true
 }));
 let selected = null;
-let dbReady = false;
 let lastHistoryKey = '';
 let activeQuiz = null;
 let roadmap = null;

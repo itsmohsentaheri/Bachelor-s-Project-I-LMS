@@ -185,7 +185,7 @@ processButton.addEventListener('click', async () => {
     courseName.focus();
     return;
   }
-  if (!dbReady) {
+  if (!window.storageReady) {
     notice.textContent = `The storage is not ready yet â€” fix the status message above before building the ${mode === 'linear' ? 'reading path' : 'graph'}.`;
     return;
   }

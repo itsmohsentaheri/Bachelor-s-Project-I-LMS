@@ -402,6 +402,7 @@ function renderDocumentOptions() {
   agentSend.disabled = !current || pendingChats.has(activeChat()?.id);
 }
 
+document.addEventListener('DOMContentLoaded', () => {
 agentForm.hidden = true;
 renderChats();
 renderDocumentOptions();
@@ -413,6 +414,7 @@ for (const item of uploads) {
   if (chat) chat.progress = { stage: 'Interrupted', percent: 0, message: 'Processing was interrupted. Process the saved file again.' };
 }
 if (activeChatId) activateChat(activeChatId, true);
+});
 helpToggle.addEventListener('click', () => {
   const open = agentMessages.hidden;
   agentMessages.hidden = !open;
@@ -496,38 +498,6 @@ async function watchProgress(jobId, isActive, chatId) {
   }
 }
 
-// The backend stores uploaded PDF chunks in PostgreSQL and saves the generated
-// knowledge graph in Neo4j; show both storage states up front
-// so a missing DATABASE_URL or NEO4J_URI is caught before an upload.
-async function refreshDbStatus() {
-  dbReady = false;
-  dbStatus.className = 'db-status checking';
-  dbStatus.innerHTML = '<i></i> Checking storageâ€¦';
-  let timeout;
-  try {
-    const response = await Promise.race([
-      fetch('/api/database-status', { cache: 'no-store' }),
-      new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(Object.assign(new Error('Storage status timed out.'), { name: 'StatusTimeoutError' })), 15000);
-      })
-    ]);
-    const body = await response.json().catch(() => ({}));
-    if (response.ok && body.ok) {
-      dbReady = true;
-      dbStatus.className = 'db-status ok';
-      dbStatus.innerHTML = '<i></i> PostgreSQL + Neo4j connected';
-    } else {
-      dbStatus.className = 'db-status bad';
-      dbStatus.innerHTML = `<i></i> Storage not ready: ${body.error || 'unknown error'}`;
-    }
-  } catch (error) {
-    dbStatus.className = 'db-status bad';
-    dbStatus.innerHTML = error.name === 'StatusTimeoutError'
-      ? '<i></i> Storage check timed out: the server did not answer within 15 seconds.'
-      : '<i></i> Storage not ready: the server did not answer the status check.';
-  } finally { clearTimeout(timeout); }
-}
-refreshDbStatus();
 
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
