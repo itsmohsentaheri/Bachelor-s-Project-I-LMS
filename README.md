@@ -157,6 +157,24 @@ Copy `.env.example` to `.env`, fill in the database credentials and the API cred
 
 For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
 
+### Local Neo4j
+
+Neo4j Community 5.x runs locally without Docker. Download the Unix tarball,
+unpack it, and set the initial password:
+
+```bash
+curl -fL -o neo4j.tar.gz https://dist.neo4j.org/neo4j-community-5.26.3-unix.tar.gz
+tar -xzf neo4j.tar.gz
+./neo4j-community-5.26.3/bin/neo4j-admin dbms set-initial-password 'localneo4j123'
+./neo4j-community-5.26.3/bin/neo4j start
+```
+
+Neo4j 5 needs JDK 17 or 21; point `JAVA_HOME` at a JDK 17 install if your
+default Java is newer. Then set `NEO4J_URI=bolt://localhost:7687`,
+`NEO4J_USERNAME=neo4j`, and the same password in `.env`. The browser UI is at
+`http://localhost:7474`, and `bin/neo4j status` reports whether the server is
+running.
+
 ## Tests
 
 Run the tutor tests from the repository root:
