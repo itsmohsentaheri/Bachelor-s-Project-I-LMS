@@ -12,6 +12,9 @@ CSV files. Each upload produces one of two outputs:
 Both outputs feed an agent-led tutor: it teaches one atom at a time, tests it,
 and gates the next chapter behind a quiz.
 
+Project documents, including the presentation and engineer onboarding guide,
+are available in [docs/documents](docs/documents/).
+
 ## How a course runs
 
 Every upload is chunked and embedded once (Stage 0) and stored in

@@ -23,6 +23,11 @@ dist/
 .ruff_cache/
 .hypothesis/
 .tox/
+.nox/
+.cache/
+.pyre/
+.pytype/
+pip-wheel-metadata/
 
 # Test runs and diagnostic output (keep tests/ source files)
 .coverage*
@@ -37,6 +42,11 @@ coverage.xml
 
 # JavaScript dependencies and local editor files
 node_modules/
+.npm/
+.next/
+.nuxt/
+.parcel-cache/
+.turbo/
 .vscode/
 .idea/
 .history/
@@ -46,6 +56,8 @@ node_modules/
 .DS_Store
 Thumbs.db
 Desktop.ini
+.presentation_chrome_cdp/
+~$*
 
 # Runtime uploads, learner state, and generated pipeline outputs
 /.graph_jobs/
