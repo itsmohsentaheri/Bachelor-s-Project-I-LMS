@@ -118,7 +118,8 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
     return;
   }
   const key = chat.documentId;
-  let graph = graphCache.get(key);
+  let graph = roadmap?.document_id === chat.documentId && roadmap?.onboarding?.status === 'complete'
+    ? graphFromRoadmap(roadmap) : graphCache.get(key);
   if (!graph) {
     if (graphLoads.has(key)) return;
     graphLoads.add(key);
@@ -177,7 +178,7 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       if (exclusion) {
         const badge = document.createElement('span');
         badge.className = 'scope-badge';
-        badge.textContent = 'User doesn’t want this atom';
+        badge.textContent = 'This atom is not needed';
         badge.title = exclusion.reason || 'Outside the learner’s requested scope.';
         row.append(badge);
       }

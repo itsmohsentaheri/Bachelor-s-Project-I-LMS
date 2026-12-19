@@ -11,11 +11,13 @@ No database or model imports live here: callers pass a
 from __future__ import annotations
 
 import json
+import re
+from difflib import SequenceMatcher
 from typing import Callable
 
 CompleteFn = Callable[[str, str, int], str]
 
-MAX_TURNS = 8
+MAX_TURNS = 4
 
 _PROFILE_LIST_KEYS = ("goals", "needs", "topics")
 _PROFILE_TEXT_KEYS = ("prior_knowledge", "time_budget", "notes")
@@ -120,12 +122,17 @@ def _pdf_context(graph: dict, excerpts: list[dict] | None = None) -> dict:
 
 
 def _fallback_question(graph: dict, index: int) -> str:
-    chapters = _chapters(graph)
-    if chapters:
-        chapter = chapters[index % len(chapters)]
-        return (f"Which parts of \u201c{chapter}\u201d matter most for your goal, "
-                "and is there anything there you already know?")
     return _FOLLOW_UP_QUESTIONS[index % len(_FOLLOW_UP_QUESTIONS)]
+
+
+def _similar_question(question: str, previous: str, graph: dict) -> bool:
+    def canonicalize(text: str) -> str:
+        normalized = _normalise(text)
+        for chapter in sorted(_chapters(graph), key=len, reverse=True):
+            normalized = normalized.replace(_normalise(chapter), "topic")
+        return normalized
+
+    return SequenceMatcher(None, canonicalize(question), canonicalize(previous)).ratio() >= 0.8
 
 
 def merge_profiles(*profiles: dict) -> dict:
@@ -166,6 +173,33 @@ def _fallback_chapters(graph: dict) -> list[dict]:
             chapters.append(chapter)
         chapter["atom_ids"].append(topic["node_id"])
     return chapters
+
+
+def explicit_prefix_plan(graph: dict, messages: list[dict]) -> dict | None:
+    count = None
+    numbers = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+               "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+    for message in messages:
+        if message.get("role") != "user":
+            continue
+        text = str(message.get("content") or "").casefold()
+        match = re.search(r"\bfirst\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:learning\s+)?atoms?\b", text)
+        if match and not re.search(r"\b(?:not|never|don't|dont|except|skip|exclude)\b", text[max(0, match.start() - 30):match.start()]):
+            value = match.group(1)
+            count = int(value) if value.isdigit() else numbers[value]
+    topics = graph.get("topics") or []
+    if count is None or count <= 0 or not topics:
+        return None
+    selected_ids = {topic["node_id"] for topic in topics[:count]}
+    chapters = _fallback_chapters({**graph, "topics": topics[:count]})
+    added = _keep_prerequisites(chapters, _requires(graph))
+    selected_ids.update(added)
+    skipped = [{"atom_id": topic["node_id"], "title": topic.get("title", ""),
+                "chapter": topic.get("topic") or "Course", "reason": "Outside your requested learning scope."}
+               for topic in topics if topic["node_id"] not in selected_ids]
+    return {"chapters": chapters, "skipped": skipped, "kept_prerequisites": added,
+            "edges": _selected_edges(graph, selected_ids),
+            "rationale": f"Following your request to study the first {count} atoms, including prerequisites."}
 
 
 def _title_to_id(graph: dict) -> dict[str, str]:
@@ -346,11 +380,11 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
         "You are a course onboarding agent. Learn the learner's exact goal: what they "
         "want to be able to understand, do, or solve after studying this PDF, and which "
         "of its topics matter to them. Ground every question in the actual PDF outline "
-        "and excerpts (name specific chapters, topics, or objectives from the PDF); do "
-        "not ask generic questions that could fit any course. Ask ONE short, natural "
-        "question at a time and never repeat a question you already asked. Cover the "
-        "goal, prior knowledge, the specific topics to focus on or skip, and available "
-        "time. As soon as the exact goal and scope are clear, set done=true and give a "
+        "and excerpts when relevant. Ask ONE short, natural question at a time. "
+        "Vary the purpose of each question: goal, prior knowledge, focus, or study time. "
+        "Never repeat the same question with a different chapter name or ask about every "
+        "chapter. Accept 'no' and 'not sure' without pressing for the same detail. "
+        "As soon as the goal and scope are clear, set done=true and give a "
         "brief summary; do not pad the conversation. Do not ask for information the "
         "learner already gave. On every turn fill profile with what you have learned "
         "so far (partial is fine). Return JSON only: {reply:string, done:boolean, profile:"
@@ -382,8 +416,15 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
         if not reply_text or reply_text.endswith("?"):
             reply_text = "Thanks. I have enough to shape your course around what you shared."
     elif (not reply_text or not reply_text.endswith("?")
-          or _normalise(reply_text) in prior_questions):
-        reply_text = _fallback_question(graph, fallback_index)
+          or any(_similar_question(reply_text, previous, graph) for previous in prior_questions)):
+        for offset in range(len(_FOLLOW_UP_QUESTIONS)):
+            candidate = _fallback_question(graph, fallback_index + offset)
+            if not any(_similar_question(candidate, previous, graph) for previous in prior_questions):
+                reply_text = candidate
+                break
+        else:
+            done = True
+            reply_text = "Thanks. I have enough to shape your course around what you shared."
     return {"reply": reply_text, "done": done, "profile": profile}
 
 

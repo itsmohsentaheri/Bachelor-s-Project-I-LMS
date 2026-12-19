@@ -114,8 +114,8 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .course-notifications { display: grid; gap: 5px; margin: 0; padding: 8px 14px; list-style: none; }
 .course-notifications:empty { display: none; }
 .course-notifications li { padding: 7px 10px; border: 1px solid #cde8d8; border-radius: 6px; background: #f2faf5; color: #2e7652; font-size: 11px; }
-.graph-topic.excluded { border-color: #e9d5b5; background: #fffaf1; }
-.scope-badge { display: inline-block; margin-top: 6px; padding: 3px 7px; border-radius: 5px; background: #fff0d7; color: #80571d; font-size: 10px; font-weight: 650; }
+.graph-topic.excluded { border-color: #efb5b5; background: #fff5f5; }
+.scope-badge { display: inline-block; margin: 6px 0 0 6px; padding: 3px 7px; border-radius: 5px; background: #fde1e1; color: #a51c1c; font-size: 10px; font-weight: 650; }
 .course-view { flex: 1; min-height: 180px; padding: 17px; overflow-y: auto; background: #fcfcfd; }
 .course-view .math-expression { font-size: 1.08em; }
 .course-view .math-expression[display="block"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: .65em 0; padding: .35em 0; }

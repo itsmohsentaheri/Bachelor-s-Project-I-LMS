@@ -444,7 +444,7 @@ function renderUnitCourse(atom, chapter, unit) {
     controls.append(courseButton('Rework · explain again', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
     if (!atom.test) {
       controls.append(courseButton(atom.status === 'complete' ? 'Retake standard test' : 'Standard test', () => courseAction('atom_test')));
-      controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
+      if (atom.socratic_eligible) controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
     }
   }
   const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
@@ -562,7 +562,7 @@ function renderCourse() {
   }
   if (atom.lesson && !atom.test) {
     controls.append(courseButton(atom.status === 'complete' ? 'Retake standard test' : 'Standard test', () => courseAction('atom_test')));
-    controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
+    if (atom.socratic_eligible) controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
   }
   card.append(controls);
   appendCourseActionError(card, ['teach', 'teaching_plan', 'expand_atom', 'atom_test', 'socratic_test']);

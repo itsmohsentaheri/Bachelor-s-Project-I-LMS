@@ -35,6 +35,7 @@ _LOCK = RLock()
 
 MIN_ATOM_TEST_SIZE = 3
 PASS_SCORE = 80
+SOCRATIC_MAX_SCORE = 40
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -249,7 +250,11 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
     state.setdefault("atoms", {})
     state.setdefault("teaching_plans", {})
     state.setdefault("teaching_units", {})
-    _onboarding_state(state)
+    ob = _onboarding_state(state)
+    if ob.get("status") == "complete" and not state.get("learning_scope"):
+        explicit_plan = onboarding.explicit_prefix_plan(graph, ob.get("messages") or [])
+        if explicit_plan:
+            ob["plan"] = explicit_plan
     # Linear courses start directly with teaching; there is no opening quiz.
     if _is_linear(graph):
         state["opening_complete"] = True
@@ -484,6 +489,15 @@ def _progress(state: dict, graph: dict, atoms: list[dict]) -> dict:
     return result
 
 
+def _socratic_eligible(item: dict) -> bool:
+    history = item.get("test_history") or []
+    if not history:
+        return False
+    latest = history[-1]
+    score = latest.get("score")
+    return latest.get("mode", "standard") == "standard" and isinstance(score, (int, float)) and score <= SOCRATIC_MAX_SCORE
+
+
 def _public_test(test: dict | None) -> dict | None:
     if not test:
         return None
@@ -593,6 +607,7 @@ def _public(state: dict, graph: dict) -> dict:
                 "attempts": item.get("attempts", 0),
                 "lesson": lesson,
                 "score": item.get("score"),
+                "socratic_eligible": _socratic_eligible(item),
                 "test": _public_test(item.get("test")),
                 "test_history": item.get("test_history") or [],
                 "unit_id": unit_id,
@@ -600,9 +615,12 @@ def _public(state: dict, graph: dict) -> dict:
                 "excluded": False,
             })
     excluded_ids = _scope_excluded(state)
+    skipped_by_id = {item.get("atom_id"): item for item in plan.get("skipped", []) if isinstance(item, dict)} if _onboarding_complete(state) else {}
+    excluded_ids |= set(skipped_by_id) - selected_ids
     excluded_atoms = [
         {"node_id": topic["node_id"], "title": topic["title"],
-         "reason": (state.get("learning_scope") or {}).get("reason") or "Outside the learner's requested scope."}
+         "topic": topic.get("topic") or "Course",
+         "reason": ((state.get("learning_scope") or {}).get("reason") if topic["node_id"] in _scope_excluded(state) else skipped_by_id.get(topic["node_id"], {}).get("reason")) or "Outside the learner's requested scope."}
         for topic in graph.get("topics", []) if topic["node_id"] in excluded_ids
     ]
     if chapters_mode:
@@ -1163,6 +1181,8 @@ def socratic_test(document_id: str, chat_id: str, node_id: str) -> dict:
         item = state["atoms"][node_id]
         if not item.get("lesson") and not item.get("unit_id"):
             raise ValueError("Read this atom's explanation before starting its Socratic assessment.")
+        if not _socratic_eligible(item):
+            raise ValueError("Socratic assessment requires a standard test score of 40% or less.")
         if item.get("test"):
             if item["test"].get("mode") == "socratic":
                 return _public(state, graph)
@@ -1189,6 +1209,8 @@ def socratic_reply(document_id: str, chat_id: str, node_id: str, test_id: str, a
         test_data = item.get("test")
         if not test_data or test_data.get("id") != test_id or test_data.get("mode") != "socratic":
             raise ValueError("This Socratic assessment is no longer active.")
+        if not _socratic_eligible(item):
+            raise ValueError("Socratic assessment requires a standard test score of 40% or less.")
         index = int(test_data.get("question_index", 0))
         questions = test_data.get("questions") or []
         if index >= len(questions):
@@ -1245,7 +1267,7 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
             raise ValueError("This atom is outside your requested learning scope.")
         item = state["atoms"][node_id]
         test_data = item.get("test")
-        if not test_data or test_data["id"] != test_id:
+        if not test_data or test_data["id"] != test_id or test_data.get("mode") == "socratic":
             raise ValueError("This atom test is no longer active.")
         questions = test_data["questions"]
         if not isinstance(answers, list) or len(answers) != len(questions) or any(not str(a or "").strip() or len(str(a)) > 5000 for a in answers):
@@ -1381,7 +1403,7 @@ def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
                     onboarding.summarize(graph, ob["messages"], _complete,
                                          excerpts=_onboarding_excerpts(graph)),
                 )
-            ob["plan"] = onboarding.build_plan(graph, ob["profile"], _complete)
+            ob["plan"] = onboarding.explicit_prefix_plan(graph, ob["messages"]) or onboarding.build_plan(graph, ob["profile"], _complete)
             ob["status"] = "complete"
         _save(document_id, chat_id, state)
         return _public(state, graph)
@@ -1396,9 +1418,15 @@ def onboarding_build(document_id: str, chat_id: str) -> dict:
         ob = _onboarding_state(state)
         if ob.get("status") == "complete":
             return _public(state, graph)
-        if not onboarding.has_signal(ob.get("profile") or {}):
-            raise ValueError("Answer the onboarding questions first.")
-        ob["plan"] = onboarding.build_plan(graph, ob["profile"], _complete)
+        if not onboarding.has_signal(ob.get("profile") or {}) and any(
+            message.get("role") == "user" for message in ob.get("messages", [])
+        ):
+            ob["profile"] = onboarding.merge_profiles(
+                ob.get("profile") or {},
+                onboarding.summarize(graph, ob["messages"], _complete,
+                                     excerpts=_onboarding_excerpts(graph)),
+            )
+        ob["plan"] = onboarding.explicit_prefix_plan(graph, ob.get("messages") or []) or onboarding.build_plan(graph, ob["profile"], _complete)
         ob["status"] = "complete"
         _save(document_id, chat_id, state)
         return _public(state, graph)

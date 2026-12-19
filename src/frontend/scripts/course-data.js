@@ -21,13 +21,23 @@
     if (chat?.outlineError) content.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
     return;
   }
-  caption.textContent = `${outline.course || 'Course'} · ${outline.topics.length} topics · Select a topic for full details`;
+  const visibleRoadmap = roadmap?.document_id === chat.documentId ? roadmap : null;
+  const previewTopics = visibleRoadmap?.onboarding?.status === 'complete'
+    ? graphFromRoadmap(visibleRoadmap).topics : outline.topics;
+  const excludedById = new Map((visibleRoadmap?.excluded_atoms || []).map(atom => [atom.node_id, atom]));
+  caption.textContent = `${outline.course || 'Course'} · ${previewTopics.length} topics · Select a topic for full details`;
   const list = document.createElement('div');
   list.className = 'graph-topic-list';
-  for (const topic of outline.topics) {
+  for (const topic of previewTopics) {
     const button = document.createElement('button');
-    button.type = 'button'; button.className = 'graph-topic graph-preview-topic';
-    button.textContent = topic.title;
+    const exclusion = excludedById.get(topic.node_id);
+    button.type = 'button'; button.className = `graph-topic graph-preview-topic${exclusion ? ' excluded' : ''}`;
+    const title = document.createElement('span'); title.textContent = topic.title; button.append(title);
+    if (exclusion) {
+      const badge = document.createElement('span'); badge.className = 'scope-badge';
+      badge.textContent = 'This atom is not needed'; badge.title = exclusion.reason || '';
+      button.append(badge);
+    }
     button.addEventListener('click', () => loadGraph(true, topic.node_id));
     list.append(button);
   }
@@ -89,12 +99,6 @@ async function roadmapRequest(action, extra = {}, chat = activeChat()) {
 function rememberRoadmap(chat, result) {
   if (!chat?.documentId || !result) return;
   roadmapCache.set(roadmapKey(chat), result);
-  // Knowledge-graph courses draw their edges from the onboarding plan, so the
-  // graph view follows the roadmap once onboarding is complete.
-  if (result.mode === 'knowledge_graph' && result.onboarding?.status === 'complete'
-      && typeof graphFromRoadmap === 'function') {
-    graphCache.set(chat.documentId, graphFromRoadmap(result));
-  }
   if (activeChatId === chat.id && activeChat()?.documentId === chat.documentId) roadmap = result;
 }
 
@@ -366,6 +370,10 @@ async function onboardingAction(action, extra = {}) {
     rememberRoadmap(chat, result);
     if (result.onboarding?.status === 'complete' && cachedOutline(chat)) {
       chat.outline.chapters = result.chapters.map(chapter => ({ title: chapter.title, atom_ids: chapter.atom_ids }));
+      if (!result.atoms.some(atom => atom.node_id === selectedAtomId)) {
+        selectedAtomId = result.atoms.find(atom => !atom.locked)?.node_id || result.atoms[0]?.node_id || null;
+        chat.selectedAtomId = selectedAtomId;
+      }
       saveWorkspace();
     }
     renderRoadmap();
@@ -394,7 +402,7 @@ function renderOnboarding() {
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
   heading.textContent = 'Onboarding · shape your course';
   const intro = document.createElement('p');
-  intro.textContent = 'A few questions so the agent can build a roadmap around your goals.';
+  intro.textContent = 'Answer up to four questions to shape your roadmap, or finish whenever you are ready.';
   card.append(heading, intro);
   const log = document.createElement('div'); log.className = 'onboarding-messages';
   const messages = onboardingState.messages || [];
@@ -430,6 +438,10 @@ function renderOnboarding() {
       if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send.click(); }
     });
     form.append(input, send); card.append(form);
+    if (onboardingState.status === 'in_progress') {
+      const finish = courseButton('Finish and build my roadmap', () => onboardingAction('onboarding_build'));
+      finish.disabled = courseBusy; card.append(finish);
+    }
   }
   courseView.append(card);
 }

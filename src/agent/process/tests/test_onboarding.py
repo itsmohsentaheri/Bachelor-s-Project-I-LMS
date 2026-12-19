@@ -36,6 +36,14 @@ CANDIDATE_GRAPH = {
 
 
 class OnboardingTest(unittest.TestCase):
+    def test_explicit_first_atoms_plan_preserves_prerequisites(self):
+        plan = onboarding.explicit_prefix_plan(PREREQ_GRAPH, [
+            {"role": "user", "content": "I want to learn the first 1 atom."}])
+        self.assertEqual(plan["chapters"][0]["atom_ids"], ["a2", "a1"])
+        self.assertEqual([item["atom_id"] for item in plan["skipped"]], ["b1"])
+        self.assertIsNone(onboarding.explicit_prefix_plan(GRAPH, [
+            {"role": "user", "content": "Do not study the first 1 atom."}]))
+
     def test_start_returns_the_first_question(self):
         def complete(system, user, limit):
             return json.dumps({"reply": "What do you want to get out of this course?",
@@ -147,6 +155,29 @@ class OnboardingTest(unittest.TestCase):
                     {"role": "user", "content": "That's all, start the course."}]
         result = onboarding.reply(GRAPH, messages, complete)
         self.assertTrue(result["done"])
+
+    def test_reply_avoids_repeating_a_question_for_different_chapters(self):
+        def complete(system, user, limit):
+            return json.dumps({"reply": "Which parts of \u201cChapter 2\u201d matter most for your goal, and is there anything there you already know?",
+                               "done": False, "profile": {}})
+
+        messages = [{"role": "assistant", "content": "Which parts of \u201cChapter 1\u201d matter most for your goal, and is there anything there you already know?"},
+                    {"role": "user", "content": "no"}]
+        result = onboarding.reply(GRAPH, messages, complete)
+        self.assertFalse(result["done"])
+        self.assertIn("familiar", result["reply"])
+
+    def test_reply_finishes_after_four_answers_even_if_model_continues(self):
+        def complete(system, user, limit):
+            return json.dumps({"reply": "What else?", "done": False, "profile": {}})
+
+        messages = []
+        for index in range(4):
+            messages.extend([{"role": "assistant", "content": f"Question {index}?"},
+                             {"role": "user", "content": "no"}])
+        result = onboarding.reply(GRAPH, messages, complete)
+        self.assertTrue(result["done"])
+        self.assertFalse(result["reply"].endswith("?"))
 
     def test_build_plan_drops_unknown_atom_ids_and_keeps_order(self):
         def complete(system, user, limit):
