@@ -36,7 +36,7 @@ function renderAgentMessages() {
         spinner.className = 'message-spinner';
         spinner.setAttribute('aria-hidden', 'true');
         const label = document.createElement('span');
-        label.textContent = 'Prompt sent Â· Waiting for a replyâ€¦';
+        label.textContent = 'Prompt sent · Waiting for a reply…';
         status.append(spinner, label);
         bubble.append(status);
       }
@@ -86,24 +86,24 @@ function renderAtomTestHistory(parent, atom) {
   attempts.forEach((attempt, attemptIndex) => {
     const section = document.createElement('section'); section.className = 'atom-test-review';
     const heading = document.createElement('h3');
-    heading.textContent = `Test attempt ${attemptIndex + 1} Â· Score: ${attempt.score}%`;
+    heading.textContent = `Test attempt ${attemptIndex + 1} · Score: ${attempt.score}%`;
     section.append(heading);
     (attempt.review || []).forEach((item, index) => {
       const row = document.createElement(attempt.mode === 'socratic' ? 'div' : 'p');
       if (attempt.mode === 'socratic') {
         row.className = 'socratic-history';
         row.append(
-          socraticMessage(`Tutor Â· Question ${index + 1}`, item.question, 'tutor'),
+          socraticMessage(`Tutor · Question ${index + 1}`, item.question, 'tutor'),
           socraticMessage('You', item.answer, 'learner'),
-          socraticMessage('Tutor Â· Follow-up', item.probe, 'tutor'),
-          socraticMessage('You Â· Reflection', item.reflection, 'learner'),
-          socraticMessage(`Score Â· ${item.score}%`, item.feedback, 'score'),
+          socraticMessage('Tutor · Follow-up', item.probe, 'tutor'),
+          socraticMessage('You · Reflection', item.reflection, 'learner'),
+          socraticMessage(`Score · ${item.score}%`, item.feedback, 'score'),
         );
         section.append(row);
         return;
       }
       const question = item.question ? `${item.question} ` : '';
-      appendMarkdownInline(row, `${index + 1}. ${question}Your answer: ${item.selected} Â· Correct: ${item.answer}. ${item.explanation}`);
+      appendMarkdownInline(row, `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`);
       section.append(row);
     });
     parent.append(section);
@@ -148,7 +148,7 @@ function renderAtomNavigator() {
   atomStrip.hidden = false;
   atomFullList.replaceChildren();
   document.getElementById('atom-navigator-title').textContent = onboardingNode
-    ? 'Course progress Â· Onboarding' : `Atom ${currentIndex + 1} of ${atoms.length}`;
+    ? 'Course progress · Onboarding' : `Atom ${currentIndex + 1} of ${atoms.length}`;
   if (onboardingNode) {
     const onboarding = document.createElement('button');
     onboarding.type = 'button';
@@ -213,7 +213,7 @@ function renderAtomFullList(atoms) {
     detailsButton.className = `atom-details-toggle${isComplete ? ' complete' : ''}`; detailsButton.textContent = 'Show more';
     detailsButton.setAttribute('aria-expanded', 'false');
     const metadata = document.createElement('dl'); metadata.className = 'atom-metadata';
-    const listValue = (value, fallback = 'â€”') => Array.isArray(value)
+    const listValue = (value, fallback = '—') => Array.isArray(value)
       ? (value.length ? value.map(item => item && typeof item === 'object' ? item.title || item.name || item.id || JSON.stringify(item) : item).join(', ') : fallback)
       : value == null || value === '' ? fallback : String(value);
     const misconceptionValue = Array.isArray(atom.misconceptions)
@@ -221,12 +221,12 @@ function renderAtomFullList(atoms) {
       : listValue(atom.misconceptions);
     const values = [
       ['Status', (atom.status || 'not_started').replaceAll('_', ' ')],
-      ['Topic', atom.chapter || 'â€”'],
-      ['Type', atom.type || 'â€”'],
-      ['Estimated time', atom.estimated_time_min ? `${atom.estimated_time_min} min` : 'â€”'],
-      ['Difficulty', atom.difficulty_weight ?? 'â€”'],
+      ['Topic', atom.chapter || '—'],
+      ['Type', atom.type || '—'],
+      ['Estimated time', atom.estimated_time_min ? `${atom.estimated_time_min} min` : '—'],
+      ['Difficulty', atom.difficulty_weight ?? '—'],
       ['Attempts', atom.attempts ?? 0],
-      ['Score', atom.score == null ? 'â€”' : `${atom.score}%`],
+      ['Score', atom.score == null ? '—' : `${atom.score}%`],
       ['Prerequisites', listValue(atom.prerequisites, 'None listed')],
       ['Leads to', listValue(atom.dependents, 'None listed')],
       ['Source chunks', listValue(atom.source_chunk_ids)],
@@ -405,17 +405,19 @@ function renderDocumentOptions() {
   agentSend.disabled = !current || pendingChats.has(activeChat()?.id);
 }
 
+document.addEventListener('DOMContentLoaded', () => {
 agentForm.hidden = true;
 renderChats();
 renderDocumentOptions();
 renderAgentMessages();
 for (const item of uploads) {
   if (item.state !== 'Processing') continue;
-  item.state = 'Interrupted â€” process again';
+  item.state = 'Interrupted — process again';
   const chat = chats.find(entry => entry.id === item.chatId);
   if (chat) chat.progress = { stage: 'Interrupted', percent: 0, message: 'Processing was interrupted. Process the saved file again.' };
 }
 if (activeChatId) activateChat(activeChatId, true);
+});
 helpToggle.addEventListener('click', () => {
   const open = agentMessages.hidden;
   agentMessages.hidden = !open;
@@ -499,38 +501,6 @@ async function watchProgress(jobId, isActive, chatId) {
   }
 }
 
-// The backend stores uploaded PDF chunks in PostgreSQL and saves the generated
-// knowledge graph in Neo4j; show both storage states up front
-// so a missing DATABASE_URL or NEO4J_URI is caught before an upload.
-async function refreshDbStatus() {
-  dbReady = false;
-  dbStatus.className = 'db-status checking';
-  dbStatus.innerHTML = '<i></i> Checking storageâ€¦';
-  let timeout;
-  try {
-    const response = await Promise.race([
-      fetch('/api/database-status', { cache: 'no-store' }),
-      new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(Object.assign(new Error('Storage status timed out.'), { name: 'StatusTimeoutError' })), 15000);
-      })
-    ]);
-    const body = await response.json().catch(() => ({}));
-    if (response.ok && body.ok) {
-      dbReady = true;
-      dbStatus.className = 'db-status ok';
-      dbStatus.innerHTML = '<i></i> PostgreSQL + Neo4j connected';
-    } else {
-      dbStatus.className = 'db-status bad';
-      dbStatus.innerHTML = `<i></i> Storage not ready: ${body.error || 'unknown error'}`;
-    }
-  } catch (error) {
-    dbStatus.className = 'db-status bad';
-    dbStatus.innerHTML = error.name === 'StatusTimeoutError'
-      ? '<i></i> Storage check timed out: the server did not answer within 15 seconds.'
-      : '<i></i> Storage not ready: the server did not answer the status check.';
-  } finally { clearTimeout(timeout); }
-}
-refreshDbStatus();
 
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -596,7 +566,7 @@ function renderFiles() {
     name.textContent = item.result?.name || item.file.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} Â· ${item.result ? (item.result.mode === 'linear' ? 'Reading path CSV' : 'Graph stored in Neo4j + CSV') : 'Source PDF'}`;
+    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? (item.result.mode === 'linear' ? 'Reading path CSV' : 'Graph stored in Neo4j + CSV') : 'Source PDF'}`;
     info.append(name, meta);
     const state = document.createElement('span');
     state.className = 'file-state';
@@ -657,7 +627,7 @@ function renderFiles() {
       const reportIcon = document.createElement('span'); reportIcon.className = 'file-icon'; reportIcon.textContent = 'MD';
       const reportInfo = document.createElement('div'); reportInfo.className = 'file-info';
       const reportName = document.createElement('div'); reportName.className = 'file-name'; reportName.textContent = 'quiz.md';
-      const reportMeta = document.createElement('div'); reportMeta.className = 'file-meta'; reportMeta.textContent = 'Learner assessment Â· quiz report';
+      const reportMeta = document.createElement('div'); reportMeta.className = 'file-meta'; reportMeta.textContent = 'Learner assessment · quiz report';
       reportInfo.append(reportName, reportMeta);
       const reportLink = document.createElement('a'); reportLink.className = 'download'; reportLink.href = item.quizReport; reportLink.download = 'quiz.md'; reportLink.textContent = 'Download';
       reportRow.append(reportIcon, reportInfo, reportLink); fileList.append(reportRow);
@@ -676,7 +646,7 @@ function renderFiles() {
     name.textContent = doc.quizReport ? 'quiz.md' : doc.name;
     const meta = document.createElement('div');
     meta.className = 'file-meta';
-    meta.textContent = doc.quizReport ? 'Learner assessment Â· quiz report' : doc.graphDownloadUrl ? 'Imported graph Â· available to agent' : 'Saved document Â· available to agent';
+    meta.textContent = doc.quizReport ? 'Learner assessment · quiz report' : doc.graphDownloadUrl ? 'Imported graph · available to agent' : 'Saved document · available to agent';
     info.append(name, meta);
     row.append(icon, info);
     if (doc.sourceUrl) {

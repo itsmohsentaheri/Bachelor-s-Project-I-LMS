@@ -11,10 +11,12 @@ The module is deliberately free of database and model imports: callers pass a
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Callable
 
 CompleteFn = Callable[[str, str, int], str]
+_LOGGER = logging.getLogger(__name__)
 
 MAX_QUESTION_CHARS = 400
 MAX_SOURCE_CHARS = 22000
@@ -103,9 +105,30 @@ def find_book_questions(text: str, limit: int = 12) -> list[str]:
 
 def _json(raw: str) -> dict:
     start, end = raw.find("{"), raw.rfind("}")
-    if start < 0 or end < start:
+    if start >= 0 and end >= start:
+        try:
+            return json.loads(raw[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    match = re.search(r'"questions"\s*:\s*\[', raw)
+    if not match:
         raise ValueError("The assessment agent did not return JSON.")
-    return json.loads(raw[start:end + 1])
+    decoder = json.JSONDecoder()
+    position = match.end()
+    questions = []
+    while position < len(raw):
+        while position < len(raw) and raw[position] in " \t\r\n,":
+            position += 1
+        try:
+            item, position = decoder.raw_decode(raw, position)
+        except (ValueError, IndexError):
+            break
+        if isinstance(item, dict):
+            questions.append(item)
+    if not questions:
+        raise ValueError("The assessment agent returned no complete questions.")
+    _LOGGER.warning("Recovered %s complete questions from an incomplete assessment response.", len(questions))
+    return {"questions": questions}
 
 
 def _valid_mcq(item: dict) -> dict | None:
@@ -164,6 +187,7 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
     try:
         data = _json(complete_fn(system, user, _response_tokens(count)))
     except Exception:
+        _LOGGER.warning("Could not prepare book questions for %s.", topic_title, exc_info=True)
         return []
 
     allowed = {_norm(candidate): candidate for candidate in candidates}
@@ -213,6 +237,7 @@ def _generated_mcqs(source_text: str, complete_fn: CompleteFn,
     try:
         data = _json(complete_fn(system, user, _response_tokens(count)))
     except Exception:
+        _LOGGER.warning("Could not generate questions for %s.", topic_title, exc_info=True)
         return []
 
     questions: list[dict] = []

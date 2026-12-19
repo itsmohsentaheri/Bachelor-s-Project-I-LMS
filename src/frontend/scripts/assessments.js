@@ -11,11 +11,11 @@
   const heading = document.createElement('div');
   heading.className = 'quiz-progress';
   heading.textContent = activeQuiz.error ? 'Quiz unavailable' : activeQuiz.review
-    ? `Results Â· ${activeQuiz.result.score}%`
+    ? `Results · ${activeQuiz.result.score}%`
     : `Question ${activeQuiz.index + 1} of ${activeQuiz.questions.length}`;
   card.append(heading);
   if (activeQuiz.loading) {
-    const p = document.createElement('p'); p.textContent = 'Preparing questions from the full documentâ€¦'; card.append(p);
+    const p = document.createElement('p'); p.textContent = 'Preparing questions from the full document…'; card.append(p);
   } else if (activeQuiz.error) {
     const p = document.createElement('p'); p.textContent = activeQuiz.error; card.append(p);
   } else if (activeQuiz.review) {
@@ -26,8 +26,8 @@
       const details = document.createElement('p');
       const answer = activeQuiz.result.review[i];
       details.textContent = answer.type === 'explanatory'
-        ? `Your answer: ${answer.selected} Â· Expected idea: ${answer.answer}${answer.explanation ? ` â€” ${answer.explanation}` : ''}`
-        : `Your answer: ${answer.selected} Â· Correct answer: ${answer.answer}${answer.explanation ? ` â€” ${answer.explanation}` : ''}`;
+        ? `Your answer: ${answer.selected} · Expected idea: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`
+        : `Your answer: ${answer.selected} · Correct answer: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`;
       block.append(prompt, details); card.append(block);
     });
     const reportName = activeQuiz.final ? 'final-quiz.md' : 'quiz.md';
@@ -74,7 +74,7 @@
     next.disabled = !String(activeQuiz.answers[activeQuiz.index] || '').trim();
     next.addEventListener('click', async () => {
       if (activeQuiz.index < activeQuiz.questions.length - 1) { activeQuiz.index++; renderQuiz(); return; }
-      next.disabled = true; next.textContent = 'Reviewingâ€¦';
+      next.disabled = true; next.textContent = 'Reviewing…';
       const quizState = activeQuiz, chat = activeChat();
       try {
         quizState.result = await quizRequest(quizState.final ? 'final_quiz_submit' : 'quiz_submit', { quiz_id: quizState.quizId, answers: quizState.answers });
@@ -127,8 +127,8 @@ graphFileInput.addEventListener('change', async () => {
   if (!file) return;
   if (file.size > 20 * 1024 * 1024) { notice.textContent = 'Graph files must be smaller than 20 MB.'; return; }
   graphImportButton.disabled = true;
-  graphImportButton.textContent = 'Importing graphâ€¦';
-  notice.textContent = 'Validating the graph and publishing it to Neo4jâ€¦';
+  graphImportButton.textContent = 'Importing graph…';
+  notice.textContent = 'Validating the graph and publishing it to Neo4j…';
   try {
     const response = await fetch('/api/graph-upload', { method: 'POST', headers: {
       'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name)
@@ -185,13 +185,13 @@ processButton.addEventListener('click', async () => {
     courseName.focus();
     return;
   }
-  if (!dbReady) {
-    notice.textContent = `The storage is not ready yet â€” fix the status message above before building the ${mode === 'linear' ? 'reading path' : 'graph'}.`;
+  if (!window.storageReady) {
+    notice.textContent = `The storage is not ready yet — fix the status message above before building the ${mode === 'linear' ? 'reading path' : 'graph'}.`;
     return;
   }
   if (item.missingFile) {
     processButton.disabled = true;
-    processButton.textContent = 'Preparing fileâ€¦';
+    processButton.textContent = 'Preparing file…';
     try {
       let file = item.id && await restoreFile(`${item.id}:source`);
       if (!file && item.sourceUrl) {
@@ -209,7 +209,7 @@ processButton.addEventListener('click', async () => {
     }
   }
   processButton.disabled = true;
-  if (activeChatId === processingChatId) processButton.textContent = 'Buildingâ€¦';
+  if (activeChatId === processingChatId) processButton.textContent = 'Building…';
   item.state = 'Processing';
   const processingChat = chats.find(chat => chat.id === processingChatId);
   processingChat.progress = { stage: 'Uploading PDF', percent: 0, message: 'Sending the PDF to the server.' };
