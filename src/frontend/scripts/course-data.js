@@ -146,6 +146,7 @@ async function preloadRoadmap(chat, force = false) {
   } catch (error) {
     if (chat.documentId === documentId) chat.outlineError = error.message;
     if (activeChatId === chat.id && chat.documentId === documentId && !activeQuiz) {
+      errorNotification(`The atom list could not be preloaded: ${error.message}`);
       courseView.replaceChildren();
       const message = document.createElement('span');
       message.textContent = `The atom list could not be preloaded: ${error.message}`;
@@ -207,6 +208,7 @@ async function loadRoadmap() {
     maybeStartOnboarding();
   } catch (error) {
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
+    errorNotification(error.message);
     if (cachedOutline(chat)) {
       renderRoadmapPreview();
       roadmapCaption.textContent = error.message;
@@ -338,7 +340,7 @@ async function courseAction(action, extra = {}) {
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
     renderRoadmap();
-  } catch (error) { courseActionError = { action, nodeId, message: error.message }; }
+  } catch (error) { courseActionError = { action, nodeId, message: error.message }; errorNotification(error.message); }
   finally { courseBusy = false; activeCourseAction = null; renderCourse(); }
 }
 
@@ -350,7 +352,7 @@ async function chapterAction(action, chapter, extra = {}) {
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); chapterResult = result.result || null; chapterAnswers = [];
     renderRoadmap();
-  } catch (error) { chapterResult = { error: error.message }; }
+  } catch (error) { chapterResult = { error: error.message }; errorNotification(error.message); }
   finally { courseBusy = false; renderCourse(); }
 }
 
@@ -368,7 +370,7 @@ async function onboardingAction(action, extra = {}) {
     }
     renderRoadmap();
     if (result.onboarding?.status === 'complete' && !graphPanel.hidden) loadGraph(false);
-  } catch (error) { onboardingError = error.message; }
+  } catch (error) { onboardingError = error.message; errorNotification(error.message); }
   finally { courseBusy = false; renderCourse(); }
 }
 

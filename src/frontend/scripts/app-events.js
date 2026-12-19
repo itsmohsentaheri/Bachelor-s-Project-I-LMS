@@ -74,6 +74,7 @@ agentForm.addEventListener('submit', async event => {
     }
   } catch (error) {
     chat.messages.push({ role: 'assistant', content: `Could not get an answer: ${error.message}` });
+    errorNotification(`Could not get an answer: ${error.message}`);
   } finally {
     pendingChats.delete(chat.id);
     saveWorkspace();
@@ -134,6 +135,7 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       graphCache.set(key, graph);
     } catch (error) {
       if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
+      errorNotification(error.message);
       caption.textContent = showErrors ? error.message : 'The graph could not be loaded.';
       const retry = courseButton('Retry', () => loadGraph(true, selectedNodeId));
       const message = document.createElement('div');
@@ -196,6 +198,7 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
     content.replaceChildren(list);
   } catch (error) {
     if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
+    errorNotification(error.message);
     renderGraphPreview();
     caption.textContent = showErrors ? error.message : 'Graph is not available yet.';
   }

@@ -357,7 +357,7 @@ function ensureChapterPlan(chapter) {
       if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
       rememberRoadmap(chat, result); renderRoadmap(); renderCourse();
     })
-    .catch(error => { roadmapCaption.textContent = error.message; });
+    .catch(error => { roadmapCaption.textContent = error.message; errorNotification(error.message); });
 }
 
 function renderSocraticTest(card, atom) {

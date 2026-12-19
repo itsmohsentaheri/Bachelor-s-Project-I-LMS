@@ -60,6 +60,11 @@ function renderLearningStart() {
 }
 
 function selectAtom(nodeId) {
+  if (roadmap?.mode === 'knowledge_graph' && !['complete', 'not_needed'].includes(roadmap.onboarding?.status)) {
+    if (showAtomList) { showAtomList = false; renderCourse(); }
+    errorNotification('Please complete onboarding before starting the course atoms.');
+    return;
+  }
   selectedAtomId = nodeId;
   const atom = roadmap?.atoms.find(item => item.node_id === nodeId);
   selectedUnitId = atom?.unit_id || null;
@@ -171,7 +176,7 @@ function renderAtomNavigator() {
       button.textContent = `${index + 1}. ${atom.title}`;
       button.title = atom.objective || atom.title;
       button.setAttribute('aria-current', 'false');
-      button.disabled = true;
+      button.addEventListener('click', () => selectAtom(atom.node_id));
       atomStrip.append(button);
     });
     return;
@@ -286,6 +291,7 @@ document.getElementById('knowledge-no').addEventListener('click', async () => {
     if (result.mode === 'knowledge_graph') await onboardingAction('onboarding_start');
   } catch (error) {
     notice.textContent = `Could not start the course: ${error.message}`;
+    errorNotification(notice.textContent);
     chat.initialKnowledgeChoice = null;
     chat.openingChoicePending = false;
     saveWorkspace();
@@ -512,6 +518,7 @@ function addFiles(files) {
   for (const file of files) {
     if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024) {
       notice.textContent = 'Choose a PDF file smaller than 20 MB.';
+      errorNotification(notice.textContent);
       continue;
     }
     const chat = createChat(file.name, '');
@@ -519,7 +526,7 @@ function addFiles(files) {
     const item = { id: chat.id, file, result: null, state: 'Ready to process', chatId: chat.id };
     uploads.unshift(item);
     selected = item;
-    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; });
+    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; errorNotification(notice.textContent); });
     item.uploadPromise = fetch(`/api/file?id=${encodeURIComponent(item.id)}&kind=source`, { method: 'POST', headers: {
       'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name)
     }, body: file }).then(async response => {
@@ -528,7 +535,7 @@ function addFiles(files) {
       item.sourceUrl = body.url;
       saveWorkspace();
       if (activeChatId === item.chatId) renderFiles();
-    }).catch(error => { notice.textContent = `Could not retain ${file.name} on the server: ${error.message}`; });
+    }).catch(error => { notice.textContent = `Could not retain ${file.name} on the server: ${error.message}`; errorNotification(notice.textContent); });
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   saveChatView();
@@ -585,7 +592,7 @@ function renderFiles() {
           const temporary = URL.createObjectURL(source);
           const link = document.createElement('a'); link.href = temporary; link.download = item.file.name;
           link.click(); setTimeout(() => URL.revokeObjectURL(temporary), 60000);
-        } catch (error) { notice.textContent = error.message; }
+        } catch (error) { notice.textContent = error.message; errorNotification(error.message); }
       });
       row.append(sourceLink);
     }
@@ -608,6 +615,7 @@ function renderFiles() {
           } catch (error) {
             item.resultUnavailable = true;
             notice.textContent = error.message;
+            errorNotification(error.message);
             renderFiles();
           }
         };

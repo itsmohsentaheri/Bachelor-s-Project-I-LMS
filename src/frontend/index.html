@@ -71,6 +71,8 @@
                 } catch (error) {
                   status.className = 'db-status bad';
                   status.textContent = `Storage not ready: ${error.message}`;
+                  if (typeof errorNotification === 'function') errorNotification(status.textContent);
+                  else window.addEventListener('load', () => errorNotification(status.textContent), { once: true });
                 } finally { clearTimeout(timeout); }
               })();
             </script>

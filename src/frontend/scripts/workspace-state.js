@@ -92,6 +92,93 @@ function courseNotification(message) {
   while (courseNotifications.children.length > 4) courseNotifications.firstElementChild.remove();
 }
 
+function errorNotification(message) {
+  let container = document.getElementById('error-notifications');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'error-notifications';
+    container.className = 'error-notifications';
+    container.setAttribute('aria-live', 'assertive');
+    document.body.append(container);
+  }
+  const text = String(message);
+  const existing = Array.from(container.children).find(item => item.dataset.message === text && !item.classList.contains('leaving'));
+  if (existing) {
+    existing.refreshTimeout();
+    existing.classList.remove('repeat');
+    void existing.offsetWidth;
+    existing.classList.add('repeat');
+    return;
+  }
+  const previousPositions = new Map(Array.from(container.children, item => [item, item.getBoundingClientRect().top]));
+  const item = document.createElement('div');
+  item.className = 'error-notification';
+  item.dataset.message = text;
+  const icon = document.createElement('span');
+  icon.className = 'error-notification-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = '!';
+  const content = document.createElement('div');
+  content.className = 'error-notification-content';
+  const heading = document.createElement('strong');
+  heading.textContent = 'Something needs your attention';
+  const description = document.createElement('p');
+  description.textContent = text;
+  content.append(heading, description);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'error-notification-close';
+  close.setAttribute('aria-label', 'Dismiss notification');
+  close.textContent = '×';
+  item.append(icon, content, close);
+  container.append(item);
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const [previous, top] of previousPositions) {
+      const offset = top - previous.getBoundingClientRect().top;
+      if (offset) previous.animate([{ translate: `0 ${offset}px` }, { translate: '0 0' }],
+        { duration: 350, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    }
+  }
+  const duration = Math.max(10000, text.trim().split(/\s+/).length * 500 + 4000);
+  let remaining = duration;
+  let started = Date.now();
+  let timer;
+  let paused = false;
+  const dismiss = () => {
+    clearTimeout(timer);
+    if (item.classList.contains('leaving')) return;
+    item.classList.add('leaving');
+    setTimeout(() => item.remove(), 250);
+  };
+  const pause = () => {
+    if (paused) return;
+    paused = true;
+    clearTimeout(timer);
+    remaining = Math.max(0, remaining - (Date.now() - started));
+  };
+  const resume = () => {
+    if (!paused || item.classList.contains('leaving') || item.matches(':hover') || item.contains(document.activeElement)) return;
+    paused = false;
+    started = Date.now();
+    timer = setTimeout(dismiss, remaining);
+  };
+  item.refreshTimeout = () => {
+    clearTimeout(timer);
+    remaining = duration;
+    started = Date.now();
+    if (!paused) timer = setTimeout(dismiss, remaining);
+  };
+  item.addEventListener('mouseenter', pause);
+  item.addEventListener('mouseleave', resume);
+  item.addEventListener('focusin', pause);
+  item.addEventListener('focusout', () => setTimeout(resume, 0));
+  close.addEventListener('click', dismiss);
+  timer = setTimeout(dismiss, remaining);
+}
+
+window.addEventListener('error', event => errorNotification(event.message || 'An unexpected error occurred.'));
+window.addEventListener('unhandledrejection', event => errorNotification(event.reason?.message || String(event.reason || 'An unexpected error occurred.')));
+
 async function setupCourseWindow(chat) {
   const documentId = chat?.documentId;
   if (!documentId) return;
@@ -128,7 +215,7 @@ async function setupCourseWindow(chat) {
     }
   } catch (error) {
     if (activeChatId === chat.id && chat.documentId === documentId) {
-      courseNotification(`Course setup could not finish: ${error.message}`);
+      errorNotification(`Course setup could not finish: ${error.message}`);
     }
   }
 }
@@ -197,6 +284,6 @@ function saveWorkspace() {
         file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
         result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
         sourceUrl: item.sourceUrl, graphLogUrl: item.graphLogUrl, quizReport: item.quizReport })) }));
-  } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; }
+  } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; errorNotification(notice.textContent); }
 }
 

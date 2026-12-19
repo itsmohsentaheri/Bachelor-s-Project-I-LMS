@@ -92,7 +92,7 @@
         if (upload && !quizState.final) upload.quizReport = quizState.result.report_url;
         saveWorkspace();
         if (activeChatId === chat.id) renderFiles();
-      } catch (error) { quizState.error = error.message; }
+      } catch (error) { quizState.error = error.message; errorNotification(error.message); }
       if (activeChatId === chat.id) renderQuiz();
     }); controls.append(next); card.append(controls);
   }
@@ -110,6 +110,7 @@ async function startQuiz(final = false) {
     if (!final) courseNotification('Opening quiz is ready. Finish it to start the course.');
   } catch (error) {
     chat.quiz = { error: error.message, final, questions: [], answers: [] };
+    errorNotification(error.message);
     if (!final) chat.initialKnowledgeChoice = null;
   }
   if (activeChatId === chat.id) { activeQuiz = chat.quiz; renderLearningStart(); renderQuiz(); }
@@ -125,7 +126,7 @@ graphFileInput.addEventListener('change', async () => {
   const file = graphFileInput.files?.[0];
   graphFileInput.value = '';
   if (!file) return;
-  if (file.size > 20 * 1024 * 1024) { notice.textContent = 'Graph files must be smaller than 20 MB.'; return; }
+  if (file.size > 20 * 1024 * 1024) { notice.textContent = 'Graph files must be smaller than 20 MB.'; errorNotification(notice.textContent); return; }
   graphImportButton.disabled = true;
   graphImportButton.textContent = 'Importing graph…';
   notice.textContent = 'Validating the graph and publishing it to Neo4j…';
@@ -149,7 +150,7 @@ graphFileInput.addEventListener('change', async () => {
     const item = { file, sourceUrl: body.source_url, result: { url: body.download_url, name: `${file.name.replace(/\.[^.]+$/, '')}-graph.csv`, size: csvBlob.size, mode: 'knowledge_graph', documentId: body.document_id }, state: 'Graph imported', chatId: chat.id };
     item.id = chat.id;
     uploads.unshift(item); selected = item;
-    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; });
+    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; errorNotification(notice.textContent); });
     courseName.value = file.name.replace(/\.[^.]+$/, '');
     saveChatView();
     const saved = savedDocs.find(doc => doc.id === body.document_id);
@@ -161,7 +162,7 @@ graphFileInput.addEventListener('change', async () => {
     renderGraphPreview(); renderRoadmapPreview(); void setupCourseWindow(chat);
     const cycleNote = body.removed_cycle_edges ? ` Removed ${body.removed_cycle_edges} cycle-forming link${body.removed_cycle_edges === 1 ? '' : 's'}.` : '';
     notice.textContent = `Imported ${body.nodes} nodes and ${body.edges} edges.${cycleNote} The graph is ready in the agent, quiz, and graph view.`;
-  } catch (error) { notice.textContent = error.message; }
+  } catch (error) { notice.textContent = error.message; errorNotification(error.message); }
   finally { graphImportButton.disabled = false; graphImportButton.textContent = 'Import an existing graph'; }
 });
 for (const eventName of ['dragenter', 'dragover']) uploadBox.addEventListener(eventName, event => {
@@ -182,11 +183,13 @@ processButton.addEventListener('click', async () => {
   const kind = documentKind.value;
   if (!name) {
     notice.textContent = 'Enter a course name before processing.';
+    errorNotification(notice.textContent);
     courseName.focus();
     return;
   }
   if (!window.storageReady) {
     notice.textContent = `The storage is not ready yet — fix the status message above before building the ${mode === 'linear' ? 'reading path' : 'graph'}.`;
+    errorNotification(notice.textContent);
     return;
   }
   if (item.missingFile) {
@@ -203,6 +206,7 @@ processButton.addEventListener('click', async () => {
       item.missingFile = false;
     } catch (error) {
       item.sourceUnavailable = true;
+      errorNotification(error.message);
       if (activeChatId === processingChatId) { notice.textContent = error.message; updateProcessButton(); }
       renderFiles();
       return;
@@ -257,7 +261,7 @@ processButton.addEventListener('click', async () => {
     item.result = { url: resultUrl || URL.createObjectURL(blob), name: match?.[1] || `${name.replace(/[^a-z0-9_-]+/gi, '-')}${resultSuffix}`, size: blob.size, mode, documentId };
     item.graphLogUrl = graphLogUrl;
     if (resultUrl) item.sourceUrl = item.sourceUrl || `/api/file?id=${encodeURIComponent(item.id)}&kind=source`;
-    storeFile(`${item.id}:result`, blob).catch(error => { notice.textContent = `Could not save the CSV: ${error.message}`; });
+    storeFile(`${item.id}:result`, blob).catch(error => { notice.textContent = `Could not save the CSV: ${error.message}`; errorNotification(notice.textContent); });
     item.state = 'Ready to download';
     const chat = chats.find(entry => entry.id === item.chatId);
     if (chat && documentId) {
@@ -290,6 +294,7 @@ processButton.addEventListener('click', async () => {
     void setupCourseWindow(processingChat);
   } catch (error) {
     item.state = 'Failed';
+    errorNotification(error.message);
     processingChat.progress = { stage: 'Failed', percent: 0, message: error.message };
     saveWorkspace();
     if (activeChatId === processingChatId) {
