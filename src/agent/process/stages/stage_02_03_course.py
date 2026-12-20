@@ -152,6 +152,26 @@ def _onboarding_complete(state: dict) -> bool:
     return _onboarding_state(state).get("status") == "complete"
 
 
+def _ensure_placement_eligibility(state: dict, graph: dict) -> bool:
+    onboarding_state = _onboarding_state(state)
+    if not _onboarding_complete(state) or "placement_eligibility" in onboarding_state:
+        return False
+    eligibility = onboarding.placement_eligibility(graph, onboarding_state.get("messages") or [], _complete)
+    if eligibility is None:
+        return False
+    onboarding_state["placement_eligibility"] = eligibility
+    return True
+
+
+def _placement_permissions(state: dict, chapter: dict) -> tuple[bool, set[str]]:
+    eligibility = _onboarding_state(state).get("placement_eligibility") or {}
+    known_chapters = set(eligibility.get("chapters") or [])
+    known_nodes = set(eligibility.get("node_ids") or [])
+    atoms = chapter.get("atoms") or []
+    chapter_allowed = bool(atoms) and all((atom.get("topic") or "").strip() in known_chapters for atom in atoms)
+    return chapter_allowed, {atom["node_id"] for atom in atoms if atom["node_id"] in known_nodes}
+
+
 def _chapters_mode(state: dict, graph: dict) -> bool:
     return _is_linear(graph) or bool(state.get("opening_complete")) or _onboarding_complete(state)
 
@@ -570,6 +590,7 @@ def _public(state: dict, graph: dict) -> dict:
         complete = _chapter_complete(state, chapter)
         unlocked = _chapter_unlocked(state, graph, chapter["index"]) if chapters_mode else True
         chapter_plan = (state.get("teaching_plans") or {}).get(chapter["title"])
+        placement_chapter, placement_nodes = _placement_permissions(state, chapter)
         chapters.append({
             "title": chapter["title"],
             "index": chapter["index"],
@@ -582,13 +603,15 @@ def _public(state: dict, graph: dict) -> dict:
             "score": cstate.get("score"),
             "attempts": cstate.get("attempts", 0),
             "quiz": _public_test(cstate.get("quiz")),
-            "placement": _public_test(cstate.get("placement")),
+            "placement_allowed": placement_chapter,
+            "placement_node_ids": sorted(placement_nodes),
+            "placement": _public_test(cstate.get("placement")) if placement_chapter else None,
             "placement_passed": bool(cstate.get("placement_passed")),
             "node_placement": {
-                "active": bool(cstate.get("node_placement", {}).get("active")),
-                "blocked_id": cstate.get("node_placement", {}).get("blocked_id"),
-                "node_id": cstate.get("node_placement", {}).get("node_id"),
-                "test": _public_test(cstate.get("node_placement", {}).get("test")),
+                "active": bool(placement_nodes and cstate.get("node_placement", {}).get("active")),
+                "blocked_id": cstate.get("node_placement", {}).get("blocked_id") if placement_nodes else None,
+                "node_id": cstate.get("node_placement", {}).get("node_id") if placement_nodes else None,
+                "test": _public_test(cstate.get("node_placement", {}).get("test")) if placement_nodes else None,
             },
             "units": _public_units(state, chapter_plan),
             "plan": _public_plan(chapter_plan),
@@ -672,7 +695,10 @@ def _public(state: dict, graph: dict) -> dict:
 def read(document_id: str, chat_id: str) -> dict:
     graph = _load_graph(document_id)
     with _LOCK:
-        return _public(_state(document_id, chat_id, graph), graph)
+        state = _state(document_id, chat_id, graph)
+        if not _is_linear(graph) and _ensure_placement_eligibility(state, graph):
+            _save(document_id, chat_id, state)
+        return _public(state, graph)
 
 
 def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:
@@ -1337,6 +1363,8 @@ def placement_start(document_id: str, chat_id: str, chapter_title: str) -> dict:
         chapter = _find_chapter(state, graph, chapter_title)
         if not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter before taking this placement test.")
+        if not _placement_permissions(state, chapter)[0]:
+            raise ValueError("You did not identify this whole chapter as already known during onboarding.")
         cstate = state["chapters"][chapter["title"]]
         if cstate.get("quiz_complete"):
             raise ValueError("This chapter is already complete.")
@@ -1362,6 +1390,8 @@ def placement_submit(document_id: str, chat_id: str, chapter_title: str,
         chapter = _find_chapter(state, graph, chapter_title)
         if not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter before taking this placement test.")
+        if not _placement_permissions(state, chapter)[0]:
+            raise ValueError("You did not identify this whole chapter as already known during onboarding.")
         cstate = state["chapters"][chapter["title"]]
         test = cstate.get("placement")
         if not test or test.get("id") != test_id or cstate.get("quiz_complete"):
@@ -1382,7 +1412,7 @@ def placement_submit(document_id: str, chat_id: str, chapter_title: str,
             plan = state.get("teaching_plans", {}).get(chapter["title"]) or {}
             for unit in plan.get("units") or []:
                 _recompute_unit_status(state, unit)
-        else:
+        elif _placement_permissions(state, chapter)[1]:
             cstate["node_placement"] = {"active": True}
         _save(document_id, chat_id, state)
         return {**_public(state, graph), "result": {"score": score, "passed": passed,
@@ -1398,6 +1428,9 @@ def placement_nodes_start(document_id: str, chat_id: str, chapter_title: str) ->
         chapter = _find_chapter(state, graph, chapter_title)
         if not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter before taking this placement test.")
+        eligible_nodes = _placement_permissions(state, chapter)[1]
+        if not eligible_nodes:
+            raise ValueError("You did not identify any topics in this chapter as already known during onboarding.")
         cstate = state["chapters"][chapter["title"]]
         if cstate.get("quiz_complete"):
             raise ValueError("This chapter is already complete.")
@@ -1408,12 +1441,13 @@ def placement_nodes_start(document_id: str, chat_id: str, chapter_title: str) ->
             raise ValueError("Study and pass the test for the current topic before continuing.")
         flow.pop("blocked_id", None)
         if not flow.get("test"):
-            topic = next((item for item in chapter["atoms"]
-                          if state["atoms"][item["node_id"]].get("status") != "complete"), None)
+            topic = next((item for item in chapter["atoms"] if item["node_id"] in eligible_nodes
+                          and state["atoms"][item["node_id"]].get("status") != "complete"), None)
             if topic is None:
                 flow["active"] = False
-                cstate["quiz_complete"] = True
-                cstate["placement_passed"] = True
+                if _chapter_complete(state, chapter):
+                    cstate["quiz_complete"] = True
+                    cstate["placement_passed"] = True
             else:
                 source = _source(document_id, topic)
                 if not source.strip():
@@ -1441,7 +1475,7 @@ def placement_nodes_submit(document_id: str, chat_id: str, chapter_title: str,
         flow = cstate.get("node_placement") or {}
         test = flow.get("test") or {}
         node_id = flow.get("node_id")
-        if not flow.get("active") or not test or test.get("id") != test_id or node_id not in _chapter_atom_ids(chapter):
+        if not flow.get("active") or not test or test.get("id") != test_id or node_id not in _placement_permissions(state, chapter)[1]:
             raise ValueError("This topic placement test is no longer active.")
         if not isinstance(answers, list) or len(answers) != 1 or not str(answers[0] or "").strip() or len(str(answers[0])) > 5000:
             raise ValueError("Answer the question before submitting.")
@@ -1557,6 +1591,7 @@ def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
                 )
             ob["plan"] = onboarding.explicit_prefix_plan(graph, ob["messages"]) or onboarding.build_plan(graph, ob["profile"], _complete)
             ob["status"] = "complete"
+            _ensure_placement_eligibility(state, graph)
         _save(document_id, chat_id, state)
         return _public(state, graph)
 
@@ -1580,5 +1615,6 @@ def onboarding_build(document_id: str, chat_id: str) -> dict:
             )
         ob["plan"] = onboarding.explicit_prefix_plan(graph, ob.get("messages") or []) or onboarding.build_plan(graph, ob["profile"], _complete)
         ob["status"] = "complete"
+        _ensure_placement_eligibility(state, graph)
         _save(document_id, chat_id, state)
         return _public(state, graph)

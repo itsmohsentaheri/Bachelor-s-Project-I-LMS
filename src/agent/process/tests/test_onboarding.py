@@ -36,6 +36,26 @@ CANDIDATE_GRAPH = {
 
 
 class OnboardingTest(unittest.TestCase):
+    def test_placement_eligibility_requires_valid_ids_and_learner_evidence(self):
+        messages = [{"role": "assistant", "content": "Do you know all of Chapter 1?"},
+                    {"role": "user", "content": "Yes, I know all of chapter 1."},
+                    {"role": "user", "content": "I also know Three."}]
+        def complete(system, user, limit):
+            return json.dumps({"chapters": [
+                {"title": "Chapter 1", "evidence": "I know all of chapter 1"},
+                {"title": "Chapter 2", "evidence": "invented statement"}],
+                "nodes": [{"node_id": "b1", "evidence": "I also know Three"},
+                          {"node_id": "a1", "evidence": "invented statement"},
+                          {"node_id": "missing", "evidence": "I also know Three"}]})
+        self.assertEqual(onboarding.placement_eligibility(GRAPH, messages, complete),
+                         {"chapters": ["Chapter 1"], "node_ids": ["b1"]})
+
+    def test_placement_eligibility_without_learner_answers_never_calls_model(self):
+        def complete(*args):
+            raise AssertionError("model should not be called")
+        self.assertEqual(onboarding.placement_eligibility(GRAPH, [], complete),
+                         {"chapters": [], "node_ids": []})
+
     def test_explicit_first_atoms_plan_preserves_prerequisites(self):
         plan = onboarding.explicit_prefix_plan(PREREQ_GRAPH, [
             {"role": "user", "content": "I want to learn the first 1 atom."}])

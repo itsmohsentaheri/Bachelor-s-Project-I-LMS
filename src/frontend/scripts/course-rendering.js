@@ -501,13 +501,15 @@ function renderPlacement(chapter) {
     }
     return false;
   }
-  const card = document.createElement('section'); card.className = 'course-card';
-  const title = document.createElement('h3'); title.textContent = `Already know ${chapter.title}?`; card.append(title);
-  const explanation = document.createElement('p');
-  explanation.textContent = 'Choose a short chapter test, or check the topics one by one. A topic you miss is taught before the next check.';
-  card.append(explanation);
+  const nodeAllowed = Array.isArray(chapter.placement_node_ids) && chapter.placement_node_ids.includes(selectedAtomId);
   const flow = chapter.node_placement || {};
-  if (flow.active) {
+  if (!chapter.placement_allowed && !nodeAllowed && !(flow.active && (flow.node_id === selectedAtomId || flow.blocked_id === selectedAtomId))) return false;
+  const card = document.createElement('section'); card.className = 'course-card';
+  const title = document.createElement('h3'); title.textContent = 'Check what you already know'; card.append(title);
+  const explanation = document.createElement('p');
+  explanation.textContent = 'Placement is available for material you said you already know during onboarding.';
+  card.append(explanation);
+  if (flow.active && (nodeAllowed || flow.node_id === selectedAtomId || flow.blocked_id === selectedAtomId)) {
     if (placementResult?.chapter === chapter.title && placementResult.mode === 'placement' && !placementResult.passed) {
       const notice = document.createElement('p'); notice.textContent = `Chapter test: ${placementResult.score}%. Check each topic to find what to study.`; card.append(notice);
     }
@@ -534,9 +536,18 @@ function renderPlacement(chapter) {
     next.disabled = courseBusy; card.append(next); courseView.append(card); return false;
   }
   if (!chapter.placement) {
-    const start = courseButton('Take chapter test', () => chapterAction('placement_start', chapter.title), true);
-    const nodes = courseButton('Check topics one by one', () => chapterAction('placement_nodes_start', chapter.title));
-    start.disabled = nodes.disabled = courseBusy; card.append(start, nodes); courseView.append(card); return false;
+    if (placementResult?.chapter === chapter.title && placementResult.mode === 'placement' && !placementResult.passed) {
+      const notice = document.createElement('p'); notice.textContent = `Chapter test: ${placementResult.score}%. Continue studying this chapter.`; card.append(notice);
+    }
+    if (chapter.placement_allowed) {
+      const start = courseButton('Take chapter test', () => chapterAction('placement_start', chapter.title), true);
+      start.disabled = courseBusy; card.append(start);
+    }
+    if (nodeAllowed) {
+      const nodes = courseButton('Check known topics one by one', () => chapterAction('placement_nodes_start', chapter.title));
+      nodes.disabled = courseBusy; card.append(nodes);
+    }
+    courseView.append(card); return false;
   }
   const quiz = document.createElement('div'); quiz.className = 'atom-test';
   chapter.placement.questions.forEach((question, index) => {

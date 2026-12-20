@@ -161,6 +161,50 @@ def has_signal(profile: dict) -> bool:
     return any((profile or {}).get(key) for key in _PROFILE_LIST_KEYS)
 
 
+def placement_eligibility(graph: dict, messages: list[dict], complete_fn: CompleteFn) -> dict | None:
+    """Identify explicit prior-knowledge claims, retaining quoted learner evidence."""
+    answers = [str(item.get("content") or "").strip() for item in messages if item.get("role") == "user"]
+    if not any(answers):
+        return {"chapters": [], "node_ids": []}
+    topics = graph.get("topics") or []
+    chapters = _chapters(graph)
+    system = (
+        "Identify only material the learner explicitly says they already know in the onboarding conversation. "
+        "Use assistant questions as context for answers such as yes, but never treat a question alone as a claim. "
+        "Do not infer knowledge from goals, experience level, interest, or a wish to skip material. "
+        "A whole chapter is eligible only if the learner clearly claims the entire chapter. "
+        "A topic is eligible only if the learner clearly claims that particular topic; do not infer all topics "
+        "from a whole-chapter claim. Use only provided original chapter titles and node IDs. "
+        "Each item must include an exact nonempty quote from a learner message as evidence. "
+        "Return JSON only: {chapters:[{title:string,evidence:string}], "
+        "nodes:[{node_id:string,evidence:string}]}. Return empty lists when uncertain."
+    )
+    data = _complete_json(complete_fn, system, json.dumps({
+        "chapters": [{"number": index, "title": title} for index, title in enumerate(chapters, 1)],
+        "nodes": [{"node_id": topic.get("node_id"), "title": topic.get("title"),
+                   "chapter": topic.get("topic")} for topic in topics],
+        "conversation": messages,
+    }, ensure_ascii=False), 2000)
+    if not isinstance(data.get("chapters"), list) or not isinstance(data.get("nodes"), list):
+        return None
+    valid_nodes = {str(topic.get("node_id")) for topic in topics if topic.get("node_id")}
+
+    def supported(item: object) -> bool:
+        if not isinstance(item, dict):
+            return False
+        evidence = str(item.get("evidence") or "").strip().casefold()
+        return bool(evidence and any(evidence in answer.casefold() for answer in answers))
+
+    return {
+        "chapters": list(dict.fromkeys(item["title"] for item in data["chapters"]
+                                      if supported(item) and isinstance(item.get("title"), str)
+                                      and item["title"] in chapters)),
+        "node_ids": list(dict.fromkeys(item["node_id"] for item in data["nodes"]
+                                      if supported(item) and isinstance(item.get("node_id"), str)
+                                      and item["node_id"] in valid_nodes)),
+    }
+
+
 def _fallback_chapters(graph: dict) -> list[dict]:
     chapters: list[dict] = []
     by_title: dict[str, dict] = {}

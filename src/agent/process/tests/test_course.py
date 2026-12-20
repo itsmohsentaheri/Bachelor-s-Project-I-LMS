@@ -14,7 +14,61 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
 from process.stages import stage_02_03_course as course
 
 
+def set_placement_eligibility(document_id, chat_id, graph, chapters, node_ids):
+    state = course._state(document_id, chat_id, graph)
+    state["onboarding"]["placement_eligibility"] = {"chapters": chapters, "node_ids": node_ids}
+    course._save(document_id, chat_id, state)
+
+
 class CourseTest(unittest.TestCase):
+  def test_existing_onboarding_is_checked_once_when_loading_roadmap(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": "a1", "title": "One", "topic": "Chapter 1"},
+        {"node_id": "b1", "title": "Two", "topic": "Chapter 2"}]}
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course.onboarding, "placement_eligibility", return_value={"chapters": ["Chapter 1"], "node_ids": []}) as classify:
+        document_id, chat_id = "a" * 64, "chat-12345"
+        state = course._state(document_id, chat_id, graph)
+        state["onboarding"] = {"status": "complete", "profile": {},
+            "messages": [{"role": "user", "content": "I know all of Chapter 1"}], "plan": None}
+        course._save(document_id, chat_id, state)
+        result = course.read(document_id, chat_id)
+        self.assertTrue(result["chapters"][0]["placement_allowed"])
+        self.assertFalse(result["chapters"][1]["placement_allowed"])
+        course.read(document_id, chat_id)
+        classify.assert_called_once()
+
+  def test_placement_is_limited_to_explicitly_known_material(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": "a1", "title": "One", "topic": "Chapter 1"},
+        {"node_id": "a2", "title": "Two", "topic": "Chapter 1"},
+        {"node_id": "b1", "title": "Three", "topic": "Chapter 2"}]}
+    question = {"question": "Question?", "options": {letter: letter for letter in "ABCD"}, "answer": "A"}
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course, "_source", return_value="Source"), \
+         patch.object(course.book_questions, "build_questions", return_value=[question]):
+        document_id, chat_id = "a" * 64, "chat-12345"
+        course.onboarding_build(document_id, chat_id)
+        result = course.read(document_id, chat_id)
+        self.assertFalse(result["chapters"][0]["placement_allowed"])
+        self.assertEqual(result["chapters"][0]["placement_node_ids"], [])
+        with self.assertRaisesRegex(ValueError, "whole chapter"):
+            course.placement_start(document_id, chat_id, "Chapter 1")
+        with self.assertRaisesRegex(ValueError, "any topics"):
+            course.placement_nodes_start(document_id, chat_id, "Chapter 1")
+        set_placement_eligibility(document_id, chat_id, graph, [], ["a2"])
+        flow = course.placement_nodes_start(document_id, chat_id, "Chapter 1")["chapters"][0]["node_placement"]
+        self.assertEqual(flow["node_id"], "a2")
+        result = course.placement_nodes_submit(document_id, chat_id, "Chapter 1", flow["test"]["id"], ["A"])
+        result = course.placement_nodes_start(document_id, chat_id, "Chapter 1")
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+        self.assertFalse(result["chapters"][1]["unlocked"])
+        self.assertFalse(result["chapters"][0]["node_placement"]["active"])
+
   def test_node_placement_all_correct_unlocks_next_chapter(self):
     graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
         {"node_id": "a1", "title": "One", "topic": "Chapter 1"},
@@ -28,6 +82,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course.book_questions, "build_questions", return_value=[question]):
         document_id, chat_id = "a" * 64, "chat-12345"
         course.onboarding_build(document_id, chat_id)
+        set_placement_eligibility(document_id, chat_id, graph, [], ["a1", "a2"])
         for node_id in ("a1", "a2"):
             flow = course.placement_nodes_start(document_id, chat_id, "Chapter 1")["chapters"][0]["node_placement"]
             self.assertEqual(flow["node_id"], node_id)
@@ -52,6 +107,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course, "update_user_path"):
         document_id, chat_id = "a" * 64, "chat-12345"
         course.onboarding_build(document_id, chat_id)
+        set_placement_eligibility(document_id, chat_id, graph, [], ["a1", "a2"])
         result = course.placement_nodes_start(document_id, chat_id, "Chapter 1")
         flow = result["chapters"][0]["node_placement"]
         self.assertEqual(flow["node_id"], "a1")
@@ -87,6 +143,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course.book_questions, "build_questions", return_value=questions):
         document_id, chat_id = "a" * 64, "chat-12345"
         course.onboarding_build(document_id, chat_id)
+        set_placement_eligibility(document_id, chat_id, graph, ["Chapter 1"], ["a1", "a2"])
         with self.assertRaisesRegex(ValueError, "previous chapter"):
             course.placement_start(document_id, chat_id, "Chapter 2")
         test = course.placement_start(document_id, chat_id, "Chapter 1")["chapters"][0]["placement"]
