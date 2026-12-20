@@ -344,6 +344,31 @@ def test_notes_multi_batch_reduce(tmp_path):
     assert roots == ROOTS
 
 
+def test_notes_split_truncated_excerpts_and_reuse_cache(tmp_path):
+    pdf = write_text_pdf(["first " * 300, "second " * 300], tmp_path / "large.pdf")
+    excerpts = []
+
+    def generate(messages, system):
+        content = messages[0]["content"]
+        if system is sx.ROOTS_FROM_TEXT_SYSTEM:
+            return "", {"finish_reason": "length"}
+        if system is sx.EXCERPT_SYSTEM:
+            excerpts.append(content)
+            if len(content) > 1500:
+                return "", {"finish_reason": "length"}
+            return EXCERPT_JSON, {}
+        return ROOTS_JSON, {}
+
+    assert notes_headings(pdf, "Signals", generate=generate, budget=5000) == ROOTS
+    assert any("first" in excerpt for excerpt in excerpts if len(excerpt) <= 1500)
+    assert any("second" in excerpt for excerpt in excerpts if len(excerpt) <= 1500)
+    successful_count = len([excerpt for excerpt in excerpts if len(excerpt) <= 1500])
+    excerpts.clear()
+    assert notes_headings(pdf, "Signals", generate=generate, budget=5000) == ROOTS
+    assert not any(len(excerpt) <= 1500 for excerpt in excerpts)
+    assert successful_count > 1
+
+
 def test_notes_uses_cache_on_second_run(tmp_path):
     pdf = write_text_pdf(NOTES_PAGES, tmp_path / "notes2.pdf")
 

@@ -131,6 +131,10 @@ def _extract_json(raw: str) -> str:
     return raw[start : end + 1]
 
 
+class LLMOutputLimitError(RuntimeError):
+    """The model's response was truncated before it could be validated."""
+
+
 def call_llm(
     messages: list[dict],
     response_model: Type[T],
@@ -234,4 +238,5 @@ def call_llm(
                 )
 
     detail = " The model reached its output limit; try a smaller input or another model." if usage.get("finish_reason") == "length" else ""
-    raise RuntimeError(f"call_llm failed after {max_retries + 1} attempts. Last error: {last_error}.{detail}")
+    error_type = LLMOutputLimitError if usage.get("finish_reason") == "length" else RuntimeError
+    raise error_type(f"call_llm failed after {max_retries + 1} attempts. Last error: {last_error}.{detail}")

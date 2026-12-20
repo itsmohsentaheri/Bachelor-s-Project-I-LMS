@@ -53,7 +53,7 @@ from .syllabus_extract_prompts import (
     build_roots_from_text_messages,
     build_toc_llm_messages,
 )
-from knowledge_graph.llm.client import GenerateFn, call_llm
+from knowledge_graph.llm.client import GenerateFn, LLMOutputLimitError, call_llm
 from knowledge_graph.llm.schemas import (
     CourseObjective,
     ExcerptHeadings,
@@ -360,23 +360,39 @@ def notes_headings(
         budget = min(budget, 3000)
     batches = _batch_pages(pages, budget)
     if len(batches) == 1:
-        out = _cached_llm(
-            _cache_path(doc, "notes_roots_v3"),
-            build_roots_from_text_messages(course_name, _render(batches[0])),
-            ROOTS_FROM_TEXT_SYSTEM, RootsOutput, generate,
-        )
-        return list(out.roots)
+        try:
+            out = _cached_llm(
+                _cache_path(doc, "notes_roots_v3"),
+                build_roots_from_text_messages(course_name, _render(batches[0])),
+                ROOTS_FROM_TEXT_SYSTEM, RootsOutput, generate,
+            )
+            return list(out.roots)
+        except LLMOutputLimitError:
+            pass
 
     heading_lists: list[list[str]] = []
-    for i, batch in enumerate(batches):
+
+    def extract_batch(batch: list[tuple[int, str]], label: str, index: int, total: int) -> None:
         excerpt = _render(batch)
         fingerprint = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()[:12]
-        out = _cached_llm(
-            _cache_path(doc, f"notes_excerpt_v2_{i}_{fingerprint}"),
-            build_excerpt_messages(i, len(batches), excerpt),
-            EXCERPT_SYSTEM, ExcerptHeadings, generate,
-        )
+        try:
+            out = _cached_llm(
+                _cache_path(doc, f"notes_excerpt_v2_{label}_{fingerprint}"),
+                build_excerpt_messages(index, total, excerpt),
+                EXCERPT_SYSTEM, ExcerptHeadings, generate,
+            )
+        except LLMOutputLimitError:
+            size = sum(len(text) for _, text in batch)
+            if size <= 500:
+                raise
+            parts = _batch_pages(batch, size // 2)
+            for part_index, part in enumerate(parts):
+                extract_batch(part, f"{label}_{part_index}", part_index, len(parts))
+            return
         heading_lists.append(list(out.headings))
+
+    for i, batch in enumerate(batches):
+        extract_batch(batch, str(i), i, len(batches))
 
     reduce_messages = build_roots_from_lists_messages(course_name, heading_lists)
     reduce_fingerprint = hashlib.sha256(reduce_messages[0]["content"].encode("utf-8")).hexdigest()[:12]
