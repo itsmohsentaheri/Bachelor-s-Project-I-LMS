@@ -489,6 +489,67 @@ function renderUnitCourse(atom, chapter, unit) {
   courseView.append(card);
 }
 
+let placementResult = null;
+
+function renderPlacement(chapter) {
+  if (roadmap.mode !== 'knowledge_graph' || !chapter?.unlocked) return false;
+  if (chapter.quiz_complete) {
+    if (placementResult?.chapter === chapter.title && placementResult.passed) {
+      const notice = document.createElement('p'); notice.className = 'course-card';
+      notice.textContent = 'Placement complete. This chapter is complete and the next chapter is unlocked.';
+      courseView.append(notice);
+    }
+    return false;
+  }
+  const card = document.createElement('section'); card.className = 'course-card';
+  const title = document.createElement('h3'); title.textContent = `Already know ${chapter.title}?`; card.append(title);
+  const explanation = document.createElement('p');
+  explanation.textContent = 'Choose a short chapter test, or check the topics one by one. A topic you miss is taught before the next check.';
+  card.append(explanation);
+  const flow = chapter.node_placement || {};
+  if (flow.active) {
+    if (placementResult?.chapter === chapter.title && placementResult.mode === 'placement' && !placementResult.passed) {
+      const notice = document.createElement('p'); notice.textContent = `Chapter test: ${placementResult.score}%. Check each topic to find what to study.`; card.append(notice);
+    }
+    if (flow.test) {
+      const topic = roadmap.atoms.find(item => item.node_id === flow.node_id);
+      const prompt = document.createElement('p'); prompt.textContent = `Topic check: ${topic?.title || ''}`; card.append(prompt);
+      const quiz = document.createElement('div'); quiz.className = 'atom-test';
+      flow.test.questions.forEach((question, index) => {
+        const block = document.createElement('fieldset');
+        renderAssessmentQuestion(block, question, index, 'placement-node', chapterAnswers, renderCourse);
+        quiz.append(block);
+      });
+      const submit = courseButton('Submit topic answer', () => chapterAction('placement_nodes_submit', chapter.title,
+        { test_id: flow.test.id, answers: chapterAnswers }), true);
+      submit.disabled = courseBusy || !String(chapterAnswers[0] || '').trim();
+      quiz.append(submit); card.append(quiz); courseView.append(card); return true;
+    }
+    const blocked = roadmap.atoms.find(item => item.node_id === flow.blocked_id);
+    if (blocked && blocked.status !== 'complete') {
+      const notice = document.createElement('p'); notice.textContent = `Study and pass the regular test for “${blocked.title}” before the next topic check.`; card.append(notice);
+      courseView.append(card); return false;
+    }
+    const next = courseButton('Check next topic', () => chapterAction('placement_nodes_start', chapter.title), true);
+    next.disabled = courseBusy; card.append(next); courseView.append(card); return false;
+  }
+  if (!chapter.placement) {
+    const start = courseButton('Take chapter test', () => chapterAction('placement_start', chapter.title), true);
+    const nodes = courseButton('Check topics one by one', () => chapterAction('placement_nodes_start', chapter.title));
+    start.disabled = nodes.disabled = courseBusy; card.append(start, nodes); courseView.append(card); return false;
+  }
+  const quiz = document.createElement('div'); quiz.className = 'atom-test';
+  chapter.placement.questions.forEach((question, index) => {
+    const block = document.createElement('fieldset');
+    renderAssessmentQuestion(block, question, index, 'placement', chapterAnswers, renderCourse);
+    quiz.append(block);
+  });
+  const submit = courseButton('Submit placement test', () => chapterAction('placement_submit', chapter.title,
+    { test_id: chapter.placement.id, answers: chapterAnswers }), true);
+  submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.placement.questions.length;
+  quiz.append(submit); card.append(quiz); courseView.append(card); return true;
+}
+
 function renderCourse() {
   courseView.replaceChildren();
   const chat = activeChat();
@@ -517,11 +578,15 @@ function renderCourse() {
   const onboardingState = roadmap.onboarding || {};
   const chaptersMode = linear || onboardingState.status === 'complete';
   if (!chaptersMode) { renderOnboarding(); return; }
-  const atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
+  let atom = roadmap.atoms.find(item => item.node_id === selectedAtomId);
   if (!atom) { courseView.textContent = 'No atoms are available in this graph.'; return; }
   const chapter = chaptersMode ? roadmap.chapters.find(item => item.title === atom.chapter) : null;
-  if (chapter && roadmap.adaptive?.enabled && chapter.plan === null && chapter.unlocked) ensureChapterPlan(chapter);
-  const adaptiveUnit = chapter && Array.isArray(chapter.units) && atom.unit_id
+  const blockedId = chapter?.node_placement?.blocked_id;
+  const blockedAtom = roadmap.atoms.find(item => item.node_id === blockedId && item.status !== 'complete');
+  if (blockedAtom) { selectedAtomId = blockedId; atom = blockedAtom; }
+  if (chapter && renderPlacement(chapter)) return;
+  if (chapter && roadmap.adaptive?.enabled && chapter.plan === null && chapter.unlocked && !chapter.complete && !blockedAtom) ensureChapterPlan(chapter);
+  const adaptiveUnit = !blockedAtom && chapter && Array.isArray(chapter.units) && atom.unit_id
     ? chapter.units.find(unit => unit.unit_id === atom.unit_id) : null;
   if (adaptiveUnit) { renderUnitCourse(atom, chapter, adaptiveUnit); return; }
   const card = document.createElement('div'); card.className = 'course-card';

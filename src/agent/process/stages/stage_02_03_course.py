@@ -346,6 +346,7 @@ def _chapter_started(state: dict, chapter: dict) -> bool:
         if unit_id.startswith(prefix) and (unit.get("lesson") or unit.get("status") not in (None, "not_started")):
             return True
     return any(state["atoms"][node_id].get("status") not in (None, "not_started")
+               and state["atoms"][node_id].get("completion_source") != "placement"
                for node_id in _chapter_atom_ids(chapter))
 
 
@@ -581,6 +582,14 @@ def _public(state: dict, graph: dict) -> dict:
             "score": cstate.get("score"),
             "attempts": cstate.get("attempts", 0),
             "quiz": _public_test(cstate.get("quiz")),
+            "placement": _public_test(cstate.get("placement")),
+            "placement_passed": bool(cstate.get("placement_passed")),
+            "node_placement": {
+                "active": bool(cstate.get("node_placement", {}).get("active")),
+                "blocked_id": cstate.get("node_placement", {}).get("blocked_id"),
+                "node_id": cstate.get("node_placement", {}).get("node_id"),
+                "test": _public_test(cstate.get("node_placement", {}).get("test")),
+            },
             "units": _public_units(state, chapter_plan),
             "plan": _public_plan(chapter_plan),
         })
@@ -1064,7 +1073,9 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
                 raise ValueError("This atom is not part of your personalized plan.")
             if not _chapter_unlocked(state, graph, chapter["index"]):
                 raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
-            plan = _ensure_plan(document_id, state, graph, chapter)
+            cstate = state["chapters"].get(chapter["title"], {})
+            blocked_id = (cstate.get("node_placement") or {}).get("blocked_id")
+            plan = _ensure_plan(document_id, state, graph, chapter) if blocked_id != node_id else None
             unit = planner.unit_for_atom(plan, node_id) if plan else None
             _save(document_id, chat_id, state)
         if unit:
@@ -1315,6 +1326,142 @@ def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
                           "questions": _chapter_questions(document_id, chapter)}
         _save(document_id, chat_id, state)
         return _public(state, graph)
+
+
+def placement_start(document_id: str, chat_id: str, chapter_title: str) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph) or not _onboarding_complete(state):
+            raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
+        chapter = _find_chapter(state, graph, chapter_title)
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter before taking this placement test.")
+        cstate = state["chapters"][chapter["title"]]
+        if cstate.get("quiz_complete"):
+            raise ValueError("This chapter is already complete.")
+        if not cstate.get("placement"):
+            source = _chapter_source(document_id, chapter)
+            if not source.strip():
+                raise ValueError("No source passages were found for this chapter.")
+            questions = book_questions.build_questions(source, source, _complete, 3, chapter["title"])
+            if len(questions) < 3:
+                raise ValueError("Could not prepare three placement questions. Please retry.")
+            cstate["placement"] = {"id": secrets.token_urlsafe(18), "questions": questions[:3]}
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def placement_submit(document_id: str, chat_id: str, chapter_title: str,
+                     test_id: str, answers: list) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph) or not _onboarding_complete(state):
+            raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
+        chapter = _find_chapter(state, graph, chapter_title)
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter before taking this placement test.")
+        cstate = state["chapters"][chapter["title"]]
+        test = cstate.get("placement")
+        if not test or test.get("id") != test_id or cstate.get("quiz_complete"):
+            raise ValueError("This placement test is no longer active.")
+        questions = test["questions"]
+        if not isinstance(answers, list) or len(answers) != len(questions) or any(not str(answer or "").strip() or len(str(answer)) > 5000 for answer in answers):
+            raise ValueError("Answer every question before submitting the placement test.")
+        review = [_review_answer(question, answer) for question, answer in zip(questions, answers)]
+        score = round(sum(item["score"] for item in review) / len(review))
+        passed = score >= PASS_SCORE
+        cstate["placement"] = None
+        cstate["placement_score"] = score
+        if passed:
+            cstate.update({"placement_passed": True, "quiz_complete": True, "score": score, "quiz": None})
+            for topic in chapter["atoms"]:
+                state["atoms"][topic["node_id"]].update({"status": "complete", "test": None,
+                                                          "completion_source": "placement"})
+            plan = state.get("teaching_plans", {}).get(chapter["title"]) or {}
+            for unit in plan.get("units") or []:
+                _recompute_unit_status(state, unit)
+        else:
+            cstate["node_placement"] = {"active": True}
+        _save(document_id, chat_id, state)
+        return {**_public(state, graph), "result": {"score": score, "passed": passed,
+                                                       "review": review, "mode": "placement"}}
+
+
+def placement_nodes_start(document_id: str, chat_id: str, chapter_title: str) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph) or not _onboarding_complete(state):
+            raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
+        chapter = _find_chapter(state, graph, chapter_title)
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter before taking this placement test.")
+        cstate = state["chapters"][chapter["title"]]
+        if cstate.get("quiz_complete"):
+            raise ValueError("This chapter is already complete.")
+        flow = cstate.setdefault("node_placement", {"active": True})
+        flow["active"] = True
+        blocked = flow.get("blocked_id")
+        if blocked and state["atoms"].get(blocked, {}).get("status") != "complete":
+            raise ValueError("Study and pass the test for the current topic before continuing.")
+        flow.pop("blocked_id", None)
+        if not flow.get("test"):
+            topic = next((item for item in chapter["atoms"]
+                          if state["atoms"][item["node_id"]].get("status") != "complete"), None)
+            if topic is None:
+                flow["active"] = False
+                cstate["quiz_complete"] = True
+                cstate["placement_passed"] = True
+            else:
+                source = _source(document_id, topic)
+                if not source.strip():
+                    raise ValueError("No source passages were found for this topic.")
+                questions = book_questions.build_questions(source, source, _complete, 1, topic["title"])
+                if not questions:
+                    raise ValueError("Could not prepare a question for this topic. Please retry.")
+                flow.update({"node_id": topic["node_id"], "test": {
+                    "id": secrets.token_urlsafe(18), "questions": questions[:1]}})
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def placement_nodes_submit(document_id: str, chat_id: str, chapter_title: str,
+                           test_id: str, answers: list) -> dict:
+    graph = _load_graph(document_id)
+    with _LOCK:
+        state = _state(document_id, chat_id, graph)
+        if _is_linear(graph) or not _onboarding_complete(state):
+            raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
+        chapter = _find_chapter(state, graph, chapter_title)
+        if not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("Finish the previous chapter before taking this placement test.")
+        cstate = state["chapters"][chapter["title"]]
+        flow = cstate.get("node_placement") or {}
+        test = flow.get("test") or {}
+        node_id = flow.get("node_id")
+        if not flow.get("active") or not test or test.get("id") != test_id or node_id not in _chapter_atom_ids(chapter):
+            raise ValueError("This topic placement test is no longer active.")
+        if not isinstance(answers, list) or len(answers) != 1 or not str(answers[0] or "").strip() or len(str(answers[0])) > 5000:
+            raise ValueError("Answer the question before submitting.")
+        review = _review_answer(test["questions"][0], answers[0])
+        passed = review["score"] >= PASS_SCORE
+        flow.pop("test", None)
+        flow.pop("node_id", None)
+        if passed:
+            state["atoms"][node_id].update({"status": "complete", "test": None, "completion_source": "placement"})
+            plan = state.get("teaching_plans", {}).get(chapter["title"]) or {}
+            for unit in plan.get("units") or []:
+                _recompute_unit_status(state, unit)
+            if _chapter_complete(state, chapter):
+                flow["active"] = False
+                cstate.update({"quiz_complete": True, "placement_passed": True})
+        else:
+            flow["blocked_id"] = node_id
+        _save(document_id, chat_id, state)
+        return {**_public(state, graph), "result": {"mode": "node_placement", "passed": passed,
+                                                       "node_id": node_id, "review": [review]}}
 
 
 def chapter_submit(document_id: str, chat_id: str, chapter_title: str,

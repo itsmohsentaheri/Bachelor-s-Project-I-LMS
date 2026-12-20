@@ -354,7 +354,17 @@ async function chapterAction(action, chapter, extra = {}) {
   try {
     const result = await roadmapRequest(action, { chapter, ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
-    rememberRoadmap(activeChat(), result); chapterResult = result.result || null; chapterAnswers = [];
+    rememberRoadmap(activeChat(), result);
+    if (action.startsWith('placement_')) {
+      placementResult = result.result ? { ...result.result, chapter } : null;
+      const activeChapter = result.chapters?.find(item => item.title === chapter);
+      const nodeId = activeChapter?.node_placement?.blocked_id || activeChapter?.node_placement?.node_id;
+      if (nodeId && result.atoms.some(atom => atom.node_id === nodeId)) {
+        selectedAtomId = nodeId; selectedUnitId = null; activeChat().selectedAtomId = nodeId;
+      }
+      chapterResult = null;
+    } else { chapterResult = result.result || null; placementResult = null; }
+    chapterAnswers = [];
     renderRoadmap();
   } catch (error) { chapterResult = { error: error.message }; errorNotification(error.message); }
   finally { courseBusy = false; renderCourse(); }

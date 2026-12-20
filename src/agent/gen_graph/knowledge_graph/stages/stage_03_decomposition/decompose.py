@@ -38,8 +38,8 @@ def load_roots(path: Path = COURSE_FILE) -> list[str]:
         m = re.match(r"^\s*(?:فصل\s+)?\d+\s*[:：.)،-]\s*(.+)$", line)
         if m:
             roots.append(m.group(1).strip())
-    if not (6 <= len(roots) <= 10):
-        raise ValueError(f"expected 6-10 root chapters, got {len(roots)} — fix the course file first")
+    if not (1 <= len(roots) <= 10):
+        raise ValueError(f"expected 1-10 root chapters, got {len(roots)} — fix the course file first")
     return roots
 
 

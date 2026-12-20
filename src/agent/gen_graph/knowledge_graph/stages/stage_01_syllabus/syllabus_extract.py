@@ -9,14 +9,14 @@ The caller declares what the file is (they know what they uploaded):
                       3. one LLM call that reads the TOC pages and lists chapters.
 - ``lecture_notes``: the professor's notes have no TOC, so every page is read,
                       batched within a character budget, and the LLM distills
-                      6-10 top-level headings from the notes' actual content
+                      up to 10 top-level headings from the notes' actual content
                       (one call when everything fits the budget; otherwise
                       per-excerpt headings + one reduce call).
 
 The result is written as ``courses/<slug>.md`` in the exact format that
 ``stage_01_syllabus/syllabus.py`` parses and
 ``stage_03_decomposition/decompose.py``'s ``load_roots()`` expects
-(6-10 numbered roots). Unless the caller passes an objective string, the
+(1-10 numbered roots). Unless the caller passes an objective string, the
 LLM also infers the course objective from the document's own opening pages
 (preface, introduction) and it lands in the .md header. Every LLM call and
 every URL download is cached under ``courses/cache/`` keyed by the file's
@@ -41,12 +41,14 @@ from .syllabus_extract_prompts import (
     CONSOLIDATE_SYSTEM,
     EXCERPT_SYSTEM,
     OBJECTIVE_SYSTEM,
+    RELEVANCE_SYSTEM,
     ROOTS_FROM_LISTS_SYSTEM,
     ROOTS_FROM_TEXT_SYSTEM,
     TOC_LLM_SYSTEM,
     build_consolidate_messages,
     build_excerpt_messages,
     build_objective_messages,
+    build_relevance_messages,
     build_roots_from_lists_messages,
     build_roots_from_text_messages,
     build_toc_llm_messages,
@@ -56,12 +58,14 @@ from knowledge_graph.llm.schemas import (
     CourseObjective,
     ExcerptHeadings,
     RootsOutput,
+    RelevantHeadingIndices,
     TocChapters,
 )
 
 DocKind = Literal["textbook", "lecture_notes"]
 
-MIN_ROOTS, MAX_ROOTS = 6, 10      # the load_roots contract in stage_03_decomposition/decompose.py
+MIN_ROOTS, MAX_ROOTS = 1, 10
+OUTLINE_DEPTH_THRESHOLD = 6
 CHAR_BUDGET = 12_000              # ~3k tokens per excerpt, LLM_MAX_TOKENS-safe
 SCAN_LIMIT = 35                    # how deep to look for the printed TOC
 
@@ -74,6 +78,7 @@ FRONT_BACK_MATTER = {
     "errata", "foreword", "front matter", "glossary", "index", "preface",
     "references", "series page", "title page", "table of contents",
     "فهرست", "فهرست مطالب", "مقدمه", "پیشگفتار", "منابع", "نمایه",
+    "سپاسگزاری", "سپاس نامه", "تشکر و قدردانی", "تقدیر و تشکر", "ضمیمه", "پیوست", "واژه نامه",
 }
 
 
@@ -141,21 +146,25 @@ def _norm_title(title: str) -> str:
 
 
 def _is_matter(title: str) -> bool:
-    t = re.sub(r"\s+", " ", title.strip().lower())
-    if t in FRONT_BACK_MATTER:
+    t = normalize_text(title)
+    if t in {normalize_text(item) for item in FRONT_BACK_MATTER}:
         return True
     return bool(
         re.fullmatch(r"(?:[ivxlc]+\.?|[a-z]\.?|part\s+[ivxlc\d]+)", t)
-        or re.fullmatch(r"appendix\s+[a-z0-9]+(?:\s+[a-z0-9]+)*", t)
+        or re.match(r"^(?:appendix|appendices|acknowledg(?:e)?ments?|dedication|credits|ضمیمه|پیوست|سپاس\s?گزاری|سپاس نامه|تقدیر و تشکر)(?:\s|[:：.،-]|$)", t)
     )
 
 
-def filter_headings(raw: list[str]) -> list[str]:
+def _is_appendix(title: str) -> bool:
+    return bool(re.match(r"^(?:appendix|appendices|ضمیمه|پیوست)(?:\s|[:：.،-]|$)", normalize_text(title)))
+
+
+def filter_headings(raw: list[str], include_appendices: bool = False) -> list[str]:
     """Clean, drop front/back matter, dedupe; order preserved."""
     seen, out = set(), []
     for r in raw:
         t = _norm_title(r)
-        if len(t) < 3 or _is_matter(t):
+        if len(t) < 3 or (_is_matter(t) and not (include_appendices and _is_appendix(t))):
             continue
         if (k := normalize_text(t)) in seen:
             continue
@@ -188,7 +197,7 @@ def outline_headings(reader: PdfReader) -> list[str]:
         walk(outline if isinstance(outline, list) else [outline], 0)
 
     top = [t for d, t in entries if d == 0]
-    if len(top) >= MIN_ROOTS:
+    if len(top) >= OUTLINE_DEPTH_THRESHOLD:
         return top
     one_deep = [t for d, t in entries if d <= 1]
     return one_deep if len(one_deep) > len(top) else top
@@ -209,12 +218,20 @@ CHAPTER_ONLY_LINE = re.compile(
     re.I,
 )
 TOC_TITLE_LINE = re.compile(r"^\s*(?:table\s+of\s+contents|contents)\s*$", re.I)
+APPENDIX_TOC_LINE = re.compile(
+    r"^\s*(?P<title>(?:appendix|appendices|ضمیمه|پیوست)(?:\s|[:：.،-]).*?)"
+    r"(?:(?:\s*\.\s*){3,}|\s{2,})\s*(?:p\.\s*)?\d{1,4}\s*$", re.I,
+)
 
 
 def parse_toc_lines(text: str) -> list[str]:
     """Top-level chapter titles out of raw TOC page text (printed-layout aware)."""
     out: list[str] = []
     for line in text.splitlines():
+        appendix = APPENDIX_TOC_LINE.match(line)
+        if appendix:
+            out.append(appendix.group("title").strip())
+            continue
         m = DOT_LEADER_LINE.match(line) or GAP_LINE.match(line) or CHAPTER_ONLY_LINE.match(line)
         if not m:
             continue
@@ -230,7 +247,7 @@ def _toc_density(text: str) -> int:
     return sum(
         1
         for line in text.splitlines()
-        if DOT_LEADER_LINE.match(line) or GAP_LINE.match(line) or CHAPTER_ONLY_LINE.match(line)
+        if DOT_LEADER_LINE.match(line) or GAP_LINE.match(line) or CHAPTER_ONLY_LINE.match(line) or APPENDIX_TOC_LINE.match(line)
     )
 
 
@@ -267,23 +284,28 @@ def textbook_headings(doc: Path, generate: Optional[GenerateFn] = None) -> list[
     """3-step ladder: embedded outline -> printed-TOC parse -> LLM on the TOC pages."""
     reader = PdfReader(str(doc))
 
-    headings = filter_headings(outline_headings(reader))       # step 1
-    if len(headings) >= MIN_ROOTS:
+    headings = filter_headings(outline_headings(reader), include_appendices=True)
+    if any(not _is_appendix(title) for title in headings):
+        if not any(_is_appendix(title) for title in headings):
+            toc_pages = find_toc_pages(reader, doc=doc)
+            toc_text = "\n".join(page_text(reader.pages[index], doc, index) for index in toc_pages)
+            headings.extend(title for title in filter_headings(parse_toc_lines(toc_text), include_appendices=True)
+                            if _is_appendix(title))
         return headings
 
     toc_pages = find_toc_pages(reader, doc=doc)               # step 2
     if toc_pages:
         toc_text = "\n".join(page_text(reader.pages[i], doc, i) for i in toc_pages)
-        headings = filter_headings(parse_toc_lines(toc_text))
-        if len(headings) >= MIN_ROOTS:
+        headings = filter_headings(parse_toc_lines(toc_text), include_appendices=True)
+        if any(not _is_appendix(title) for title in headings):
             return headings
 
         if toc_text.strip():                                   # step 3
             out = _cached_llm(
-                _cache_path(doc, "toc_llm"),
+                _cache_path(doc, "toc_llm_v3"),
                 build_toc_llm_messages(toc_text), TOC_LLM_SYSTEM, TocChapters, generate,
             )
-            return filter_headings([c.title for c in out.chapters])
+            return filter_headings([c.title for c in out.chapters], include_appendices=True)
 
     raise ValueError(
         "textbook mode could not find a usable table of contents "
@@ -325,7 +347,7 @@ def notes_headings(
     doc: Path, course_name: str, generate: Optional[GenerateFn] = None,
     budget: int = CHAR_BUDGET,
 ) -> list[str]:
-    """Every page is read; batched text is distilled into 6-10 roots."""
+    """Every page is read; batched text is distilled into up to 10 roots."""
     reader = PdfReader(str(doc))
     pages = [(i, page_text(reader.pages[i], doc, i)) for i in range(len(reader.pages))]
     if not any(t.strip() for _, t in pages):
@@ -339,7 +361,7 @@ def notes_headings(
     batches = _batch_pages(pages, budget)
     if len(batches) == 1:
         out = _cached_llm(
-            _cache_path(doc, "notes_roots"),
+            _cache_path(doc, "notes_roots_v3"),
             build_roots_from_text_messages(course_name, _render(batches[0])),
             ROOTS_FROM_TEXT_SYSTEM, RootsOutput, generate,
         )
@@ -350,7 +372,7 @@ def notes_headings(
         excerpt = _render(batch)
         fingerprint = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()[:12]
         out = _cached_llm(
-            _cache_path(doc, f"notes_excerpt_{i}_{fingerprint}"),
+            _cache_path(doc, f"notes_excerpt_v2_{i}_{fingerprint}"),
             build_excerpt_messages(i, len(batches), excerpt),
             EXCERPT_SYSTEM, ExcerptHeadings, generate,
         )
@@ -359,7 +381,7 @@ def notes_headings(
     reduce_messages = build_roots_from_lists_messages(course_name, heading_lists)
     reduce_fingerprint = hashlib.sha256(reduce_messages[0]["content"].encode("utf-8")).hexdigest()[:12]
     out = _cached_llm(
-        _cache_path(doc, f"notes_reduce_{reduce_fingerprint}"),
+        _cache_path(doc, f"notes_reduce_v3_{reduce_fingerprint}"),
         reduce_messages,
         ROOTS_FROM_LISTS_SYSTEM, RootsOutput, generate,
     )
@@ -368,13 +390,29 @@ def notes_headings(
 
 # ----------------------------- output -----------------------------
 
-def consolidate(headings: list[str], doc: Path, generate: Optional[GenerateFn] = None) -> list[str]:
-    """Books with more than MAX_ROOTS chapters: merge close ones (LLM) down to 6-10."""
+def consolidate(headings: list[str], doc: Path, generate: Optional[GenerateFn] = None,
+                max_roots: int = MAX_ROOTS) -> list[str]:
+    """Merge related instructional headings to fit the available roots."""
     out = _cached_llm(
-        _cache_path(doc, "consolidate"),
-        build_consolidate_messages(headings), CONSOLIDATE_SYSTEM, RootsOutput, generate,
+        _cache_path(doc, f"consolidate_v3_{max_roots}_" + hashlib.sha256("\n".join(headings).encode()).hexdigest()[:12]),
+        build_consolidate_messages(headings, max_roots), CONSOLIDATE_SYSTEM, RootsOutput, generate,
     )
     return list(out.roots)
+
+
+def select_relevant_headings(headings: list[str], doc: Path, course_name: str,
+                             generate: Optional[GenerateFn] = None) -> list[str]:
+    headings = filter_headings(headings)
+    if not headings:
+        return []
+    messages = build_relevance_messages(course_name, headings)
+    fingerprint = hashlib.sha256(messages[0]["content"].encode("utf-8")).hexdigest()[:16]
+    out = _cached_llm(_cache_path(doc, f"relevance_v1_{fingerprint}"), messages,
+                      RELEVANCE_SYSTEM, RelevantHeadingIndices, generate)
+    if len(set(out.indices)) != len(out.indices) or any(index < 1 or index > len(headings) for index in out.indices):
+        raise ValueError("The course-topic selector returned invalid heading indices; retry the extraction.")
+    selected = set(out.indices)
+    return [heading for index, heading in enumerate(headings, 1) if index in selected]
 
 
 def _slugify(name: str) -> str:
@@ -448,10 +486,21 @@ def extract_syllabus(
     else:
         headings = notes_headings(doc, course_name, generate=generate)
 
+    appendices = [heading for heading in headings if _is_appendix(heading)]
+    headings = select_relevant_headings([heading for heading in headings if not _is_appendix(heading)],
+                                        doc, course_name, generate=generate)
     if len(headings) < MIN_ROOTS:
-        raise ValueError(f"only {len(headings)} usable headings found — need {MIN_ROOTS}")
-    if len(headings) > MAX_ROOTS:
-        headings = consolidate(headings, doc, generate=generate)
+        raise ValueError(f"Only {len(headings)} relevant instructional headings found; "
+                         f"at least {MIN_ROOTS} are required. Check the course name and source document.")
+    max_instructional_roots = MAX_ROOTS - bool(appendices)
+    if len(headings) > max_instructional_roots:
+        headings = filter_headings(consolidate(headings, doc, generate=generate, max_roots=max_instructional_roots))
+        if not MIN_ROOTS <= len(headings) <= max_instructional_roots:
+            raise ValueError(f"Consolidation returned {len(headings)} instructional headings; "
+                             f"expected {MIN_ROOTS} to {max_instructional_roots}.")
+
+    if appendices:
+        headings.append("; ".join(appendices))
 
     if objective is None:
         objective = infer_objective(doc, course_name, kind, headings, generate=generate)

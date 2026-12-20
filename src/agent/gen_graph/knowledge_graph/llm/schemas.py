@@ -163,7 +163,7 @@ class TocChapter(BaseModel):
 
 
 class TocChapters(BaseModel):
-    chapters: list[TocChapter] = Field(min_length=3)
+    chapters: list[TocChapter] = Field(min_length=1)
 
     @model_validator(mode="after")
     def unique_titles(self):
@@ -178,9 +178,13 @@ class ExcerptHeadings(BaseModel):
     headings: list[str] = Field(max_length=40)
 
 
+class RelevantHeadingIndices(BaseModel):
+    indices: list[int]
+
+
 class RootsOutput(BaseModel):
-    """6-10 top-level roots required by stage_03_decomposition/decompose.py."""
-    roots: list[str] = Field(min_length=6, max_length=10)
+    """One to ten top-level course roots."""
+    roots: list[str] = Field(min_length=1, max_length=10)
 
     @model_validator(mode="after")
     def unique_nonempty_roots(self):

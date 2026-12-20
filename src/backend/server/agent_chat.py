@@ -65,7 +65,7 @@ def main() -> None:
     document_id = request.get("document_id")
     action = request.get('action')
     graph_read = action in ('outline', 'graph', 'roadmap', 'skip_opening',
-                            'onboarding_start', 'onboarding_reply', 'onboarding_build')
+                            'onboarding_start', 'onboarding_reply', 'onboarding_build', 'placement_start', 'placement_submit', 'placement_nodes_start', 'placement_nodes_submit')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
     if chunk_store.has_document(document_id):
         chunks = chunk_store.load_chunks(document_id)
@@ -92,7 +92,7 @@ def main() -> None:
     if request.get("action") in ("roadmap", "teach", "teach_unit", "teaching_plan", "expand_atom",
                                  "atom_test", "atom_submit", "socratic_test", "socratic_reply",
                                  "chapter_quiz", "chapter_submit",
-                                 "onboarding_start", "onboarding_reply", "onboarding_build",
+                                 "onboarding_start", "onboarding_reply", "onboarding_build", "placement_start", "placement_submit", "placement_nodes_start", "placement_nodes_submit",
                                  "skip_opening"):
         from process.stages import stage_02_03_course as course
         chat_id = request.get("chat_id")
@@ -129,6 +129,16 @@ def main() -> None:
         elif action == "chapter_submit":
             result = course.chapter_submit(document_id, chat_id, request.get("chapter", ""),
                                            request.get("quiz_id", ""), request.get("answers", []))
+        elif action == "placement_start":
+            result = course.placement_start(document_id, chat_id, request.get("chapter", ""))
+        elif action == "placement_submit":
+            result = course.placement_submit(document_id, chat_id, request.get("chapter", ""),
+                                             request.get("test_id", ""), request.get("answers", []))
+        elif action == "placement_nodes_start":
+            result = course.placement_nodes_start(document_id, chat_id, request.get("chapter", ""))
+        elif action == "placement_nodes_submit":
+            result = course.placement_nodes_submit(document_id, chat_id, request.get("chapter", ""),
+                                                   request.get("test_id", ""), request.get("answers", []))
         elif action == "onboarding_start":
             result = course.onboarding_start(document_id, chat_id)
         elif action == "onboarding_reply":

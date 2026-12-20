@@ -15,6 +15,97 @@ from process.stages import stage_02_03_course as course
 
 
 class CourseTest(unittest.TestCase):
+  def test_node_placement_all_correct_unlocks_next_chapter(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": "a1", "title": "One", "topic": "Chapter 1"},
+        {"node_id": "a2", "title": "Two", "topic": "Chapter 1"},
+        {"node_id": "b1", "title": "Three", "topic": "Chapter 2"}]}
+    question = {"question": "Question?", "options": {letter: letter for letter in "ABCD"}, "answer": "A"}
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course, "_source", return_value="Source"), \
+         patch.object(course.book_questions, "build_questions", return_value=[question]):
+        document_id, chat_id = "a" * 64, "chat-12345"
+        course.onboarding_build(document_id, chat_id)
+        for node_id in ("a1", "a2"):
+            flow = course.placement_nodes_start(document_id, chat_id, "Chapter 1")["chapters"][0]["node_placement"]
+            self.assertEqual(flow["node_id"], node_id)
+            result = course.placement_nodes_submit(document_id, chat_id, "Chapter 1", flow["test"]["id"], ["A"])
+        self.assertTrue(result["chapters"][1]["unlocked"])
+        self.assertFalse(result["chapters"][0]["node_placement"]["active"])
+
+  def test_node_placement_checks_in_order_and_requires_teaching_after_failure(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": "a1", "title": "One", "topic": "Chapter 1"},
+        {"node_id": "a2", "title": "Two", "topic": "Chapter 1"},
+        {"node_id": "b1", "title": "Three", "topic": "Chapter 2"}]}
+    question = {"question": "Question?", "options": {letter: letter for letter in "ABCD"}, "answer": "A"}
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course, "_source", return_value="Source"), \
+         patch.object(course, "_adaptive", return_value=False), \
+         patch.object(course, "_complete_lesson", return_value="Lesson"), \
+         patch.object(course, "_atom_questions", return_value=[question]), \
+         patch.object(course.book_questions, "build_questions", return_value=[question]), \
+         patch.object(course, "update_user_path"):
+        document_id, chat_id = "a" * 64, "chat-12345"
+        course.onboarding_build(document_id, chat_id)
+        result = course.placement_nodes_start(document_id, chat_id, "Chapter 1")
+        flow = result["chapters"][0]["node_placement"]
+        self.assertEqual(flow["node_id"], "a1")
+        self.assertNotIn("answer", flow["test"]["questions"][0])
+        result = course.placement_nodes_submit(document_id, chat_id, "Chapter 1", flow["test"]["id"], ["A"])
+        self.assertEqual(result["atoms"][0]["status"], "complete")
+        result = course.placement_nodes_start(document_id, chat_id, "Chapter 1")
+        flow = result["chapters"][0]["node_placement"]
+        self.assertEqual(flow["node_id"], "a2")
+        result = course.placement_nodes_submit(document_id, chat_id, "Chapter 1", flow["test"]["id"], ["B"])
+        self.assertEqual(result["chapters"][0]["node_placement"]["blocked_id"], "a2")
+        self.assertFalse(result["chapters"][1]["unlocked"])
+        with self.assertRaisesRegex(ValueError, "Study and pass"):
+            course.placement_nodes_start(document_id, chat_id, "Chapter 1")
+        course.teach(document_id, chat_id, "a2")
+        test = course.test(document_id, chat_id, "a2")["atoms"][1]["test"]
+        course.submit(document_id, chat_id, "a2", test["id"], ["A"])
+        result = course.placement_nodes_start(document_id, chat_id, "Chapter 1")
+        self.assertTrue(result["chapters"][1]["unlocked"])
+        self.assertFalse(result["chapters"][0]["node_placement"]["active"])
+
+  def test_placement_pass_unlocks_next_chapter_and_failure_does_not(self):
+    graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
+        {"node_id": "a1", "title": "One", "topic": "Chapter 1"},
+        {"node_id": "a2", "title": "Two", "topic": "Chapter 1"},
+        {"node_id": "b1", "title": "Three", "topic": "Chapter 2"}]}
+    questions = [{"question": f"Question {index}", "options": {letter: letter for letter in "ABCD"},
+                  "answer": "A", "explanation": "A"} for index in range(3)]
+    with tempfile.TemporaryDirectory() as directory, \
+         patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
+         patch.object(course, "_load_graph", return_value=graph), \
+         patch.object(course, "_chapter_source", return_value="Source"), \
+         patch.object(course.book_questions, "build_questions", return_value=questions):
+        document_id, chat_id = "a" * 64, "chat-12345"
+        course.onboarding_build(document_id, chat_id)
+        with self.assertRaisesRegex(ValueError, "previous chapter"):
+            course.placement_start(document_id, chat_id, "Chapter 2")
+        test = course.placement_start(document_id, chat_id, "Chapter 1")["chapters"][0]["placement"]
+        self.assertNotIn("answer", test["questions"][0])
+        result = course.placement_submit(document_id, chat_id, "Chapter 1", test["id"], ["A", "B", "A"])
+        self.assertFalse(result["result"]["passed"])
+        self.assertTrue(result["chapters"][0]["node_placement"]["active"])
+        self.assertFalse(result["chapters"][1]["unlocked"])
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+        with self.assertRaisesRegex(ValueError, "no longer active"):
+            course.placement_submit(document_id, chat_id, "Chapter 1", test["id"], ["A"] * 3)
+        test = course.placement_start(document_id, chat_id, "Chapter 1")["chapters"][0]["placement"]
+        result = course.placement_submit(document_id, chat_id, "Chapter 1", test["id"], ["A"] * 3)
+        self.assertTrue(result["result"]["passed"])
+        self.assertTrue(result["chapters"][0]["placement_passed"])
+        self.assertTrue(result["chapters"][1]["unlocked"])
+        self.assertEqual([atom["status"] for atom in result["atoms"][:2]], ["complete", "complete"])
+        self.assertTrue(course.read(document_id, chat_id)["chapters"][1]["unlocked"])
+
   def test_existing_onboarding_prefix_marks_unneeded_atoms(self):
     graph = {"course": "Example", "mode": "knowledge_graph", "topics": [
         {"node_id": f"a{index}", "title": f"Atom {index}", "topic": "Chapter 1"}
