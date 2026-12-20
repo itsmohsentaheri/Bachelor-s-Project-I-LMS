@@ -1048,7 +1048,7 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
                     "Recovering the available response as Markdown.",
                     unit_id, first_error, repair_error)
                 lesson = teacher.markdown_lesson(repaired or raw, unit)
-                warnings = []
+                warnings = lesson["warnings"]
         lesson["warnings"] = warnings
         lesson["generated_at"] = _now()
 

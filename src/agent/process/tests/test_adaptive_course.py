@@ -148,6 +148,8 @@ class AdaptiveCourseTest(unittest.TestCase):
         lesson = result["chapters"][0]["units"][0]["lesson"]
         self.assertEqual(lesson["format"], "plain")
         self.assertIn("plain explanation", lesson["sections"][0]["content"])
+        self.assertEqual(lesson["covered_atom_ids"], [])
+        self.assertTrue(lesson["warnings"])
 
     def test_truncated_json_lesson_is_readable_and_cached_output_is_recovered(self):
         raw = ('{"unit_id":"unit_01_01","title":"Carbon uptake",'
@@ -177,6 +179,12 @@ class AdaptiveCourseTest(unittest.TestCase):
         unit = {"unit_id": "unit_01_01", "atom_ids": ["a1", "a2"], "teaching_depth": "standard"}
         raw = json.dumps({"sections": [{"title": "S", "atom_ids": ["a1"], "content": "Body"}],
                           "introduction": "x", "summary": ["y"]})
+        with self.assertRaises(teacher.LessonError):
+            teacher.parse_lesson(raw, unit)
+
+    def test_lesson_does_not_infer_coverage_from_missing_atom_ids(self):
+        unit = {"unit_id": "unit_01_01", "atom_ids": ["a1"], "teaching_depth": "standard"}
+        raw = json.dumps({"sections": [{"content": "An unrelated explanation."}]})
         with self.assertRaises(teacher.LessonError):
             teacher.parse_lesson(raw, unit)
 

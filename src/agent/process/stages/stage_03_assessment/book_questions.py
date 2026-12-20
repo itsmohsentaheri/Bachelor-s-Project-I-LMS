@@ -141,13 +141,16 @@ def _valid_mcq(item: dict) -> dict | None:
                 "explanation": _clean(item.get("explanation", expected))}
     options = item.get("options")
     answer = str(item.get("answer", "")).strip().upper()
-    if not question or not isinstance(options, dict) or answer not in "ABCD":
+    if not question or not isinstance(options, dict) or answer not in {"A", "B", "C", "D"}:
         return None
     if not all(letter in options for letter in "ABCD"):
         return None
+    cleaned_options = {letter: _clean(options[letter]) for letter in "ABCD"}
+    if any(not value for value in cleaned_options.values()) or len({value.casefold() for value in cleaned_options.values()}) != 4:
+        return None
     return {
         "question": question,
-        "options": {letter: _clean(options[letter]) for letter in "ABCD"},
+        "options": cleaned_options,
         "answer": answer,
         "explanation": _clean(item.get("explanation", "")),
     }
@@ -257,4 +260,11 @@ def build_questions(source_text: str, book_text: str, complete_fn: CompleteFn,
     questions = _book_mcqs(candidates, book_text or source_text, complete_fn, count, topic_title)
     if len(questions) < count:
         questions.extend(_generated_mcqs(source_text, complete_fn, count - len(questions), topic_title))
-    return questions
+    unique = []
+    seen = set()
+    for question in questions:
+        key = _norm(question["question"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(question)
+    return unique

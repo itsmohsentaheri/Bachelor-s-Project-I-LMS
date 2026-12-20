@@ -177,10 +177,7 @@ def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping) -> tuple[dic
             elif node_id not in atom_set:
                 warnings.append(f"section {index} referenced an atom outside the unit")
         if not cleaned_ids:
-            # A section without an atom id still teaches the unit; attribute it to
-            # the unit's first atom so coverage stays traceable.
-            cleaned_ids = unit_atoms[:1]
-            warnings.append(f"section {index} named no atom id; attributed to {cleaned_ids[0] if cleaned_ids else 'the unit'}")
+            warnings.append(f"section {index} named no valid atom id")
         covered.update(cleaned_ids)
         sections.append({
             "title": _line(section.get("title"), 200) or f"Section {index}",
@@ -358,7 +355,7 @@ def markdown_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> d
         "introduction": "",
         "sections": [{
             "title": title,
-            "atom_ids": [str(node_id) for node_id in unit.get("atom_ids") or []],
+            "atom_ids": [],
             "content": text[:limit],
             "formulas": [],
             "examples": [],
@@ -369,12 +366,12 @@ def markdown_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> d
         "common_mistakes": [],
         "summary": [],
         "key_takeaways": [],
-        "covered_atom_ids": [str(node_id) for node_id in unit.get("atom_ids") or []],
+        "covered_atom_ids": [],
         "sources": [],
         "limitations": "",
         "format": "plain",
         "validated": False,
-        "warnings": [],
+        "warnings": ["This lesson could not be verified for complete topic coverage. Rework the unit if anything is missing."],
     }
 
 
