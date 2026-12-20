@@ -1,6 +1,7 @@
 ﻿function setTextDirection(element, text) {
   const value = String(text ?? '');
-  element.dir = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(value) ? 'rtl' : 'auto';
+  element.dir = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(value) ? 'rtl'
+    : /\p{L}/u.test(value) ? 'ltr' : 'rtl';
   element.classList.add('bidi-text');
 }
 
@@ -173,12 +174,16 @@ function appendMarkdownStyledText(parent, text) {
 function appendMarkdownInline(parent, text) {
   const source = String(text || '');
   setTextDirection(parent, source);
-  const pattern = /\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$/g;
+  const pattern = /`[^`\n]+`|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|(?<!\\)\$\$([\s\S]*?)\$\$|(?<!\\)\$(?!\s|\$)([^$\n]*?\S)(?<!\\)\$(?!\d)/g;
   let cursor = 0;
   for (const match of source.matchAll(pattern)) {
     if (match.index > cursor) appendMarkdownStyledText(parent, source.slice(cursor, match.index));
-    const display = match[1] !== undefined || match[3] !== undefined;
-    appendMathExpression(parent, match[1] ?? match[2] ?? match[3], display);
+    if (match[0].startsWith('`')) {
+      appendMarkdownStyledText(parent, match[0]);
+    } else {
+      const display = match[1] !== undefined || match[3] !== undefined;
+      appendMathExpression(parent, match[1] ?? match[2] ?? match[3] ?? match[4], display);
+    }
     cursor = match.index + match[0].length;
   }
   if (cursor < source.length) appendMarkdownStyledText(parent, source.slice(cursor));
