@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 from typing import Union
 
-CHAPTER_RE = re.compile(r"^(\d+)\s*[:.)-]\s*(.+)$")
-KV_RE = re.compile(r"^([A-Za-z][^:]*?)\s*:\s*(.+)$")
+CHAPTER_RE = re.compile(r"^(?:فصل\s+)?(\d+)\s*[:：.)،-]\s*(.+)$")
+KV_RE = re.compile(r"^([^:：]+?)\s*[:：]\s*(.+)$")
 
 PKG_DIR = Path(__file__).resolve().parent            # .../knowledge_graph/stages/stage_01_syllabus
 BASE_DIR = PKG_DIR.parents[1]                         # .../knowledge_graph

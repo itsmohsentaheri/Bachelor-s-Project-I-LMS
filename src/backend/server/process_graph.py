@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import sys
 import time
 from datetime import datetime, timezone
@@ -143,8 +144,16 @@ def _preflight() -> None:
 
     # Chunks live in CSV files, so PostgreSQL is optional for graph building.
     # It is still used by the web app for uploaded files and event logging.
+    from knowledge_graph.db import local_storage
     url = os.environ.get("DATABASE_URL", "").strip()
-    if url:
+    if local_storage.enabled():
+        try:
+            with local_storage.connect() as conn:
+                conn.execute("SELECT 1").fetchone()
+        except (OSError, sqlite3.Error) as exc:
+            _die("Checking database", f"Could not open local storage: {_short(exc)}")
+            raise SystemExit(2)
+    elif url:
         if not url.startswith(("postgresql://", "postgres://")):
             _die("Checking database", "DATABASE_URL does not look like a PostgreSQL URL.")
             raise SystemExit(2)
@@ -235,6 +244,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     from knowledge_graph.stages.stage_02_retrieval import vector_search
     from knowledge_graph.llm import client as llm_client
     from knowledge_graph import chunk_store
+    from knowledge_graph.language import detect_language
 
     # Event logging appends to the events table; this job only reads chunks, so
     # silence it (same seam the test suite uses).
@@ -253,7 +263,8 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             raise
         usage = response[1] if isinstance(response, tuple) and len(response) > 1 else {}
         _write_log(f"DONE LLM agent call in {time.monotonic() - started:.3f}s; "
-                   f"input_tokens={usage.get('input_tokens', 0)}; output_tokens={usage.get('output_tokens', 0)}")
+                   f"input_tokens={usage.get('input_tokens', 0)}; output_tokens={usage.get('output_tokens', 0)}; "
+                   f"finish_reason={usage.get('finish_reason', 'unknown')}")
         return response
 
     llm_client._cloudflare_generate = logged_generate
@@ -271,6 +282,11 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     )
     if not chunks:
         raise ValueError("No readable text was found in the PDF. Scanned PDFs need OCR before upload.")
+    language = detect_language(chunk["content"] for chunk in chunks)
+    if not language:
+        raise ValueError("Could not determine the document language from its extracted text. Check the PDF text or enable OCR.")
+    os.environ["GRAPH_OUTPUT_LANGUAGE"] = language
+    _write_log(f"Detected document language: {language}")
     _progress("Chunking uploaded PDF", 18, f"Extracted {len(chunks)} text chunks from the PDF.")
 
     _stage("Embedding and storing PDF chunks")
@@ -295,7 +311,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     # One shared work directory per upload, regardless of output mode, so the
     # shared Stages 0-5 (chunks, outline, tree, atoms) are reused when the user
     # switches between the knowledge graph and the linear reading path.
-    workdir = csv_path.parent / "graph_work"
+    workdir = csv_path.parent / "graph_work" / f"language_{language}"
     workdir.mkdir(parents=True, exist_ok=True)
     course_file = workdir / "course.md"
     completed_dir = workdir / "completed"
@@ -632,6 +648,11 @@ def main() -> None:
             message = f"Python dependency is missing: {exc.name}. Install the project dependencies with uv sync."
         elif isinstance(exc, ValueError):
             message = str(exc)
+        elif getattr(exc, "status_code", None) in (401, 403):
+            provider = (os.environ.get("SOURCE") or "cloudflare").strip().lower()
+            message = (f"The {provider} language-model provider rejected the request (HTTP {exc.status_code}). "
+                       "Check the configured API key, account access and selected model; "
+                       "embeddings and text generation may have different permissions.")
         elif any(token in str(exc).lower() for token in ("cloudflare", "api token", "api key")):
             message = str(exc)
         elif type(exc).__name__ == "RateLimitError" or "429" in str(exc):
@@ -643,6 +664,8 @@ def main() -> None:
             # neo4j_store.GraphStoreError without importing it here: the graph
             # was rejected (duplicate ids, dangling edge, existing version).
             message = f"The generated graph was rejected by Neo4j storage: {exc}"
+        elif "call_llm failed" in str(exc):
+            message = "The language model did not return a valid response after retrying." + (" The response reached the output limit; try another model or shorter source excerpts." if "output limit" in str(exc) else " Check the model configuration and try again.")
         else:
             message = "The processing step failed. Check the server logs and API configuration."
         _die(_CURRENT_STAGE, message)

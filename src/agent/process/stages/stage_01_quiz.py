@@ -9,6 +9,7 @@ from typing import Any
 
 from agent_tools import authorize_document
 from knowledge_graph import chunk_store
+from knowledge_graph.language import document_language, language_instruction
 from process.stages.stage_03_assessment import book_questions
 
 
@@ -26,7 +27,7 @@ def _complete(system: str, user: str, limit: int = 5000) -> str:
     client, model = _llm()
     response = client.chat.completions.create(
         model=model,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        messages=[{"role": "system", "content": system + "\n" + language_instruction()}, {"role": "user", "content": user}],
         temperature=0.2,
         max_tokens=limit,
     )
@@ -139,8 +140,10 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
             {"topic": q["topic"], "score": q["score"], "correct": q["correct"], "expected_concept": q.get("expected_answer", q["explanation"]), "learner_answer": q["selected"] if q.get("type") == "explanatory" else ""} for q in reviewed]}, ensure_ascii=False),
         1800,
     ))
-    lines = [f"# Quiz assessment: {quiz['title']}", "", f"**Score:** {score}%", "", analysis.get("summary", "")]
-    for heading, key in (("Strengths", "strengths"), ("Areas to work on", "gaps"), ("Recommended next steps", "recommendations")):
+    persian = document_language() == "fa"
+    lines = [f"# {'ارزیابی آزمون' if persian else 'Quiz assessment'}: {quiz['title']}", "", f"**{'امتیاز' if persian else 'Score'}:** {score}%", "", analysis.get("summary", "")]
+    headings = (("نقاط قوت", "strengths"), ("زمینه‌های نیازمند تمرین", "gaps"), ("گام‌های پیشنهادی", "recommendations")) if persian else (("Strengths", "strengths"), ("Areas to work on", "gaps"), ("Recommended next steps", "recommendations"))
+    for heading, key in headings:
         lines.extend(["", f"## {heading}"])
         lines.extend(f"- {item}" for item in analysis.get(key, []) if isinstance(item, str))
     report_name = "final-quiz.md" if quiz.get("final") else "quiz.md"

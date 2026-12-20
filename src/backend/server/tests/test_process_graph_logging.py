@@ -81,3 +81,28 @@ def test_worker_creates_named_log_and_records_preflight_failure(tmp_path, monkey
     assert "START STAGE Checking storage" in log
     assert "PROGRESS [6%] Checking storage:" in log
     assert "RUN STOPPED during Checking storage with exit code 2." in log
+
+
+@pytest.mark.parametrize("status_code", [401, 403])
+def test_worker_reports_provider_authentication_failure(tmp_path, monkeypatch, capsys, status_code):
+    class ProviderError(Exception):
+        pass
+
+    def fail(*args):
+        error = ProviderError("sensitive provider response")
+        error.status_code = status_code
+        raise error
+
+    monkeypatch.setenv("SOURCE", "gapgpt")
+    monkeypatch.setattr(process_graph, "build_graph", fail)
+    monkeypatch.setattr(
+        sys, "argv", ["process_graph.py", str(tmp_path / "source.pdf"),
+                      str(tmp_path / "graph.csv"), "--kind", "textbook", "--name", "Test"],
+    )
+
+    with pytest.raises(ProviderError):
+        process_graph.main()
+
+    error = capsys.readouterr().err
+    assert f"gapgpt language-model provider rejected the request (HTTP {status_code})" in error
+    assert "sensitive provider response" not in error

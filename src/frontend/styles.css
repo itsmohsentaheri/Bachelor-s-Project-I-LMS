@@ -301,4 +301,14 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .lesson-formula { margin: 8px 0; padding: 10px; border-radius: 6px; background: #f3f5fa; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .lesson-sources { margin-top: 8px; color: #7b86a3; font-size: 11px; }
 .lesson-warning { display: block; margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: #fff6e5; color: #8a5a12; font-size: 12px; }
+.bidi-text { unicode-bidi: isolate; text-align: start; overflow-wrap: anywhere; }
+.bidi-text[dir="rtl"] { line-height: 1.9; }
+.quiz-option .bidi-text { flex: 1; min-width: 0; }
+.quiz-option-marker { flex: none; unicode-bidi: isolate; }
+.lesson-structured ul, .lesson-structured ol { padding-inline-start: 24px; padding-inline-end: 0; }
+.lesson-structured pre, .agent-message pre, .math-expression { direction: ltr; unicode-bidi: isolate; text-align: left; }
+.lesson-structured code, .agent-message code { direction: ltr; unicode-bidi: isolate; }
+.agent-message p { margin: 0 0 .65em; }
+.agent-message p:last-child { margin-bottom: 0; }
+.agent-message pre { max-width: 100%; overflow-x: auto; white-space: pre; }
 .progress-dual { color: #5269a4; font-size: 12px; margin: 8px 0; }

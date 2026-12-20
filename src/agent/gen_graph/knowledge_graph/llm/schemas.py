@@ -175,7 +175,7 @@ class TocChapters(BaseModel):
 
 class ExcerptHeadings(BaseModel):
     """Section headings visible in one excerpt of the lecture notes."""
-    headings: list[str] = Field(min_length=1, max_length=40)
+    headings: list[str] = Field(max_length=40)
 
 
 class RootsOutput(BaseModel):

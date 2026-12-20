@@ -21,7 +21,7 @@ async function check(fetch, timeout = setTimeout) {
 test('shows connected when both databases are ready', async () => {
   const result = await check(async () => ({ ok: true, json: async () => ({ ok: true }) }));
   assert.equal(result.window.storageReady, true);
-  assert.match(result.status.textContent, /PostgreSQL \+ Neo4j connected/);
+  assert.match(result.status.textContent, /Storage \+ Neo4j connected/);
 });
 
 test('shows the server error when storage is unavailable', async () => {

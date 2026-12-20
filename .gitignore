@@ -64,6 +64,7 @@ Desktop.ini
 /.graph_imports/
 /.chunk_store/
 /.agent_chats/
+/.local_data/
 /src/data/graph_runs/*/checkpoints/
 **/courses/cache/
 **/checkpoints/llm_cache/

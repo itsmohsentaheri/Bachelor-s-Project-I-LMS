@@ -29,6 +29,7 @@ from process.stages import book_questions, onboarding
 from process.stages.stage_02_adaptive_teaching import config as adaptive_config
 from process.stages.stage_02_adaptive_teaching import grouping, planner, teacher
 from process.stages.stage_01_quiz import _complete
+from knowledge_graph.language import document_language
 from user_path import update_user_path
 
 _LOCK = RLock()
@@ -75,16 +76,18 @@ def _complete_lesson(system: str, user: str, limit: int) -> str:
     # plain-text retry. Keep the learner moving with the actual retrieved book
     # material; never invent a lesson when the model supplied no content.
     title = str(request.get("unit_title") or request.get("chapter") or "Course lesson").strip()
+    persian = document_language() == "fa"
     sections = [f"# {title}",
+                "عامل آموزشی توضیحی برنگرداند. متن‌های مرتبط از منبع درس در ادامه آمده‌اند." if persian else
                 "The teaching agent did not return an explanation. These are the relevant passages retrieved from your course material."]
     for atom in atoms:
         atom_title = str(atom.get("title") or atom.get("node_id") or "Course concept").strip()
         objective = str(atom.get("learning_objective") or "").strip()
         sections.append(f"## {atom_title}")
         if objective:
-            sections.append(f"Learning objective: {objective}")
+            sections.append(f"{'هدف یادگیری' if persian else 'Learning objective'}: {objective}")
     if source.strip():
-        sections.extend(["## Relevant book passages", source.strip()])
+        sections.extend(["## متن‌های مرتبط کتاب" if persian else "## Relevant book passages", source.strip()])
     return "\n\n".join(sections).strip()
 
 
@@ -846,8 +849,10 @@ def _socratic_probe(topic: str, question: str, rubric: str, answer: str, source:
         result = _json_response(raw)
         feedback, probe = str(result.get("feedback", "")).strip(), str(result.get("probe", "")).strip()
     except (ValueError, json.JSONDecodeError):
-        feedback, probe = "Thanks for explaining your thinking.", "What evidence or reasoning supports your answer?"
-    return feedback or "Thanks for explaining your thinking.", probe or "What evidence or reasoning supports your answer?"
+        feedback, probe = "", ""
+    default_feedback = "ممنون که توضیح دادید چگونه فکر می‌کنید." if document_language() == "fa" else "Thanks for explaining your thinking."
+    default_probe = "چه شواهد یا استدلالی از پاسخ شما پشتیبانی می‌کند؟" if document_language() == "fa" else "What evidence or reasoning supports your answer?"
+    return feedback or default_feedback, probe or default_probe
 
 
 def _socratic_score(topic: str, question: dict, answer: str, probe_answer: str, source: str) -> tuple[int, str]:
@@ -863,7 +868,7 @@ def _socratic_score(topic: str, question: dict, answer: str, probe_answer: str, 
         score = max(0, min(100, int(float(result.get("score", 0)))))
         feedback = str(result.get("feedback", "")).strip()
     except (ValueError, TypeError, json.JSONDecodeError):
-        score, feedback = 0, "The answer could not be scored. Please retake this assessment."
+        score, feedback = 0, ("امکان ارزیابی پاسخ وجود نداشت. لطفاً دوباره در آزمون شرکت کنید." if document_language() == "fa" else "The answer could not be scored. Please retake this assessment.")
     return score, feedback
 
 

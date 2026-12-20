@@ -24,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent_tools import allowed_tools, authorize_document, dispatch_tool, load_outline
 from tools import TOOL_DEFINITIONS
+from knowledge_graph import chunk_store
+from knowledge_graph.language import detect_language, language_instruction, set_document_language
 
 
 def _client():
@@ -65,6 +67,11 @@ def main() -> None:
     graph_read = action in ('outline', 'graph', 'roadmap', 'skip_opening',
                             'onboarding_start', 'onboarding_reply', 'onboarding_build')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
+    if chunk_store.has_document(document_id):
+        chunks = chunk_store.load_chunks(document_id)
+        set_document_language(detect_language(chunk.get("content", "") for chunk in chunks))
+    else:
+        set_document_language(None)
     if action == 'outline':
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
@@ -174,7 +181,7 @@ def main() -> None:
         "a cutoff from chapter titles when the graph order is available. Confirm how many atoms "
         "were included and excluded."
     )
-    chat = [{"role": "system", "content": prompt + f" Selected course: {authorized['title']}."}, *history]
+    chat = [{"role": "system", "content": prompt + f" Selected course: {authorized['title']}. " + language_instruction()}, *history]
     client, model = _client()
     temperature = float(os.getenv("AGENT_TEMPERATURE", "0.2"))
     max_tokens = min(8192, max(256, int(os.getenv("AGENT_MAX_TOKENS", os.getenv("LLM_MAX_TOKENS", "4096")))))

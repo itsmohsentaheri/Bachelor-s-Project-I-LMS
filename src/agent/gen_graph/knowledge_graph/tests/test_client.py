@@ -42,3 +42,12 @@ def test_call_llm_retry_on_bad_json():
 
     assert result.score == 95
     assert attempts == 2
+
+
+def test_truncated_response_reports_output_limit(monkeypatch):
+    monkeypatch.setattr("knowledge_graph.llm.client.log_event", lambda **kwargs: None)
+    def truncated(messages, system):
+        return "", {"finish_reason": "length", "output_tokens": 8192}
+    with pytest.raises(RuntimeError, match="output limit"):
+        call_llm(messages=[{"role": "user", "content": "hello"}], response_model=SampleResponse,
+                 generate=truncated, max_retries=0)

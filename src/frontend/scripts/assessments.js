@@ -25,9 +25,10 @@
       const prompt = document.createElement('strong'); appendMarkdownInline(prompt, `${i + 1}. ${q.question}`);
       const details = document.createElement('p');
       const answer = activeQuiz.result.review[i];
-      details.textContent = answer.type === 'explanatory'
+      const detailText = answer.type === 'explanatory'
         ? `Your answer: ${answer.selected} · Expected idea: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`
         : `Your answer: ${answer.selected} · Correct answer: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`;
+      appendMarkdownInline(details, detailText);
       block.append(prompt, details); card.append(block);
     });
     const reportName = activeQuiz.final ? 'final-quiz.md' : 'quiz.md';
@@ -49,7 +50,7 @@
     const title = document.createElement('h3'); appendMarkdownInline(title, q.question); card.append(title);
     if (q.type === 'explanatory') {
       const response = document.createElement('textarea'); response.rows = 5; response.maxLength = 5000;
-      response.className = 'quiz-response'; response.placeholder = 'Explain your answer…';
+      response.className = 'quiz-response'; response.dir = 'auto'; response.placeholder = 'Explain your answer…';
       response.setAttribute('aria-label', 'Your answer'); response.value = activeQuiz.answers[activeQuiz.index] || '';
       response.addEventListener('input', () => {
         activeQuiz.answers[activeQuiz.index] = response.value;
@@ -60,11 +61,12 @@
     } else {
       const options = document.createElement('div'); options.className = 'quiz-options';
       for (const letter of 'ABCD') {
-        const label = document.createElement('label'); label.className = 'quiz-option';
+        const label = document.createElement('label'); label.className = 'quiz-option'; setTextDirection(label, q.options[letter]);
         const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'quiz-answer'; radio.value = letter; radio.checked = activeQuiz.answers[activeQuiz.index] === letter;
         radio.addEventListener('change', () => { activeQuiz.answers[activeQuiz.index] = letter; renderQuiz(); });
-        const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`);
-        label.append(radio, text); options.append(label);
+        const marker = document.createElement('bdi'); marker.className = 'quiz-option-marker'; marker.dir = 'ltr'; marker.textContent = `${letter}.`;
+        const text = document.createElement('span'); appendMarkdownInline(text, q.options[letter]);
+        label.append(radio, marker, text); options.append(label);
       }
       card.append(options);
     }

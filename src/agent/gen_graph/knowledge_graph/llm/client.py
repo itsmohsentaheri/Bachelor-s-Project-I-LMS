@@ -112,6 +112,7 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
     usage = {
         "input_tokens": getattr(response.usage, "prompt_tokens", 0) if response.usage else 0,
         "output_tokens": getattr(response.usage, "completion_tokens", 0) if response.usage else 0,
+        "finish_reason": choice.finish_reason,
     }
     return text, usage
 
@@ -143,6 +144,12 @@ def call_llm(
     فراخوانی مدل، اعتبارسنجی خروجی بر اساس Pydantic و لاگ کردن رخدادها در events.
     """
     gen = generate or _cloudflare_generate
+    language = os.getenv("GRAPH_OUTPUT_LANGUAGE", "auto").strip().lower()
+    if language not in {"auto", "fa", "en"}:
+        raise ValueError("GRAPH_OUTPUT_LANGUAGE must be auto, fa, or en")
+    if language != "auto":
+        name = "Persian (فارسی)" if language == "fa" else "English"
+        system = (system or "") + f"\nWrite human-readable output in {name}; preserve JSON keys, IDs, and exact referenced titles."
     source = (os.getenv("SOURCE") or "cloudflare").strip().lower()
     model_name = (os.getenv("AGENT_MODEL") if source == "gapgpt" else os.getenv("LLM_MODEL", LLM_MODEL)) or "unknown"
     history_messages = list(messages)
@@ -194,7 +201,8 @@ def call_llm(
 
         except (ValueError, ValidationError) as err:
             last_error = err
-            logger.warning("Attempt %d validation failed: %s", attempt, err)
+            logger.warning("Attempt %d validation failed: %s (finish_reason=%s, output_tokens=%s)",
+                           attempt, err, usage.get("finish_reason", "unknown"), usage.get("output_tokens", "unknown"))
 
             try:
                 log_event(
@@ -225,4 +233,5 @@ def call_llm(
                     }
                 )
 
-    raise RuntimeError(f"call_llm failed after {max_retries + 1} attempts. Last error: {last_error}")
+    detail = " The model reached its output limit; try a smaller input or another model." if usage.get("finish_reason") == "length" else ""
+    raise RuntimeError(f"call_llm failed after {max_retries + 1} attempts. Last error: {last_error}.{detail}")

@@ -37,6 +37,7 @@ Rules:
 - Report only headings that actually appear in the excerpt (printed headings or
   clearly delimited topics); never invent or rename them.
 - Keep the excerpt's order; short titles, no commentary.
+- Return an empty list when this excerpt has no visible heading.
 - Answer with ONLY a JSON object: {"headings": ["...", ...]}
 """
 

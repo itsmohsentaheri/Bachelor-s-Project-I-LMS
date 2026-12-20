@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from knowledge_graph import chunk_store
+from knowledge_graph.text import normalize_text
 from .decompose_prompts import DECOMPOSE_SYSTEM, build_decompose_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import DecomposeOutput
@@ -20,8 +21,7 @@ from knowledge_graph.paths import CACHE_DIR, COURSE_FILE, TREE_PATH as CHECKPOIN
 
 def _norm(title: str) -> str:
     """Normalize a title for cache keys and dedup checks."""
-    s = unicodedata.normalize("NFKD", title).lower().strip()
-    return re.sub(r"\s+", " ", s)
+    return normalize_text(title)
 
 
 def _tid(*parts: str) -> str:
@@ -35,7 +35,7 @@ def load_roots(path: Path = COURSE_FILE) -> list[str]:
     """Parse first-level chapter titles from the course markdown (one root each)."""
     roots: list[str] = []
     for line in path.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^\s*\d+\s*[::]\s*(.+)$", line)
+        m = re.match(r"^\s*(?:فصل\s+)?\d+\s*[:：.)،-]\s*(.+)$", line)
         if m:
             roots.append(m.group(1).strip())
     if not (6 <= len(roots) <= 10):

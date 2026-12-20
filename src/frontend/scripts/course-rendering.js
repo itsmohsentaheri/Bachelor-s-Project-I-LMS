@@ -1,4 +1,10 @@
-﻿function depthLabel(depth) {
+﻿function setTextDirection(element, text) {
+  const value = String(text ?? '');
+  element.dir = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(value) ? 'rtl' : 'auto';
+  element.classList.add('bidi-text');
+}
+
+function depthLabel(depth) {
   return depth === 'brief' ? 'Brief' : depth === 'deep' ? 'Deep' : 'Standard';
 }
 
@@ -6,7 +12,7 @@ function appendLines(parent, title, lines) {
   if (!Array.isArray(lines) || !lines.length) return;
   const heading = document.createElement('h4'); heading.textContent = title; parent.append(heading);
   const list = document.createElement('ul');
-  for (const line of lines) { const item = document.createElement('li'); item.textContent = line; list.append(item); }
+  for (const line of lines) { const item = document.createElement('li'); appendMarkdownInline(item, line); list.append(item); }
   parent.append(list);
 }
 
@@ -138,6 +144,7 @@ function appendMathExpression(parent, expression, display) {
 
   const math = mathElement('math');
   math.setAttribute('display', display ? 'block' : 'inline');
+  math.setAttribute('dir', 'ltr');
   math.classList.add('math-expression');
   math.append(parseSequence());
   parent.append(math);
@@ -153,7 +160,7 @@ function appendMarkdownStyledText(parent, text) {
     if (token.startsWith('**') || token.startsWith('__')) {
       node = document.createElement('strong'); node.textContent = token.slice(2, -2);
     } else if (token.startsWith('`')) {
-      node = document.createElement('code'); node.textContent = token.slice(1, -1);
+      node = document.createElement('code'); node.dir = 'ltr'; node.textContent = token.slice(1, -1);
     } else {
       node = document.createElement('em'); node.textContent = token.slice(1, -1);
     }
@@ -165,6 +172,7 @@ function appendMarkdownStyledText(parent, text) {
 
 function appendMarkdownInline(parent, text) {
   const source = String(text || '');
+  setTextDirection(parent, source);
   const pattern = /\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|\$\$([\s\S]*?)\$\$/g;
   let cursor = 0;
   for (const match of source.matchAll(pattern)) {
@@ -189,7 +197,7 @@ function appendMarkdown(parent, markdown) {
       while (index < lines.length && !lines[index].startsWith('```')) code.push(lines[index++]);
       if (index < lines.length) index += 1;
       const pre = document.createElement('pre'); const body = document.createElement('code');
-      body.textContent = code.join('\n'); pre.append(body); parent.append(pre); continue;
+      pre.dir = 'ltr'; body.textContent = code.join('\n'); pre.append(body); parent.append(pre); continue;
     }
     const heading = line.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {
@@ -204,6 +212,7 @@ function appendMarkdown(parent, markdown) {
         appendMarkdownInline(item, lines[index++].replace(/^\s*(?:[-*+]|\d+\.)\s+/, ''));
         list.append(item);
       }
+      setTextDirection(list, list.textContent);
       parent.append(list); continue;
     }
     if (/^>\s?/.test(line)) {
@@ -252,13 +261,13 @@ function renderLesson(card, lesson) {
   if (lesson.introduction) appendMarkdown(box, lesson.introduction);
   for (const section of lesson.sections || []) {
     const sec = document.createElement('section'); sec.className = 'lesson-section';
-    const title = document.createElement('h4'); title.textContent = section.title || 'Section'; sec.append(title);
+    const title = document.createElement('h4'); appendMarkdownInline(title, section.title || 'Section'); sec.append(title);
     if (Array.isArray(section.atom_ids) && section.atom_ids.length) {
       const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.textContent = `Teaches: ${section.atom_ids.join(', ')}`; sec.append(meta);
     }
     appendMarkdown(sec, section.content || '');
     if (Array.isArray(section.formulas) && section.formulas.length) {
-      const formula = document.createElement('pre'); formula.className = 'lesson-formula'; formula.textContent = section.formulas.join('\n'); sec.append(formula);
+      const formula = document.createElement('pre'); formula.className = 'lesson-formula'; formula.dir = 'ltr'; formula.textContent = section.formulas.join('\n'); sec.append(formula);
     }
     appendLines(sec, 'Examples', section.examples);
     if (Array.isArray(section.source_refs) && section.source_refs.length) {
@@ -281,12 +290,12 @@ function renderLesson(card, lesson) {
 function renderExpansion(card, expansion) {
   const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
   const heading = document.createElement('h4'); heading.textContent = 'Extra explanation'; box.append(heading);
-  if (expansion.introduction) { const intro = document.createElement('p'); intro.textContent = expansion.introduction; box.append(intro); }
+  if (expansion.introduction) { const intro = document.createElement('p'); appendMarkdownInline(intro, expansion.introduction); box.append(intro); }
   appendLines(box, 'Key points', expansion.key_points);
-  if (expansion.example) { const example = document.createElement('p'); example.textContent = `Example: ${expansion.example}`; box.append(example); }
-  if (expansion.practice) { const practice = document.createElement('p'); practice.textContent = `Practice: ${expansion.practice}`; box.append(practice); }
-  if (expansion.answer) { const answer = document.createElement('p'); answer.textContent = `Answer: ${expansion.answer}`; box.append(answer); }
-  if (expansion.content) { const content = document.createElement('p'); content.textContent = expansion.content; box.append(content); }
+  if (expansion.example) { const example = document.createElement('p'); appendMarkdownInline(example, `Example: ${expansion.example}`); box.append(example); }
+  if (expansion.practice) { const practice = document.createElement('p'); appendMarkdownInline(practice, `Practice: ${expansion.practice}`); box.append(practice); }
+  if (expansion.answer) { const answer = document.createElement('p'); appendMarkdownInline(answer, `Answer: ${expansion.answer}`); box.append(answer); }
+  if (expansion.content) { const content = document.createElement('p'); appendMarkdownInline(content, expansion.content); box.append(content); }
   card.append(box);
 }
 
@@ -294,7 +303,7 @@ function renderAssessmentQuestion(block, q, index, name, answers, onAnswer) {
   const legend = document.createElement('legend'); appendMarkdownInline(legend, `${index + 1}. ${q.question}`); block.append(legend);
   if (q.type === 'explanatory') {
     const response = document.createElement('textarea'); response.rows = 4; response.maxLength = 5000;
-    response.className = 'quiz-response'; response.placeholder = 'Write your explanation…';
+    response.className = 'quiz-response'; response.dir = 'auto'; response.placeholder = 'Write your explanation…';
     response.setAttribute('aria-label', `Answer to question ${index + 1}`); response.value = answers[index] || '';
     response.addEventListener('input', () => {
       answers[index] = response.value;
@@ -303,10 +312,11 @@ function renderAssessmentQuestion(block, q, index, name, answers, onAnswer) {
     }); block.append(response); return;
   }
   for (const letter of 'ABCD') {
-    const label = document.createElement('label'); label.className = 'quiz-option';
+    const label = document.createElement('label'); label.className = 'quiz-option'; setTextDirection(label, q.options[letter]);
     const radio = document.createElement('input'); radio.type = 'radio'; radio.name = `${name}-${index}`; radio.value = letter; radio.checked = answers[index] === letter;
     radio.addEventListener('change', () => { answers[index] = letter; onAnswer?.(); });
-    const text = document.createElement('span'); appendMarkdownInline(text, `${letter}. ${q.options[letter]}`); label.append(radio, text); block.append(label);
+    const marker = document.createElement('bdi'); marker.className = 'quiz-option-marker'; marker.dir = 'ltr'; marker.textContent = `${letter}.`;
+    const text = document.createElement('span'); appendMarkdownInline(text, q.options[letter]); label.append(radio, marker, text); block.append(label);
   }
 }
 
@@ -334,7 +344,7 @@ function appendChapterQuiz(card, chapter) {
   if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
   if (chapterResult?.review) {
     const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
-    chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+    chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); appendMarkdownInline(row, item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`); card.append(row); });
     if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
   }
   if (chapter.quiz_complete) {
@@ -387,7 +397,7 @@ function renderSocraticTest(card, atom) {
     form.append(socraticMessage('Tutor · Question', test.question || 'Explain this idea in your own words.', 'tutor prompt'));
   }
   const input = document.createElement('textarea');
-  input.rows = 4; input.maxLength = 3000; input.placeholder = 'Write your answer…';
+  input.rows = 4; input.maxLength = 3000; input.dir = 'auto'; input.placeholder = 'Write your answer…';
   input.setAttribute('aria-label', 'Your Socratic answer'); form.append(input);
   const switchControls = document.createElement('div'); switchControls.className = 'socratic-switch-controls';
   switchControls.append(courseButton('Switch to standard test', () => courseAction('atom_test', { replace: true })));
@@ -619,7 +629,7 @@ function renderCourse() {
     if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
     if (chapterResult?.review) {
       const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
-      chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); row.textContent = item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`; card.append(row); });
+      chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); appendMarkdownInline(row, item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`); card.append(row); });
       if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
     }
     if (chapter.quiz_complete) {

@@ -4,12 +4,14 @@ from __future__ import annotations
 import math
 import os
 import threading
+import warnings
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
 from knowledge_graph import chunk_store
+from knowledge_graph.text import normalize_text
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[6]
@@ -127,6 +129,12 @@ def embed_many(texts: list[str]) -> list[list[float]]:
     """
     if not isinstance(texts, list) or not texts or any(not isinstance(text, str) or not text.strip() for text in texts):
         raise ValueError("Provide a non-empty list of non-blank texts to embed.")
+    texts = [normalize_text(text) for text in texts]
+    configured_model = LOCAL_EMBEDDING_MODEL if EMBEDDING_SOURCE == "local" else os.getenv("CLOUDFLARE_EMBEDDING_MODEL", "@cf/baai/bge-large-en-v1.5")
+    if EMBEDDING_SOURCE in {"local", "cloudflare"} and "bge-large-en" in configured_model.lower() and any(
+        any("\u0600" <= character <= "\u06ff" for character in text) for text in texts
+    ):
+        warnings.warn("The configured English embedding model may retrieve Persian text poorly; configure a multilingual 1024-dimensional model and rebuild embeddings.", stacklevel=2)
     if EMBEDDING_SOURCE == "local":
         return _local_embed_many(texts)
     if EMBEDDING_SOURCE == "gapgpt":

@@ -44,7 +44,7 @@
             <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms"></section>
             <div id="course-view" class="course-view" hidden></div>
             <div id="agent-messages" class="agent-messages" aria-live="polite" hidden><div class="agent-empty">Select a processed document, then send a question.</div></div>
-            <form id="agent-form" class="agent-form"><textarea id="agent-input" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
+            <form id="agent-form" class="agent-form"><textarea id="agent-input" dir="auto" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
           </section>
 
           <section class="upload-panel" aria-labelledby="upload-title">
@@ -67,7 +67,7 @@
                   if (!result.response.ok || !result.body.ok) throw new Error(result.body.error || 'Storage check failed.');
                   window.storageReady = true;
                   status.className = 'db-status ok';
-                  status.textContent = 'PostgreSQL + Neo4j connected';
+                  status.textContent = 'Storage + Neo4j connected';
                 } catch (error) {
                   status.className = 'db-status bad';
                   status.textContent = `Storage not ready: ${error.message}`;

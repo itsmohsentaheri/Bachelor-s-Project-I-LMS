@@ -21,31 +21,41 @@ def _fail(message: str) -> None:
 
 
 def main() -> None:
+    from dotenv import load_dotenv
+    load_dotenv()
+    from knowledge_graph.db import local_storage
     url = os.environ.get("DATABASE_URL", "").strip()
-    if not url:
+    if local_storage.enabled():
+        try:
+            with local_storage.connect() as conn:
+                conn.execute("SELECT 1").fetchone()
+        except Exception as exc:
+            _fail(f"Local database: {str(exc)[:160]}")
+    elif not url:
         try:
             from dotenv import load_dotenv
             load_dotenv()
         except ModuleNotFoundError:
             pass
         url = os.environ.get("DATABASE_URL", "").strip()
-    if not url:
+    if not local_storage.enabled() and not url:
         _fail("DATABASE_URL is not set.")
-    if not url.startswith(("postgresql://", "postgres://")):
+    if not local_storage.enabled() and not url.startswith(("postgresql://", "postgres://")):
         _fail("DATABASE_URL is not a PostgreSQL URL.")
 
     try:
         import psycopg
     except ModuleNotFoundError:
         _fail("Python dependency is missing: psycopg.")
-    try:
-        with psycopg.connect(url, connect_timeout=10) as conn:
-            conn.execute("SELECT 1").fetchone()
-    except psycopg.OperationalError as exc:
-        first = str(exc).strip().splitlines()[0] if str(exc).strip() else "connection failed"
-        _fail(f"Could not connect: {first[:160]}")
-    except psycopg.errors.InsufficientPrivilege:
-        _fail("The database user cannot access PostgreSQL.")
+    if not local_storage.enabled():
+        try:
+            with psycopg.connect(url, connect_timeout=10) as conn:
+                conn.execute("SELECT 1").fetchone()
+        except psycopg.OperationalError as exc:
+            first = str(exc).strip().splitlines()[0] if str(exc).strip() else "connection failed"
+            _fail(f"Could not connect: {first[:160]}")
+        except psycopg.errors.InsufficientPrivilege:
+            _fail("The database user cannot access PostgreSQL.")
 
     # The generated knowledge graph is stored in Neo4j — probe it too, so a
     # missing server is reported here instead of failing a 20-minute upload.
@@ -66,7 +76,7 @@ def main() -> None:
         first = str(exc).strip().splitlines()[0] if str(exc).strip() else "connection failed"
         _fail(f"Neo4j query failed: {first[:160]}")
 
-    print("ok: PostgreSQL and Neo4j are reachable")
+    print("ok: application storage and Neo4j are reachable")
 
 
 if __name__ == "__main__":

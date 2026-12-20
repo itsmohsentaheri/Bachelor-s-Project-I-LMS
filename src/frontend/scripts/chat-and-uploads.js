@@ -26,7 +26,8 @@ function renderAgentMessages() {
       const bubble = document.createElement('div');
       bubble.className = `agent-message ${message.role}`;
       const content = document.createElement('div');
-      content.textContent = message.content;
+      if (message.role === 'assistant') appendMarkdown(content, message.content);
+      else { content.textContent = message.content; setTextDirection(content, message.content); }
       bubble.append(content);
       if (message.role === 'user' && index === chat.messages.length - 1 && pendingChats.has(chat.id)) {
         const status = document.createElement('div');

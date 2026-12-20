@@ -341,3 +341,27 @@ def test_infer_objective_prompt_carries_evidence(tmp_path):
     assert seen["system"] is sx.OBJECTIVE_SYSTEM
     assert "engineering undergraduates" in seen["user"]   # the opening-page sample
     assert "- Signals Basics" in seen["user"]             # the headings
+
+
+def test_batch_pages_splits_oversized_pages_without_losing_text():
+    text = "متن فارسی و TCP " * 1000
+    batches = sx._batch_pages([(1, text)], budget=3000)
+    assert all(sum(len(part) for _, part in batch) <= 3000 for batch in batches)
+    assert "".join(part for batch in batches for _, part in batch) == text
+
+
+def test_persian_notes_use_smaller_excerpts(tmp_path, monkeypatch):
+    path = tmp_path / "persian.pdf"
+    path.write_bytes(b"pdf")
+    text = "آموزش شبکه های کامپیوتری و پروتکل TCP " * 200
+    monkeypatch.setattr(sx, "PdfReader", lambda _: type("Reader", (), {"pages": [object()]})())
+    monkeypatch.setattr(sx, "page_text", lambda *args: text)
+    seen = []
+    def fake_cached(cache, messages, system, response_model, generate):
+        seen.append((system, messages[0]["content"]))
+        return response_model(headings=["شبکه های کامپیوتری"]) if response_model is sx.ExcerptHeadings else response_model(roots=ROOTS[:6])
+    monkeypatch.setattr(sx, "_cached_llm", fake_cached)
+    assert len(sx.notes_headings(path, "شبکه")) == 6
+    excerpts = [message for system, message in seen if system is sx.EXCERPT_SYSTEM]
+    assert len(excerpts) > 1
+    assert all(len(message) < 3200 for message in excerpts)

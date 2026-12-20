@@ -8,10 +8,26 @@ import psycopg
 
 
 load_dotenv(Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])) / ".env")
+project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(project / "src" / "agent" / "gen_graph"))
+from knowledge_graph.db import local_storage
 
 
 def main():
     action, file_id, kind = sys.argv[1:4]
+    if local_storage.enabled():
+        with local_storage.connect() as connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS chat_files (file_id TEXT NOT NULL, kind TEXT NOT NULL, filename TEXT NOT NULL, contents BLOB NOT NULL, PRIMARY KEY (file_id, kind))")
+            if action == "put":
+                connection.execute("INSERT INTO chat_files (file_id, kind, filename, contents) VALUES (?, ?, ?, ?) ON CONFLICT (file_id, kind) DO UPDATE SET filename = excluded.filename, contents = excluded.contents", (file_id, kind, sys.argv[4], sys.stdin.buffer.read()))
+            elif action == "get":
+                row = connection.execute("SELECT filename, contents FROM chat_files WHERE file_id = ? AND kind = ?", (file_id, kind)).fetchone()
+                if row is None:
+                    raise FileNotFoundError("Saved file was not found")
+                filename, contents = row
+                sys.stdout.buffer.write(f"{filename.encode('utf-8').hex()}\n".encode("ascii"))
+                sys.stdout.buffer.write(contents)
+        return
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=10) as connection:
         if action == "put":
             filename = sys.argv[4]

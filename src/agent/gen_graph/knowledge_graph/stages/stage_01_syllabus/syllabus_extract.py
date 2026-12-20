@@ -32,6 +32,9 @@ from pathlib import Path
 from typing import Literal, Optional, Union
 
 from pypdf import PdfReader
+from knowledge_graph.pdf_text import page_text
+from knowledge_graph.language import detect_language
+from knowledge_graph.text import normalize_text
 
 from knowledge_graph.stages.stage_01_syllabus.syllabus import COURSES_DIR, parse_course_file
 from .syllabus_extract_prompts import (
@@ -70,6 +73,7 @@ FRONT_BACK_MATTER = {
     "colophon", "contents", "cover", "credits", "copyright", "dedication",
     "errata", "foreword", "front matter", "glossary", "index", "preface",
     "references", "series page", "title page", "table of contents",
+    "فهرست", "فهرست مطالب", "مقدمه", "پیشگفتار", "منابع", "نمایه",
 }
 
 
@@ -129,8 +133,8 @@ def _cached_llm(cache: Path, messages: list[dict], system: str, response_model, 
 def _norm_title(title: str) -> str:
     """Normalize a raw heading: strip numbering prefixes, dot leaders, page refs."""
     s = unicodedata.normalize("NFKD", title)
-    s = re.sub(r"^\s*(?:chapter|part|unit|lesson)\s+\d+\s*[:.\-)]?\s*", "", s, flags=re.I)
-    s = re.sub(r"^\s*\d+\s*[:.\-)]\s*", "", s)          # stray numbering left over
+    s = re.sub(r"^\s*(?:chapter|part|unit|lesson|فصل|بخش|درس)\s+\d+\s*[:.\-)،]?\s*", "", s, flags=re.I)
+    s = re.sub(r"^\s*\d+\s*[:.\-)،]\s*", "", s)
     s = re.sub(r"(?:\s*\.\s*){2,}\s*\d*\s*$", "", s)      # trailing dot leaders / page
     s = re.sub(r"[.\s]+$", "", s)
     return re.sub(r"\s+", " ", s).strip()
@@ -153,7 +157,7 @@ def filter_headings(raw: list[str]) -> list[str]:
         t = _norm_title(r)
         if len(t) < 3 or _is_matter(t):
             continue
-        if (k := t.lower()) in seen:
+        if (k := normalize_text(t)) in seen:
             continue
         seen.add(k)
         out.append(t)
@@ -230,16 +234,16 @@ def _toc_density(text: str) -> int:
     )
 
 
-def find_toc_pages(reader: PdfReader, scan_limit: int = SCAN_LIMIT) -> list[int]:
+def find_toc_pages(reader: PdfReader, scan_limit: int = SCAN_LIMIT, doc: Optional[Path] = None) -> list[int]:
     """Pages holding the printed TOC: the first page that announces itself as
     'Contents' (or whose head is full of TOC-style lines), plus the contiguous
     pages that keep looking like TOC."""
     n = len(reader.pages)
     start: Optional[int] = None
     for i in range(min(scan_limit, n)):
-        text = reader.pages[i].extract_text() or ""
+        text = page_text(reader.pages[i], doc, i) if doc else reader.pages[i].extract_text() or ""
         head = [l.strip() for l in text.splitlines() if l.strip()][:6]
-        if any(TOC_TITLE_LINE.match(l) for l in head):
+        if any(TOC_TITLE_LINE.match(l) or normalize_text(l) in {"فهرست", "فهرست مطالب"} for l in head):
             start = i
             break
         if _toc_density(text) >= 5:
@@ -250,9 +254,9 @@ def find_toc_pages(reader: PdfReader, scan_limit: int = SCAN_LIMIT) -> list[int]
 
     pages = [start]
     for i in range(start + 1, min(start + 6, n)):
-        text = reader.pages[i].extract_text() or ""
+        text = page_text(reader.pages[i], doc, i) if doc else reader.pages[i].extract_text() or ""
         head = [l.strip() for l in text.splitlines() if l.strip()][:6]
-        if _toc_density(text) >= 3 or any(TOC_TITLE_LINE.match(l) for l in head):
+        if _toc_density(text) >= 3 or any(TOC_TITLE_LINE.match(l) or normalize_text(l) in {"فهرست", "فهرست مطالب"} for l in head):
             pages.append(i)
         else:
             break
@@ -267,9 +271,9 @@ def textbook_headings(doc: Path, generate: Optional[GenerateFn] = None) -> list[
     if len(headings) >= MIN_ROOTS:
         return headings
 
-    toc_pages = find_toc_pages(reader)                         # step 2
+    toc_pages = find_toc_pages(reader, doc=doc)               # step 2
     if toc_pages:
-        toc_text = "\n".join((reader.pages[i].extract_text() or "") for i in toc_pages)
+        toc_text = "\n".join(page_text(reader.pages[i], doc, i) for i in toc_pages)
         headings = filter_headings(parse_toc_lines(toc_text))
         if len(headings) >= MIN_ROOTS:
             return headings
@@ -296,12 +300,16 @@ def _batch_pages(
 ) -> list[list[tuple[int, str]]]:
     """Group (page_no, text) into batches that fit the character budget."""
     batches, current, size = [], [], 0
-    for p in pages:
-        if current and size + len(p[1]) > budget:
-            batches.append(current)
-            current, size = [], 0
-        current.append(p)
-        size += len(p[1])
+    if budget < 1:
+        raise ValueError("The excerpt character budget must be positive.")
+    for page_number, text in pages:
+        for offset in range(0, len(text), budget):
+            part = text[offset:offset + budget]
+            if current and size + len(part) > budget:
+                batches.append(current)
+                current, size = [], 0
+            current.append((page_number, part))
+            size += len(part)
     if current:
         batches.append(current)
     return batches
@@ -319,13 +327,15 @@ def notes_headings(
 ) -> list[str]:
     """Every page is read; batched text is distilled into 6-10 roots."""
     reader = PdfReader(str(doc))
-    pages = [(i, reader.pages[i].extract_text() or "") for i in range(len(reader.pages))]
+    pages = [(i, page_text(reader.pages[i], doc, i)) for i in range(len(reader.pages))]
     if not any(t.strip() for _, t in pages):
         raise ValueError(
             "no extractable text in this PDF (scanned images need OCR first); "
             "cannot derive headings from lecture notes."
         )
 
+    if detect_language(text for _, text in pages) == "fa":
+        budget = min(budget, 3000)
     batches = _batch_pages(pages, budget)
     if len(batches) == 1:
         out = _cached_llm(
@@ -337,16 +347,20 @@ def notes_headings(
 
     heading_lists: list[list[str]] = []
     for i, batch in enumerate(batches):
+        excerpt = _render(batch)
+        fingerprint = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()[:12]
         out = _cached_llm(
-            _cache_path(doc, f"notes_excerpt_{i}"),
-            build_excerpt_messages(i, len(batches), _render(batch)),
+            _cache_path(doc, f"notes_excerpt_{i}_{fingerprint}"),
+            build_excerpt_messages(i, len(batches), excerpt),
             EXCERPT_SYSTEM, ExcerptHeadings, generate,
         )
         heading_lists.append(list(out.headings))
 
+    reduce_messages = build_roots_from_lists_messages(course_name, heading_lists)
+    reduce_fingerprint = hashlib.sha256(reduce_messages[0]["content"].encode("utf-8")).hexdigest()[:12]
     out = _cached_llm(
-        _cache_path(doc, "notes_reduce"),
-        build_roots_from_lists_messages(course_name, heading_lists),
+        _cache_path(doc, f"notes_reduce_{reduce_fingerprint}"),
+        reduce_messages,
         ROOTS_FROM_LISTS_SYSTEM, RootsOutput, generate,
     )
     return list(out.roots)
@@ -364,8 +378,8 @@ def consolidate(headings: list[str], doc: Path, generate: Optional[GenerateFn] =
 
 
 def _slugify(name: str) -> str:
-    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    s = re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+    s = normalize_text(name)
+    s = re.sub(r"[^\w]+", "_", s, flags=re.UNICODE).strip("_")
     return s or "course"
 
 
@@ -382,7 +396,7 @@ def infer_objective(
     """
     reader = PdfReader(str(doc))
     sample = "\n".join(
-        (reader.pages[i].extract_text() or "")
+        page_text(reader.pages[i], doc, i)
         for i in range(min(sample_pages, len(reader.pages)))
     )
     out = _cached_llm(

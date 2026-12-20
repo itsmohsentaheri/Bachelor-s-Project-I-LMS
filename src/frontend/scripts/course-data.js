@@ -414,7 +414,8 @@ function renderOnboarding() {
   for (const message of messages) {
     const bubble = document.createElement('div');
     bubble.className = `agent-message ${message.role}`;
-    bubble.textContent = message.content;
+    if (message.role === 'assistant') appendMarkdown(bubble, message.content);
+    else { bubble.textContent = message.content; setTextDirection(bubble, message.content); }
     log.append(bubble);
   }
   card.append(log);
@@ -428,7 +429,7 @@ function renderOnboarding() {
   if (onboardingState.status !== 'complete') {
     const form = document.createElement('div'); form.className = 'onboarding-form';
     const input = document.createElement('textarea');
-    input.rows = 2; input.maxLength = 2000; input.placeholder = 'Type your answer…'; input.disabled = courseBusy;
+    input.rows = 2; input.maxLength = 2000; input.dir = 'auto'; input.placeholder = 'Type your answer…'; input.disabled = courseBusy;
     const send = courseButton('Send answer', () => {
       const text = input.value.trim();
       if (text) onboardingAction('onboarding_reply', { message: text });
