@@ -1,0 +1,529 @@
+// I-LMS interface chrome: bilingual (English / Persian) UI strings plus theme
+// handling. This script loads FIRST, before every other frontend script, so
+// `t()` is available to all of them. Translation keys are the exact English
+// source strings; the Persian dictionary maps them to Persian text. Unknown
+// keys fall back to the English source, so a missing translation can never
+// break rendering. Placeholders use {name} tokens replaced from `vars`.
+
+const UI_LANGUAGE_STORAGE_KEY = 'lms-ui-language';
+const UI_THEME_STORAGE_KEY = 'lms-ui-theme';
+
+const PERSIAN_UI_STRINGS = {
+  // ── App shell ─────────────────────────────────────────────────────────────
+  "I-LMS · AI Learning Platform": "I-LMS · پلتفرم یادگیری هوشمند",
+  "AI Learning Workspace": "فضای یادگیری هوشمند",
+  "Workspace": "فضای کار",
+  "Files": "فایل‌ها",
+  "Graph": "گراف",
+  "Roadmap": "نقشه راه",
+  "Ready": "آماده",
+  "New chat": "گفت‌وگوی جدید",
+  "New file upload": "بارگذاری فایل جدید",
+  "Recent chats": "گفت‌وگوهای اخیر",
+  "Chats and messages are saved in this browser.": "گفت‌وگوها و پیام‌ها در همین مرورگر ذخیره می‌شوند.",
+  "Switch interface language": "تغییر زبان رابط کاربری",
+  "Toggle theme": "تغییر تم",
+
+  // ── Panels ───────────────────────────────────────────────────────────────
+  "Course roadmap": "نقشه راه دوره",
+  "Choose a document to see its atoms.": "برای دیدن اتم‌ها یک سند انتخاب کنید.",
+  "Knowledge graph": "گراف دانش",
+  "Select a processed document to inspect its topics and prerequisites.": "یک سند پردازش‌شده انتخاب کنید تا موضوعات و پیش‌نیازهایش را ببینید.",
+  "The selected document’s graph will appear here.": "گرافِ سند انتخاب‌شده اینجا نمایش داده می‌شود.",
+  "Uploads and downloadable results": "فایل‌های بارگذاری‌شده و نتایج قابل دانلود",
+  "{count} files": "{count} فایل",
+  "0 files": "۰ فایل",
+  "Files you upload will appear here.": "فایل‌هایی که بارگذاری می‌کنید اینجا ظاهر می‌شوند.",
+
+  // ── Agent chat ───────────────────────────────────────────────────────────
+  "Course": "دوره",
+  "Follow the roadmap for lessons and tests. Use chat when you need help.": "درس‌ها و آزمون‌ها را از نقشه راه دنبال کنید؛ هر وقت کمک خواستید از گفت‌وگو استفاده کنید.",
+  "Need help? Open chat": "کمک می‌خواهید؟ گفت‌وگو را باز کنید",
+  "Close chat": "بستن گفت‌وگو",
+  "Document": "سند",
+  "Choose a document": "انتخاب سند",
+  "Ask the agent to explain a topic…": "از ایجنت بخواهید موضوعی را توضیح دهد…",
+  "Send": "ارسال",
+  "Message for the agent": "پیام برای ایجنت",
+  "Document for agent chat": "سند گفت‌وگوی ایجنت",
+  "Select a processed document, then send a question.": "یک سند پردازش‌شده انتخاب کنید، بعد پرسش خود را بفرستید.",
+  "Ask a question about this document.": "درباره این سند پرسشی بپرسید.",
+  "Prompt sent · Waiting for a reply…": "پیام ارسال شد · در انتظار پاسخ…",
+  "The agent request failed.": "درخواست از ایجنت ناموفق بود.",
+  "The agent returned an empty response.": "ایجنت پاسخ خالی برگرداند.",
+  "Could not get an answer: {message}": "پاسخی دریافت نشد: {message}",
+  "Could not save chat history: {message}": "تاریخچه گفت‌وگو ذخیره نشد: {message}",
+
+  // ── Learning start ───────────────────────────────────────────────────────
+  "Do you already know anything about this course?": "از قبل چیزی درباره این دوره می‌دانید؟",
+  "Tell us where to begin. If you know some of it, take a short opening quiz. If it is new to you, skip the quiz and start learning.": "بگویید از کجا شروع کنیم. اگر بخشی از مطالب را می‌دانید، یک آزمون کوتاه آغازین بدهید؛ اگر برایتان تازه است، آزمون را رد کنید و مستقیم یادگیری را شروع کنید.",
+  "I know some of it · Take the first quiz": "بخشی از آن را می‌دانم · آزمون آغازین بده",
+  "I’m new to this · Skip the first quiz": "تازه‌کارم · آزمون آغازین را رد کن",
+
+  // ── Atom navigation ──────────────────────────────────────────────────────
+  "Course atoms": "اتم‌های دوره",
+  "Course atom navigation": "ناوبری اتم‌های دوره",
+  "All course atoms": "همه اتم‌های دوره",
+  "Full list": "فهرست کامل",
+  "Back to atoms": "بازگشت به اتم‌ها",
+  "Course progress · Onboarding": "پیشرفت دوره · آشناسازی",
+  "Atom {index} of {count}": "اتم {index} از {count}",
+  "Onboarding": "آشناسازی",
+  "Back to current atom": "بازگشت به اتم فعلی",
+  "Show more": "نمایش بیشتر",
+  "Show less": "نمایش کمتر",
+  "Open this atom": "باز کردن این اتم",
+  "Return to this atom": "بازگشت به این اتم",
+  "No learning objective is available.": "هدف یادگیری‌ای در دسترس نیست.",
+  "Status": "وضعیت",
+  "Topic": "موضوع",
+  "Type": "نوع",
+  "Estimated time": "زمان تخمینی",
+  "Estimated time: {minutes} min": "زمان تخمینی: {minutes} دقیقه",
+  "{minutes} min": "{minutes} دقیقه",
+  "Difficulty": "سختی",
+  "Difficulty: {difficulty}": "سختی: {difficulty}",
+  "Attempts": "تلاش‌ها",
+  "Score": "نمره",
+  "Prerequisites": "پیش‌نیازها",
+  "Prerequisites: {list}": "پیش‌نیازها: {list}",
+  "Leads to": "منجر به",
+  "Source chunks": "قطعات متن مبنا",
+  "Source chunks: {list}": "قطعات متن مبنا: {list}",
+  "Common misconceptions": "برداشت‌های نادرست رایج",
+  "None listed": "موردی ذکر نشده",
+  "Type: {type}": "نوع: {type}",
+
+  // ── Upload panel ─────────────────────────────────────────────────────────
+  "Upload a file": "بارگذاری فایل",
+  "Turn a PDF textbook or lecture notes into a structured course with lessons, tests, and a knowledge graph.": "کتاب درسی یا جزوه‌ای به‌صورت PDF را به دوره‌ای ساختارمند با درس‌ها، آزمون‌ها و گراف دانش تبدیل کنید.",
+  "PDF textbook or lecture notes": "کتاب درسی یا جزوه (PDF)",
+  "Choose a PDF": "انتخاب PDF",
+  "or drop it here": "یا آن را اینجا رها کنید",
+  "PDF files up to 20 MB": "فایل‌های PDF تا ۲۰ مگابایت",
+  "Document type": "نوع سند",
+  "Textbook": "کتاب درسی",
+  "Lecture notes": "جزوه",
+  "Output": "خروجی",
+  "Linear reading path": "مسیر مطالعه خطی",
+  "Course name": "نام دوره",
+  "e.g. Computer Networks": "مثلاً شبکه‌های کامپیوتری",
+  "Build knowledge graph": "ساخت گراف دانش",
+  "Build reading path": "ساخت مسیر مطالعه",
+  "Import an existing graph": "درون‌ریزی گراف موجود",
+  "CSV, JSON, or GraphML · up to 20 MB": "CSV، JSON یا GraphML · تا ۲۰ مگابایت",
+  "Preparing upload": "آماده‌سازی بارگذاری",
+  "Graph processing progress": "پیشرفت پردازش گراف",
+  "Waiting to start.": "در انتظار شروع.",
+  "The graph is stored in Neo4j; reading paths are downloaded as CSV.": "گراف در Neo4j ذخیره می‌شود؛ مسیر مطالعه به‌صورت CSV دانلود می‌شود.",
+  "Checking storage…": "در حال بررسی ذخیره‌سازی…",
+  "Storage + Neo4j connected": "ذخیره‌سازی و Neo4j متصل است",
+  "Storage not ready: {message}": "ذخیره‌سازی آماده نیست: {message}",
+  "Storage check timed out after 15 seconds.": "بررسی ذخیره‌سازی پس از ۱۵ ثانیه بی‌پاسخ ماند.",
+  "Storage check failed.": "بررسی ذخیره‌سازی ناموفق بود.",
+
+  // ── Graph view ───────────────────────────────────────────────────────────
+  "Choose a processed document in the agent chat first.": "ابتدا در گفت‌وگو یک سند پردازش‌شده انتخاب کنید.",
+  "Choose a processed document first.": "ابتدا یک سند پردازش‌شده انتخاب کنید.",
+  "Preparing topic names…": "در حال آماده‌سازی نام موضوعات…",
+  "Loading graph topics…": "در حال بارگذاری موضوعات گراف…",
+  "Retry": "تلاش دوباره",
+  "The graph could not be loaded.": "گراف بارگذاری نشد.",
+  "The graph request failed.": "درخواست گراف ناموفق بود.",
+  "Select a processed document to inspect its topics.": "یک سند پردازش‌شده انتخاب کنید تا موضوعاتش را ببینید.",
+  "The graph response did not contain any topics.": "پاسخ گراف هیچ موضوعی نداشت.",
+  "Graph is not available yet.": "گراف هنوز در دسترس نیست.",
+  "Back to topic names": "بازگشت به فهرست موضوعات",
+  "Open this atom in the course": "باز کردن این اتم در دوره",
+  "Untitled topic": "موضوع بی‌نام",
+  "This atom is not needed": "این اتم لازم نیست",
+  "Outside the learner’s requested scope.": "خارج از محدوده درخواستی فراگیر.",
+  "Prerequisite links": "پیوندهای پیش‌نیازی",
+  "{title} · {count} related links": "{title} · {count} پیوند مرتبط",
+  "{course} · {topicCount} topics · {linkCount} prerequisite links": "{course} · {topicCount} موضوع · {linkCount} پیوند پیش‌نیازی",
+  "{course} · {topicCount} topics · Select a topic for full details": "{course} · {topicCount} موضوع · برای جزئیات کامل یک موضوع را انتخاب کنید",
+  "The full graph could not be loaded.": "گراف کامل بارگذاری نشد.",
+
+  // ── Roadmap ──────────────────────────────────────────────────────────────
+  "Loading topic names in the background…": "نام موضوعات در پس‌زمینه بارگذاری می‌شود…",
+  "Loading atom names…": "در حال بارگذاری نام اتم‌ها…",
+  "{count} topics · Select a topic to load lessons and progress": "{count} موضوع · برای بارگذاری درس‌ها و پیشرفت، یک موضوع را انتخاب کنید",
+  "Open full course": "باز کردن دوره کامل",
+  "Preparing the atom list…": "در حال آماده‌سازی فهرست اتم‌ها…",
+  "The atom list could not be preloaded: {message}": "فهرست اتم‌ها پیش‌بارگذاری نشد: {message}",
+  "Retry loading atoms": "تلاش دوباره برای بارگذاری اتم‌ها",
+  "Loading full course…": "در حال بارگذاری دوره کامل…",
+  "Loading your course atoms…": "در حال بارگذاری اتم‌های دوره شما…",
+  "Choose a processed document to see its atoms.": "برای دیدن اتم‌ها، یک سند پردازش‌شده انتخاب کنید.",
+  "The roadmap could not be loaded.": "نقشه راه بارگذاری نشد.",
+  "Tell the agent about your goals to build a personalized roadmap.": "درباره اهدافتان به ایجنت بگویید تا نقشه راه شخصی شما ساخته شود.",
+  "Chapter {index} of {count} · {done}/{total} atoms complete": "فصل {index} از {count} · {done}/{total} اتم کامل شد",
+  "All chapters complete · {done}/{total} atoms": "همه فصل‌ها کامل شد · {done}/{total} اتم",
+  " · {count} skipped for your goals": " · {count} مورد برای اهداف شما نادیده گرفته شد",
+  "Chapter {index} · {title}": "فصل {index} · {title}",
+  " · chapter quiz due": " · آزمون فصل مانده است",
+  " · locked": " · قفل",
+  "Unit {order} · {title}": "واحد {order} · {title}",
+  " · plan may be stale": " · ممکن است طرح درسی قدیمی باشد",
+  "{done}/{total} atoms complete": "{done}/{total} اتم کامل شد",
+  "not started": "شروع نشده",
+  "complete": "کامل شد",
+  "needs review": "نیازمند مرور",
+  "in progress": "در جریان",
+  "not needed": "لازم نیست",
+  "Brief": "مختصر",
+  "Standard": "استاندارد",
+  "Deep": "عمیق",
+  "{count} concept": "{count} مفهوم",
+  "{count} concepts": "{count} مفهوم",
+  " · complete": " · کامل شد",
+
+  // ── Course notifications ──────────────────────────────────────────────
+  "Course window is ready for {name}.": "پنجره دوره برای {name} آماده است.",
+  "your course": "دوره شما",
+  "Full graph list is ready ({count} topics).": "فهرست کامل گراف آماده شد ({count} موضوع).",
+  "Roadmap is ready ({count} atoms).": "نقشه راه آماده شد ({count} اتم).",
+  "Course setup could not finish: {message}": "راه‌اندازی دوره کامل نشد: {message}",
+  "Course window is ready. Your goal-based roadmap is built from your onboarding answers.": "پنجره دوره آماده است. نقشه راهِ مبتنی بر اهدافتان از پاسخ‌های آشناسازی ساخته شده است.",
+  "Course window is ready. Answer the onboarding questions to build your goal-based roadmap.": "پنجره دوره آماده است. برای ساخت نقشه راه مبتنی بر اهداف، به پرسش‌های آشناسازی پاسخ دهید.",
+  "Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.": "پنجره دوره، فهرست گراف و نقشه راه آماده‌اند. برای شروع مشخص کنید چقدر از این مطالب می‌دانید.",
+  "Learning scope updated: {included} atoms included; {excluded} marked outside your scope.": "محدوده یادگیری به‌روز شد: {included} اتم وارد شد؛ {excluded} اتم خارج از محدوده شما علامت خورد.",
+  "Opening quiz complete. Preparing your onboarding questions.": "آزمون آغازین کامل شد؛ پرسش‌های آشناسازی آماده می‌شوند.",
+  "You chose to skip the opening quiz. The course is starting.": "آزمون آغازین را رد کردید؛ دوره شروع می‌شود.",
+  "Could not start the course: {message}": "شروع دوره ممکن نشد: {message}",
+  "Please complete onboarding before starting the course atoms.": "پیش از شروع اتم‌های دوره، آشناسازی را کامل کنید.",
+
+  // ── Onboarding ────────────────────────────────────────────────────────────
+  "Onboarding · shape your course": "آشناسازی · دوره‌تان را شکل دهید",
+  "Answer up to four questions to shape your roadmap, or finish whenever you are ready.": "برای شکل دادن نقشه راه، حداکثر به چهار پرسش پاسخ دهید؛ هر وقت آماده بودید، آن را پایان دهید.",
+  "Preparing the first question…": "در حال آماده‌سازی نخستین پرسش…",
+  "Starting onboarding…": "شروع آشناسازی…",
+  "Retry onboarding": "تلاش دوباره برای آشناسازی",
+  "Type your answer…": "پاسخ خود را بنویسید…",
+  "Send answer": "ارسال پاسخ",
+  "Finish and build my roadmap": "پایان و ساخت نقشه راه من",
+
+  // ── Quizzes and tests ────────────────────────────────────────────────────
+  "Quiz unavailable": "آزمون در دسترس نیست",
+  "Results · {score}%": "نتایج · {score}%",
+  "Question {index} of {count}": "پرسش {index} از {count}",
+  "Preparing questions from the full document…": "در حال آماده‌سازی پرسش‌ها از کل سند…",
+  "You scored {score}%": "نمره شما {score}% شد",
+  "Your answer: {selected} · Expected idea: {answer}": "پاسخ شما: {selected} · ایده موردانتظار: {answer}",
+  "Your answer: {selected} · Correct answer: {answer}": "پاسخ شما: {selected} · پاسخ درست: {answer}",
+  "Your answer: {selected} · Correct: {answer}": "پاسخ شما: {selected} · درست: {answer}",
+  "Download {name}": "دانلود {name}",
+  "Return to the course": "بازگشت به دوره",
+  "Continue to the atoms": "ادامه به اتم‌ها",
+  "Explain your answer…": "پاسخ خود را توضیح دهید…",
+  "Your answer": "پاسخ شما",
+  "Write your explanation…": "توضیح خود را بنویسید…",
+  "Answer to question {index}": "پاسخ به پرسش {index}",
+  "Previous": "قبلی",
+  "Next": "بعدی",
+  "Finish quiz": "پایان آزمون",
+  "Reviewing…": "در حال بررسی…",
+  "Opening quiz is ready. Finish it to start the course.": "آزمون آغازین آماده است. برای شروع دوره آن را کامل کنید.",
+  "The quiz request failed.": "درخواست آزمون ناموفق بود.",
+  "The roadmap request failed.": "درخواست نقشه راه ناموفق بود.",
+  "Write your answer…": "پاسخ خود را بنویسید…",
+  "Chapter {index} quiz · {count} questions": "آزمون فصل {index} · {count} پرسش",
+  "From the book": "از خودِ کتاب",
+  "Generated from the book text": "تولیدشده از متن کتاب",
+  "Submit chapter quiz": "ثبت آزمون فصل",
+  "Chapter {index} complete. Pass the chapter quiz to unlock the next chapter.": "فصل {index} کامل شد. برای باز شدن فصل بعد، آزمون فصل را پاس کنید.",
+  "Start chapter quiz": "شروع آزمون فصل",
+  "Chapter quiz score: {score}%": "نمره آزمون فصل: {score}%",
+  "Score at least 80% to unlock the next chapter.": "برای باز شدن فصل بعد دست‌کم ۸۰٪ بگیرید.",
+  "Score at least 80% to complete this atom. Review the explanation and retest.": "برای کامل شدن این اتم دست‌کم ۸۰٪ بگیرید. توضیح را مرور کنید و دوباره آزمون بدهید.",
+  "Start chapter {index}: {title}": "شروع فصل {index}: {title}",
+  "Atom test · {count} questions": "آزمون اتم · {count} پرسش",
+  "Submit test": "ثبت آزمون",
+  "Submit topic answer": "ثبت پاسخ موضوع",
+  "Submit placement test": "ثبت آزمون تعیین سطح",
+  "Take chapter test": "شرکت در آزمون فصل",
+  "Check known topics one by one": "بررسی موضوعات دانسته‌شده، یکی‌یکی",
+  "Check next topic": "بررسی موضوع بعدی",
+  "Take final quiz": "شرکت در آزمون پایانی",
+  "Download final-quiz.md": "دانلود final-quiz.md",
+  "Test attempt {index} · Score: {score}%": "تلاش {index} · نمره: {score}%",
+
+  // ── Socratic flow ────────────────────────────────────────────────────────
+  "Socratic learning · Question {index} of {count}": "یادگیری سقراطی · پرسش {index} از {count}",
+  "Explain your thinking. Your tutor will ask a follow-up, then score your understanding.": "استدلال خود را توضیح دهید. مدرس یک پرسش پیگیرانه می‌پرسد و سپس فهم شما را ارزیابی می‌کند.",
+  "Tutor · Question {index}": "مدرس · پرسش {index}",
+  "You": "شما",
+  "Tutor · Follow-up": "مدرس · پیگیری",
+  "You · Reflection": "شما · بازاندیشی",
+  "Score · {score}%": "نمره · {score}%",
+  "You · Your previous answer": "شما · پاسخ پیشین شما",
+  "Tutor · Feedback": "مدرس · بازخورد",
+  "Thanks for sharing your reasoning.": "ممنون که استدلالتان را گفتید.",
+  "Tutor · Follow-up question": "مدرس · پرسش پیگیری",
+  "What evidence supports your answer?": "چه شواهدی از پاسخ شما پشتیبانی می‌کند؟",
+  "Tutor · Question": "مدرس · پرسش",
+  "Explain this idea in your own words.": "این ایده را با کلمات خودتان توضیح دهید.",
+  "Your Socratic answer": "پاسخ سقراطی شما",
+  "Switch to standard test": "تغییر به آزمون استاندارد",
+  "Finish Socratic assessment": "پایان ارزیابی سقراطی",
+  "Continue": "ادامه",
+
+  // ── Unit course view ─────────────────────────────────────────────────────
+  "Chapter {chapter} · Unit {unit} of {count} · {status}": "فصل {chapter} · واحد {unit} از {count} · {status}",
+  "Optional enrichment": "تقویتی اختیاری",
+  "This teaching plan may be out of date; your progress is preserved.": "این طرح آموزشی ممکن است قدیمی باشد؛ پیشرفت شما حفظ شده است.",
+  "Teaching units: {units}/{total} completed · Learning atoms: {atoms}/{atomTotal} mastered": "واحدهای آموزشی: {units} از {total} کامل شد · اتم‌های یادگیری: {atoms} از {atomTotal} فراگرفته شد",
+  "Concepts in this unit": "مفاهیم این واحد",
+  "Teach this unit": "آموزش این واحد",
+  "Teach this atom": "آموزش این اتم",
+  "Rework · explain again": "تدریس مجدد · توضیح دوباره",
+  "Standard test": "آزمون استاندارد",
+  "Retake standard test": "آزمون استاندارد مجدد",
+  "Socratic test": "آزمون سقراطی",
+  "Explain this concept more": "توضیح بیشتر این مفهوم",
+  "Start interactive lesson": "شروع درس تعاملی",
+  "Teaching language": "زبان تدریس",
+  "Next atom: {title}": "اتم بعدی: {title}",
+
+  // ── Placement ────────────────────────────────────────────────────────────
+  "Check what you already know": "بررسی دانسته‌های پیشین",
+  "Placement is available for material you said you already know during onboarding.": "برای مطالبی که در آشناسازی گفته‌اید از قبل می‌دانید، آزمون تعیین سطح در دسترس است.",
+  "Chapter test: {score}%. Check each topic to find what to study.": "آزمون فصل: {score}%. هر موضوع را بررسی کنید تا معلوم شود چه چیزی باید بخوانید.",
+  "Topic check: {title}": "بررسی موضوع: {title}",
+  "Study and pass the regular test for “{title}” before the next topic check.": "پیش از بررسی موضوع بعد، درس «{title}» را بخوانید و آزمون معمول آن را پاس کنید.",
+  "Chapter test: {score}%. Continue studying this chapter.": "آزمون فصل: {score}%. مطالعه این فصل را ادامه دهید.",
+  "Placement complete. This chapter is complete and the next chapter is unlocked.": "تعیین سطح کامل شد. این فصل کامل است و فصل بعد باز شده است.",
+
+  // ── Main course view ──────────────────────────────────────────────────────
+  "No atoms are available in this graph.": "اتمی در این گراف در دسترس نیست.",
+  "Working on your course…": "در حال کار روی دوره شما…",
+  "Your tutor is thinking…": "مدرس در حال اندیشیدن…",
+  "Starting your course…": "در حال شروع دوره شما…",
+  "Loading the course atoms…": "در حال بارگذاری اتم‌های دوره…",
+  "Chapter {chapter} · Atom {atom} of {count} · {status}": "فصل {chapter} · اتم {atom} از {count} · {status}",
+  "Stages 2–3 · Atom {atom} of {count} · {status}": "مرحله ۲–۳ · اتم {atom} از {count} · {status}",
+  "Your plan focuses on: {goals}": "طرح شما روی این‌ها متمرکز است: {goals}",
+  "Skipped {count} atoms that do not serve your goals: {titles}": "{count} اتم که به اهداف شما کمک نمی‌کرد نادیده گرفته شد: {titles}",
+  "Finish the previous chapter’s quiz to unlock this chapter.": "برای باز شدن این فصل، آزمون فصل پیشین را کامل کنید.",
+  "Build teaching plan": "ساخت طرح آموزشی",
+  "Final quiz complete. Your final-quiz.md is available below.": "آزمون پایانی کامل شد. فایل final-quiz.md در پایین در دسترس است.",
+  "All atoms complete. Take the final agent quiz.": "همه اتم‌ها کامل شد. آزمون پایانی ایجنت را بدهید.",
+
+  // ── Lesson rendering ─────────────────────────────────────────────────────
+  "Lesson": "درس",
+  "Explanation": "توضیح",
+  "Section": "بخش",
+  "Examples": "مثال‌ها",
+  "Worked examples": "مثال‌های حل‌شده",
+  "Common mistakes": "خطاهای رایج",
+  "Summary": "خلاصه",
+  "Key takeaways": "نکات کلیدی",
+  "Extra explanation": "توضیح تکمیلی",
+  "Key points": "نکات مهم",
+  "Example: {example}": "مثال: {example}",
+  "Practice: {practice}": "تمرین: {practice}",
+  "Answer: {answer}": "پاسخ: {answer}",
+  "Teaches: {atoms}": "آموزش: {atoms}",
+  "Sources: {refs}": "منابع: {refs}",
+  "Page {page}": "صفحه {page}",
+
+  // ── Interactive lessons (English branch) ──────────────────────────────────
+  "Pending submission storage is unavailable.": "ذخیره‌سازی پاسخ در انتظار در دسترس نیست.",
+  "A previous submission has an unknown outcome. Retry it or explicitly discard it before continuing.": "سرنوشت یک ارسال قبلی نامشخص است. پیش از ادامه، آن را دوباره ارسال یا صریحاً حذف کنید.",
+  "Retry pending submission": "ارسال دوباره پاسخ در انتظار",
+  "Discard pending submission": "حذف پاسخ در انتظار",
+  "Write your answer or question": "پاسخ یا پرسش خود را بنویسید",
+  "Submit answer": "ارسال پاسخ",
+  "Ask for clarification": "درخواست توضیح بیشتر",
+  "Interactive lesson complete. Take the concept test next.": "درس تعاملی کامل شد. اکنون آزمون مفهوم را بدهید.",
+  "Reload the lesson before continuing.": "پیش از ادامه، درس را دوباره بارگذاری کنید.",
+  "A previous submission is pending. Retry it or explicitly discard it before starting another.": "یک ارسال قبلی در انتظار است. پیش از ارسال جدید، آن را دوباره ارسال یا حذف کنید.",
+  "The pending submission is no longer available. Reload the lesson.": "ارسال در انتظار دیگر موجود نیست؛ درس را دوباره بارگذاری کنید.",
+  "Interactive submissions require browser Web Locks for safe retry across tabs.": "ارسال‌های تعاملی برای تلاش مجدد امن میان تب‌ها به Web Locks مرورگر نیاز دارند.",
+
+  // ── Uploads and processing ───────────────────────────────────────────────
+  "Choose a PDF file smaller than 20 MB.": "یک فایل PDF کوچک‌تر از ۲۰ مگابایت انتخاب کنید.",
+  "Graph files must be smaller than 20 MB.": "فایل گراف باید کوچک‌تر از ۲۰ مگابایت باشد.",
+  "Importing graph…": "در حال درون‌ریزی گراف…",
+  "Validating the graph and publishing it to Neo4j…": "در حال اعتبارسنجی گراف و انتشار آن در Neo4j…",
+  "The running server does not have the graph import route yet. Restart the LMS backend, then try again.": "سرورِ در حال اجرا هنوز مسیر درون‌ریزی گراف را ندارد. بک‌اند LMS را دوباره راه‌اندازی کنید و مجدد تلاش کنید.",
+  "The server returned an unexpected response ({status}).": "سرور پاسخ غیرمنتظره‌ای داد ({status}).",",
+  "The graph import failed.": "درون‌ریزی گراف ناموفق بود.",
+  "Graph imported": "گراف درون‌ریزی شد",
+  "Imported {nodes} nodes and {edges} edges.": "{nodes} گره و {edges} یال درون‌ریزی شد.",
+  " Removed {count} cycle-forming link.": " {count} پیوند چرخه‌ساز حذف شد.",
+  " Removed {count} cycle-forming links.": " {count} پیوند چرخه‌ساز حذف شد.",
+  " The graph is ready in the agent, quiz, and graph view.": " گراف در ایجنت، آزمون و نمای گراف آماده است.",
+  "Could not save the uploaded PDF.": "ذخیره PDF بارگذاری‌شده ممکن نشد.",
+  "Could not save {name}: {message}": "ذخیره {name} ممکن نشد: {message}",
+  "Could not retain {name} on the server: {message}": "نگه‌داشتن {name} روی سرور ممکن نشد: {message}",
+  "Ready to process": "آماده پردازش",
+  "Processing": "در حال پردازش",
+  "Uploading PDF": "بارگذاری PDF",
+  "Sending the PDF to the server.": "ارسال PDF به سرور.",
+  "Uploading PDF: {loaded} of {total}.": "بارگذاری PDF: {loaded} از {total}.",
+  "Enter a course name before processing.": "پیش از پردازش، نام دوره را وارد کنید.",
+  "The storage is not ready yet — fix the status message above before building the {mode}.": "ذخیره‌سازی هنوز آماده نیست — پیش از ساخت {mode}، پیام وضعیت بالا را برطرف کنید.",
+  "Preparing file…": "در حال آماده‌سازی فایل…",
+  "The saved PDF is missing. Upload it again to process it.": "PDF ذخیره‌شده پیدا نشد؛ برای پردازش، دوباره آن را بارگذاری کنید.",
+  "Building…": "در حال ساخت…",
+  "Processing has started. Progress and the current stage are shown below.": "پردازش آغاز شد. پیشرفت و مرحله فعلی در پایین نمایش داده می‌شود.",
+  "Processing failed ({status}).": "پردازش ناموفق بود ({status}).",",
+  "The server connection was lost while processing the PDF.": "اتصال به سرور هنگام پردازش PDF قطع شد.",
+  "PDF processing was cancelled.": "پردازش PDF لغو شد.",
+  "Could not save the CSV: {message}": "ذخیره CSV ممکن نشد: {message}",
+  "Ready to download": "آماده دانلود",
+  "Failed": "ناموفق",
+  "Interrupted": "قطع‌شده",
+  "Interrupted — process again": "قطع شد — دوباره پردازش کنید",
+  "Processing was interrupted. Process the saved file again.": "پردازش قطع شد. فایل ذخیره‌شده را دوباره پردازش کنید.",
+  "This file matches a previous upload. Resuming from its saved progress.": "این فایل با یک بارگذاری قبلی یکسان است؛ از پیشرفت ذخیره‌شده ادامه می‌دهیم.",
+  "Linear course ready. Start teaching from the roadmap.": "دوره خطی آماده شد. تدریس را از نقشه راه شروع کنید.",
+  "Graph saved to Neo4j and CSV is ready.": "گراف در Neo4j ذخیره شد و CSV آماده است.",
+  "Linear course ready. Download the reading path CSV from the file list, then follow the roadmap.": "دوره خطی آماده است. CSV مسیر مطالعه را از فهرست فایل‌ها دانلود کنید و نقشه راه را دنبال کنید.",
+  "Graph stored in Neo4j. Download the CSV from the file list.": "گراف در Neo4j ذخیره شد. CSV را از فهرست فایل‌ها دانلود کنید.",
+  "reading path": "مسیر مطالعه",
+  "knowledge graph": "گراف دانش",
+  "graph": "گراف",
+  "1 file": "یک فایل",
+  "PDF selected. Build its {mode} when ready.": "PDF انتخاب شد. هر وقت آماده بودید {mode} آن را بسازید.",
+  "Reading path CSV": "CSV مسیر مطالعه",
+  "Graph stored in Neo4j + CSV": "گراف در Neo4j + CSV",
+  "Source PDF": "PDF مبدا",
+  "Result file unavailable": "فایل نتیجه در دسترس نیست",
+  "Source file unavailable": "فایل مبدا در دسترس نیست",
+  "Download original": "دانلود نسخه اصلی",
+  "Download": "دانلود",
+  "Download process log": "دانلود گزارش فرایند",
+  "The saved original is missing from this browser.": "نسخه اصلی ذخیره‌شده در این مرورگر نیست.",
+  "The saved CSV is missing. Process the source file again.": "CSV ذخیره‌شده نیست؛ فایل مبدا را دوباره پردازش کنید.",
+  "Learner assessment · quiz report": "ارزیابی فراگیر · گزارش آزمون",
+  "Final course assessment": "ارزیابی پایانی دوره",
+  "Saved document · available to agent": "سند ذخیره‌شده · در دسترس ایجنت",
+  "Imported graph · available to agent": "گراف درون‌ریزی‌شده · در دسترس ایجنت",
+
+  // ── Errors ───────────────────────────────────────────────────────────────
+  "Something needs your attention": "چیزی نیاز به توجه شما دارد",
+  "Dismiss notification": "بستن اعلان",
+  "No document selected yet. Upload a PDF or choose a processed document to start your course.": "هنوز سندی انتخاب نشده است. برای شروع دوره، یک PDF بارگذاری کنید یا یک سند پردازش‌شده انتخاب کنید.",
+  "No chats yet. Upload a PDF to begin.": "هنوز گفت‌وگویی نیست. برای شروع، یک PDF بارگذاری کنید.",
+  "An unexpected error occurred.": "خطای غیرمنتظره‌ای رخ داد."
+};
+
+function interpolateUITemplate(value, vars) {
+  if (!vars) return value;
+  let result = value;
+  for (const name of Object.keys(vars)) {
+    result = result.split('{' + name + '}').join(String(vars[name]));
+  }
+  return result;
+}
+
+window.t = function translateUI(key, vars) {
+  if (typeof key !== 'string') return String(key ?? '');
+  let value = key;
+  if (window.uiLanguage === 'fa' && Object.prototype.hasOwnProperty.call(PERSIAN_UI_STRINGS, key)) {
+    value = PERSIAN_UI_STRINGS[key];
+  }
+  return interpolateUITemplate(value, vars);
+};
+
+function storedUILanguage() {
+  try {
+    const stored = localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
+    if (stored === 'fa' || stored === 'en') return stored;
+  } catch (error) { /* storage can be unavailable in private contexts */ }
+  return null;
+}
+
+function browserUILanguage() {
+  const languages = typeof navigator !== 'undefined' && Array.isArray(navigator.languages) && navigator.languages.length
+    ? navigator.languages : (typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : []);
+  for (const language of languages) {
+    if (/^fa\b|^fa-/i.test(language)) return 'fa';
+    if (/^en\b|^en-/i.test(language)) return 'en';
+  }
+  return 'en';
+}
+
+function applyStaticUITranslations(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  for (const node of scope.querySelectorAll('[data-i18n]')) {
+    node.textContent = window.t(node.getAttribute('data-i18n'));
+  }
+  for (const node of scope.querySelectorAll('[data-i18n-placeholder]')) {
+    node.setAttribute('placeholder', window.t(node.getAttribute('data-i18n-placeholder')));
+  }
+  for (const node of scope.querySelectorAll('[data-i18n-aria-label]')) {
+    node.setAttribute('aria-label', window.t(node.getAttribute('data-i18n-aria-label')));
+  }
+  for (const node of scope.querySelectorAll('[data-i18n-title]')) {
+    node.setAttribute('title', window.t(node.getAttribute('data-i18n-title')));
+  }
+}
+
+function applyUILanguageChrome() {
+  const isPersian = window.uiLanguage === 'fa';
+  document.documentElement.lang = isPersian ? 'fa' : 'en';
+  document.documentElement.dir = isPersian ? 'rtl' : 'ltr';
+  document.title = window.t('I-LMS · AI Learning Platform');
+  const languageToggle = document.getElementById('language-toggle');
+  if (languageToggle) {
+    const label = languageToggle.querySelector('.language-toggle-label');
+    if (label) label.textContent = isPersian ? 'فا' : 'EN';
+    languageToggle.setAttribute('aria-label', window.t('Switch interface language'));
+    languageToggle.setAttribute('title', window.t('Switch interface language'));
+  }
+  const themeToggle = document.getElementById('theme-toggle');
+  if (themeToggle) {
+    themeToggle.setAttribute('aria-label', window.t('Toggle theme'));
+    themeToggle.setAttribute('title', window.t('Toggle theme'));
+  }
+  applyStaticUITranslations(document);
+}
+
+window.setUILanguage = function setUILanguage(language) {
+  const next = language === 'fa' ? 'fa' : 'en';
+  const changed = next !== window.uiLanguage;
+  window.uiLanguage = next;
+  try { localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, next); } catch (error) { /* ignore */ }
+  applyUILanguageChrome();
+  if (changed) {
+    document.dispatchEvent(new CustomEvent('uilanguagechange', { detail: { language: next } }));
+  }
+  return next;
+};
+
+window.setUITheme = function setUITheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  window.uiTheme = next;
+  try { localStorage.setItem(UI_THEME_STORAGE_KEY, next); } catch (error) { /* ignore */ }
+  document.documentElement.dataset.theme = next;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', next === 'dark' ? '#0b0f1c' : '#eef1f8');
+  return next;
+};
+
+(function initializeUIChrome() {
+  window.uiLanguage = storedUILanguage() || browserUILanguage();
+  let theme = null;
+  try {
+    const stored = localStorage.getItem(UI_THEME_STORAGE_KEY);
+    if (stored === 'dark' || stored === 'light') theme = stored;
+  } catch (error) { /* ignore */ }
+  if (!theme) {
+    const darkQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    theme = darkQuery && darkQuery.matches ? 'dark' : 'light';
+  }
+  window.setUITheme(theme);
+  window.setUILanguage(window.uiLanguage);
+
+  const languageToggle = document.getElementById('language-toggle');
+  if (languageToggle) languageToggle.addEventListener('click', () => {
+    window.setUILanguage(window.uiLanguage === 'fa' ? 'en' : 'fa');
+  });
+  const themeToggle = document.getElementById('theme-toggle');
+  if (themeToggle) themeToggle.addEventListener('click', () => {
+    window.setUITheme(window.uiTheme === 'dark' ? 'light' : 'dark');
+  });
+})();
