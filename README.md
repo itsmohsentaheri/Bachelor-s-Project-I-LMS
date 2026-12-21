@@ -73,6 +73,17 @@ book passages. Legacy chunks without verified provenance are not assumed to be
 document evidence. See [`docs/process_flow.md`](docs/process_flow.md) for the
 session and source-validation details.
 
+If a unit reports that no verified instructional source is available, check
+that its PDF was processed successfully and that its stored chunks contain
+document provenance and page numbers. Retrieval failures can also prevent
+passages from being found; check the server logs for chunk retrieval or search
+errors. A saved insufficient-source draft may need to be reworked after the
+source problem is resolved.
+
+Lessons and assessment feedback render Markdown and mathematical notation,
+including mixed Persian and English text. The browser uses locally bundled
+Marked, KaTeX, and DOMPurify assets; no CDN is required for rendering.
+
 **Knowledge-graph onboarding**
 
 Knowledge-graph courses start with an adaptive interview instead of an opening
@@ -197,6 +208,12 @@ default Java is newer. Then set `NEO4J_URI=bolt://localhost:7687`,
 running.
 
 ## Tests
+
+Run the browser rendering tests after installing their development dependency:
+
+```bash
+cd src/frontend && npm ci && npm test
+```
 
 Run the tutor tests from the repository root:
 

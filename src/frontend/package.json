@@ -1,0 +1,10 @@
+{
+  "name": "bachelor-lms-frontend",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

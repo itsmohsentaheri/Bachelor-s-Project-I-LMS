@@ -158,6 +158,23 @@ function createRequestHandler(dependencies) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end('Method not allowed');
     let pathname;
     try { pathname = decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end('Bad request'); }
+    if (pathname.startsWith('/vendor/')) {
+      if (!root) return res.writeHead(404).end('Not found');
+      const vendorRoot = path.resolve(root, '..', '..', 'frontend', 'vendor');
+      const file = path.resolve(vendorRoot, pathname.slice('/vendor/'.length));
+      if (!file.startsWith(vendorRoot + path.sep)) return res.writeHead(404).end('Not found');
+      try {
+        const contents = await fs.readFile(file);
+        res.writeHead(200, {
+          'Content-Type': types[path.extname(file)] || 'application/octet-stream',
+          'Cache-Control': 'public, max-age=86400'
+        });
+        res.end(req.method === 'HEAD' ? undefined : contents);
+      } catch {
+        res.writeHead(404).end('Not found');
+      }
+      return;
+    }
     const relative = publicFiles.get(pathname);
     if (!relative) return res.writeHead(404).end('Not found');
     const file = path.resolve(root, relative);

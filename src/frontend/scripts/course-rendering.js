@@ -1,8 +1,373 @@
-﻿function setTextDirection(element, text) {
-  const value = String(text ?? '');
-  element.dir = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(value) ? 'rtl'
-    : /\p{L}/u.test(value) ? 'ltr' : 'rtl';
+const PERSIAN_LETTER_CLASS = '\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3\\u06FA-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF';
+const PERSIAN_LETTER_GLOBAL = new RegExp(`[${PERSIAN_LETTER_CLASS}]`, 'gu');
+const LATIN_LETTER_GLOBAL = /[A-Za-z]/g;
+const PERSIAN_RUN_SOURCE = `[${PERSIAN_LETTER_CLASS}](?:[${PERSIAN_LETTER_CLASS}\\u200c]+)*`;
+const TECHNICAL_CORE_SOURCE = '[A-Za-z0-9][A-Za-z0-9_./:+#%@~^=\\[\\]{}|&<>*,-]*[%°]?';
+const TECHNICAL_ATOM_SOURCE = `(?:\\(${TECHNICAL_CORE_SOURCE}\\)|${TECHNICAL_CORE_SOURCE}\\(${TECHNICAL_CORE_SOURCE}\\)|${TECHNICAL_CORE_SOURCE})`;
+const TECHNICAL_RUN_SOURCE = `${TECHNICAL_ATOM_SOURCE}(?: ${TECHNICAL_ATOM_SOURCE})*`;
+
+function stripNonDirectionalMarkdown(text) {
+  return String(text ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/\$\$[\s\S]*?\$\$/g, ' ')
+    .replace(/\\\[[\s\S]*?\\\]/g, ' ')
+    .replace(/\\\([\s\S]*?\\\)/g, ' ')
+    .replace(/\$[^$\n]*\$/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_~`-]/g, ' ');
+}
+
+function detectTextLanguage(text) {
+  const value = stripNonDirectionalMarkdown(text);
+  const persian = (value.match(PERSIAN_LETTER_GLOBAL) || []).length;
+  const latin = (value.match(LATIN_LETTER_GLOBAL) || []).length;
+  if (!persian && !latin) return null;
+  if (persian && persian >= latin) return 'fa';
+  return latin ? 'en' : 'fa';
+}
+
+function detectDirection(text, fallback = 'ltr') {
+  const language = detectTextLanguage(text);
+  if (language === 'fa') return 'rtl';
+  if (language === 'en') return 'ltr';
+  return fallback;
+}
+
+function detectMixedDirection(text, contextDirection = 'ltr') {
+  const value = stripNonDirectionalMarkdown(text);
+  const persian = (value.match(PERSIAN_LETTER_GLOBAL) || []).length;
+  const latin = (value.match(LATIN_LETTER_GLOBAL) || []).length;
+  if (persian && latin) return contextDirection === 'rtl' ? 'rtl' : 'ltr';
+  if (persian) return 'rtl';
+  if (latin) return 'ltr';
+  return contextDirection === 'rtl' ? 'rtl' : 'ltr';
+}
+
+function setTextDirection(element, text, fallback = 'auto') {
+  const language = detectTextLanguage(text);
+  element.dir = language === 'fa' ? 'rtl' : language === 'en' ? 'ltr' : fallback;
   element.classList.add('bidi-text');
+  return element.dir;
+}
+
+function setDocumentLanguage(language) {
+  const lang = language === 'fa' ? 'fa' : 'en';
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+  }
+  return lang;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sanitizeUrl(value) {
+  const url = String(value ?? '').trim();
+  if (!url) return '';
+  return /^(?:https?:|mailto:|tel:|\/|#|\.{1,2}\/)/i.test(url) ? url : '';
+}
+
+function normalizeFormulaSource(value) {
+  let source = String(value ?? '').trim();
+  const wrappers = [
+    /^\$\$([\s\S]*)\$\$$/,
+    /^\\\[([\s\S]*)\\\]$/,
+    /^\\\(([\s\S]*)\\\)$/,
+    /^\$([\s\S]*)\$$/,
+  ];
+  for (const wrapper of wrappers) {
+    if (wrapper.test(source)) {
+      source = source.replace(wrapper, '$1').trim();
+      break;
+    }
+  }
+  return source;
+}
+
+function compactFormulaText(value) {
+  return String(value ?? '')
+    .replace(/\\(?:left|right|displaystyle|textstyle)\b/g, '')
+    .replace(/\s+/g, '');
+}
+
+function contentContainsFormula(content, formula) {
+  const normalized = normalizeFormulaSource(formula);
+  if (!normalized) return false;
+  const contentText = String(content ?? '');
+  const contentNormalized = contentText.replace(/\s+/g, ' ');
+  const formulaNormalized = normalized.replace(/\s+/g, ' ');
+  const escaped = escapeRegExp(formulaNormalized);
+  const patterns = [
+    new RegExp(`\\$\\$\\s*${escaped}\\s*\\$\\$`),
+    new RegExp(`\\\\\\[\\s*${escaped}\\s*\\\\\\]`),
+    new RegExp(`\\\\\\(\\s*${escaped}\\s*\\\\\\)`),
+    new RegExp(`(?:^|\\n)\\s*(?:[-*+]\\s+)?\\$?\\s*${escaped}\\s*\\$?\\s*(?:$|\\n)`),
+  ];
+  if (patterns.some(pattern => pattern.test(contentNormalized))) return true;
+  const contentCompact = compactFormulaText(contentText);
+  const formulaCompact = compactFormulaText(normalized);
+  if (formulaCompact.length < 6) return false;
+  const compactPattern = new RegExp(`(?:\\$\\$|\\\\\\[|\\\\\\(|\\$)\\s*${escapeRegExp(formulaCompact)}\\s*(?:\\$\\$|\\\\\\]|\\\\\\)|\\$)`);
+  return compactPattern.test(contentCompact);
+}
+
+function isExplicitCodeFormula(value) {
+  const source = String(value ?? '').trim();
+  return /^```[\s\S]*```$/.test(source) || /^`[^`]+`$/.test(source);
+}
+
+const blockMathExtension = {
+  name: 'blockMath',
+  level: 'block',
+  start(src) {
+    const match = /(?:^|\n)(\$\$|\\\[)/.exec(src);
+    return match ? match.index + match[0].indexOf(match[1]) : undefined;
+  },
+  tokenizer(src) {
+    let match = /^\$\$([\s\S]*?)\$\$[ \t]*(?:\n+|$)/.exec(src);
+    if (match) return { type: 'blockMath', raw: match[0], text: match[1].trim() };
+    match = /^\\\[([\s\S]*?)\\\][ \t]*(?:\n+|$)/.exec(src);
+    if (match) return { type: 'blockMath', raw: match[0], text: match[1].trim() };
+    return undefined;
+  },
+  renderer(token) {
+    return renderBlockMathHtml(token.text);
+  },
+};
+
+const inlineMathExtension = {
+  name: 'inlineMath',
+  level: 'inline',
+  start(src) {
+    return src.search(/\$|\\\(|\\\[/);
+  },
+  tokenizer(src) {
+    let match = /^\\\(([\s\S]*?)\\\)/.exec(src);
+    if (match) return { type: 'inlineMath', raw: match[0], text: match[1].trim(), display: false };
+    match = /^\\\[([\s\S]*?)\\\]/.exec(src);
+    if (match) return { type: 'inlineMath', raw: match[0], text: match[1].trim(), display: true };
+    match = /^\$\$([\s\S]*?)\$\$/.exec(src);
+    if (match) return { type: 'inlineMath', raw: match[0], text: match[1].trim(), display: true };
+    match = /^\$(?!\s)((?:\\.|[^$\n])*?\S)\$(?!\d)/.exec(src);
+    if (match) return { type: 'inlineMath', raw: match[0], text: match[1].trim(), display: false };
+    return undefined;
+  },
+  renderer(token) {
+    return renderInlineMathHtml(token.text, Boolean(token.display));
+  },
+};
+
+let markdownEngine = null;
+
+function getMarkedEngine() {
+  if (markdownEngine) return markdownEngine;
+  const markedLib = globalThis.marked;
+  if (!markedLib) throw new Error('Markdown renderer is not loaded.');
+  const engine = new markedLib.Marked({ gfm: true, breaks: false, pedantic: false });
+  engine.use({
+    renderer: {
+      html(token) { return escapeHtml(token.text); },
+      code(token) {
+        const language = String(token.lang || '').trim().split(/\s+/)[0].replace(/[^A-Za-z0-9_+-]/g, '');
+        const className = language ? ` class="language-${escapeHtml(language)}"` : '';
+        return `<pre class="lesson-code" dir="ltr"><code${className} dir="ltr">${escapeHtml(token.text)}</code></pre>`;
+      },
+      codespan(token) {
+        return `<code class="inline-code" dir="ltr">${escapeHtml(token.text)}</code>`;
+      },
+      link(token) {
+        const href = sanitizeUrl(token.href);
+        const text = this.parser.parseInline(token.tokens);
+        if (!href) return text;
+        const title = token.title ? ` title="${escapeHtml(token.title)}"` : '';
+        return `<a href="${escapeHtml(href)}"${title} dir="auto">${text}</a>`;
+      },
+      image(token) {
+        const src = sanitizeUrl(token.href);
+        if (!src) return escapeHtml(token.text || '');
+        const alt = escapeHtml(token.text || '');
+        const title = token.title ? ` title="${escapeHtml(token.title)}"` : '';
+        return `<img src="${escapeHtml(src)}" alt="${alt}"${title}>`;
+      },
+    },
+    extensions: [blockMathExtension, inlineMathExtension],
+  });
+  markdownEngine = engine;
+  return engine;
+}
+
+function renderMathHtml(expression, display, asSpan) {
+  const source = String(expression ?? '').trim();
+  const katexLib = globalThis.katex;
+  if (!katexLib) {
+    return '<span class="math-error" dir="ltr" role="note">[Math renderer unavailable]</span>';
+  }
+  try {
+    const html = katexLib.renderToString(source, {
+      displayMode: Boolean(display),
+      throwOnError: true,
+      strict: 'ignore',
+      output: 'htmlAndMathml',
+    });
+    const tag = asSpan ? 'span' : 'div';
+    const className = display ? 'math-expression math-display' : 'math-expression math-inline';
+    return `<${tag} class="${className}" dir="ltr">${html}</${tag}>`;
+  } catch (error) {
+    return `<span class="math-error" dir="ltr" role="note" data-math-error="${escapeHtml(error.message || '')}">[Invalid math expression]</span>`;
+  }
+}
+
+function renderBlockMathHtml(expression) {
+  return renderMathHtml(expression, true, false);
+}
+
+function renderInlineMathHtml(expression, display) {
+  return renderMathHtml(expression, display, true);
+}
+
+function sanitizeRenderedHtml(html) {
+  const withoutAnnotations = String(html).replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/gi, '');
+  const purifier = globalThis.DOMPurify;
+  if (!purifier) return `<p dir="auto">${escapeHtml(withoutAnnotations)}</p>`;
+  return purifier.sanitize(withoutAnnotations, {
+    USE_PROFILES: { html: true, mathMl: true, svg: true },
+    ADD_ATTR: ['dir', 'lang', 'role', 'aria-hidden', 'aria-label', 'data-math-error'],
+    ALLOW_DATA_ATTR: true,
+  });
+}
+
+function collectDirectionalText(node, skipNestedLists = false) {
+  if (!node) return '';
+  if (node.nodeType === 3) return node.nodeValue || '';
+  if (node.nodeType !== 1) return '';
+  const tag = node.tagName.toLowerCase();
+  if (['code', 'pre', 'math', 'script', 'style', 'svg', 'bdi'].includes(tag)) return '';
+  if (skipNestedLists && (tag === 'ul' || tag === 'ol')) return '';
+  if (node.classList && (node.classList.contains('katex') || node.classList.contains('math-expression'))) return '';
+  let text = '';
+  for (const child of node.childNodes) text += collectDirectionalText(child, skipNestedLists);
+  return text;
+}
+
+function applyBlockDirections(container, fallbackDirection) {
+  const blockSelector = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, ul, ol, table';
+  for (const block of container.querySelectorAll(blockSelector)) {
+    const text = collectDirectionalText(block, block.tagName.toLowerCase() === 'li');
+    const tag = block.tagName.toLowerCase();
+    const table = (tag === 'td' || tag === 'th') ? block.closest('table') : null;
+    const direction = table
+      ? detectMixedDirection(text, table.getAttribute('dir') || fallbackDirection)
+      : detectDirection(text, fallbackDirection);
+    if (direction === 'rtl' || direction === 'ltr') {
+      block.setAttribute('dir', direction);
+      block.setAttribute('lang', direction === 'rtl' ? 'fa' : 'en');
+    }
+  }
+  for (const math of container.querySelectorAll('math')) math.setAttribute('dir', 'ltr');
+  for (const link of container.querySelectorAll('a')) {
+    if (!link.hasAttribute('dir')) link.setAttribute('dir', 'auto');
+  }
+  for (const table of container.querySelectorAll('table')) {
+    if (table.parentElement && table.parentElement.classList.contains('table-scroll')) continue;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-scroll';
+    wrapper.dir = table.getAttribute('dir') || fallbackDirection || 'auto';
+    table.replaceWith(wrapper);
+    wrapper.append(table);
+  }
+}
+
+function splitBidiSegments(text, blockDirection) {
+  const pattern = new RegExp(blockDirection === 'rtl' ? TECHNICAL_RUN_SOURCE : PERSIAN_RUN_SOURCE, 'g');
+  const segments = [];
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > cursor) segments.push({ text: text.slice(cursor, match.index), isolate: false });
+    segments.push({
+      text: match[0],
+      isolate: true,
+      dir: blockDirection === 'rtl' ? 'ltr' : 'rtl',
+    });
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < text.length) segments.push({ text: text.slice(cursor), isolate: false });
+  return segments;
+}
+
+function wrapBidiTextNodes(root, fallbackDirection) {
+  if (typeof document.createTreeWalker !== 'function') return;
+  const walker = document.createTreeWalker(root, 4, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent) return 2;
+      const tag = parent.tagName.toLowerCase();
+      if (['code', 'pre', 'math', 'script', 'style', 'svg', 'bdi'].includes(tag)) return 2;
+      if (parent.closest('.katex, .math-expression, .math-display, .math-inline')) return 2;
+      if (!node.nodeValue || !node.nodeValue.trim()) return 2;
+      return 1;
+    },
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const directionHost = node.parentElement?.closest('[dir]');
+    const blockDirection = directionHost?.getAttribute('dir') || fallbackDirection;
+    if (blockDirection !== 'rtl' && blockDirection !== 'ltr') continue;
+    const segments = splitBidiSegments(node.nodeValue, blockDirection);
+    if (!segments.some(segment => segment.isolate)) continue;
+    const fragment = document.createDocumentFragment();
+    for (const segment of segments) {
+      if (segment.isolate) {
+        const bdi = document.createElement('bdi');
+        bdi.dir = segment.dir;
+        bdi.textContent = segment.text;
+        fragment.append(bdi);
+      } else {
+        fragment.append(document.createTextNode(segment.text));
+      }
+    }
+    node.replaceWith(fragment);
+  }
+}
+
+function appendMarkdown(parent, markdown) {
+  const source = String(markdown ?? '');
+  if (!source.trim()) return;
+  const engine = getMarkedEngine();
+  const sanitized = sanitizeRenderedHtml(engine.parse(source));
+  const container = document.createElement('div');
+  container.innerHTML = sanitized;
+  const fallbackDirection = detectDirection(source, 'ltr');
+  applyBlockDirections(container, fallbackDirection);
+  wrapBidiTextNodes(container, fallbackDirection);
+  parent.append(...Array.from(container.childNodes));
+}
+
+function appendMarkdownInline(parent, text) {
+  const source = String(text ?? '');
+  setTextDirection(parent, source);
+  if (!source.trim()) return;
+  const engine = getMarkedEngine();
+  const sanitized = sanitizeRenderedHtml(engine.parseInline(source));
+  const container = document.createElement('div');
+  container.innerHTML = sanitized;
+  const fallbackDirection = parent.dir === 'rtl' ? 'rtl' : parent.dir === 'ltr' ? 'ltr' : detectDirection(source, 'ltr');
+  applyBlockDirections(container, fallbackDirection);
+  wrapBidiTextNodes(container, fallbackDirection);
+  parent.append(...Array.from(container.childNodes));
 }
 
 function depthLabel(depth) {
@@ -10,282 +375,178 @@ function depthLabel(depth) {
 }
 
 function appendLines(parent, title, lines) {
-  if (!Array.isArray(lines) || !lines.length) return;
-  const heading = document.createElement('h4'); heading.textContent = title; parent.append(heading);
+  const items = Array.isArray(lines)
+    ? lines
+    : typeof lines === 'string'
+      ? lines.split(/\r?\n/).filter(line => line.trim())
+      : [];
+  if (!items.length) return;
+  const heading = document.createElement('h4');
+  setTextDirection(heading, title);
+  heading.textContent = title;
+  parent.append(heading);
   const list = document.createElement('ul');
-  for (const line of lines) { const item = document.createElement('li'); appendMarkdownInline(item, line); list.append(item); }
+  setTextDirection(list, items.join(' '));
+  for (const line of items) {
+    const item = document.createElement('li');
+    setTextDirection(item, line);
+    appendMarkdown(item, line);
+    list.append(item);
+  }
   parent.append(list);
-}
-
-function mathElement(name, content = '') {
-  const element = document.createElementNS('http://www.w3.org/1998/Math/MathML', name);
-  if (content) element.textContent = content;
-  return element;
-}
-
-function appendMathExpression(parent, expression, display) {
-  const source = String(expression || '');
-  const symbols = {
-    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ',
-    lambda: 'λ', mu: 'μ', pi: 'π', rho: 'ρ', sigma: 'σ', phi: 'φ', omega: 'ω',
-    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Omega: 'Ω',
-    times: '×', cdot: '·', div: '÷', pm: '±', le: '≤', leq: '≤', ge: '≥', geq: '≥',
-    neq: '≠', approx: '≈', in: '∈', notin: '∉', to: '→', rightarrow: '→', leftarrow: '←',
-    infinity: '∞', partial: '∂', infty: '∞', degree: '°', percent: '%',
-    sum: '∑', prod: '∏', int: '∫', ldots: '…', cdots: '⋯', dots: '…',
-  };
-  const greekCommands = new Set([
-    'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'theta', 'lambda', 'mu', 'pi',
-    'rho', 'sigma', 'phi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Pi',
-    'Sigma', 'Phi', 'Omega',
-  ]);
-  let position = 0;
-  const skipSpace = () => { while (/\s/.test(source[position] || '') && position < source.length) position += 1; };
-  const readRawGroup = () => {
-    skipSpace();
-    if (source[position] !== '{') return source[position++] || '';
-    position += 1;
-    const start = position;
-    let depth = 1;
-    while (position < source.length && depth) {
-      if (source[position] === '{') depth += 1;
-      else if (source[position] === '}') depth -= 1;
-      position += 1;
-    }
-    return source.slice(start, Math.max(start, position - 1));
-  };
-  const parseGroup = () => {
-    skipSpace();
-    if (source[position] !== '{') return parseAtom();
-    position += 1;
-    const group = parseSequence(true);
-    if (source[position] === '}') position += 1;
-    return group;
-  };
-  const parseAtom = () => {
-    skipSpace();
-    if (position >= source.length) return mathElement('mrow');
-    const character = source[position++];
-    if (character === '{') {
-      const group = parseSequence(true);
-      if (source[position] === '}') position += 1;
-      return group;
-    }
-    if (character === '\\') {
-      const command = source.slice(position).match(/^[A-Za-z]+/)?.[0];
-      if (!command) {
-        const escaped = source[position++] || '\\';
-        return mathElement('+-=*/(),.[]'.includes(escaped) ? 'mo' : 'mi', escaped);
-      }
-      position += command.length;
-      if (command === 'frac' || command === 'dfrac' || command === 'tfrac') {
-        const fraction = mathElement('mfrac'); fraction.append(parseGroup(), parseGroup()); return fraction;
-      }
-      if (command === 'sqrt') {
-        skipSpace();
-        if (source[position] === '[') {
-          position += 1; const indexStart = position;
-          while (position < source.length && source[position] !== ']') position += 1;
-          const index = source.slice(indexStart, position); if (source[position] === ']') position += 1;
-          const root = mathElement('mroot'); root.append(parseGroup(), parseMathText(index)); return root;
-        }
-        const root = mathElement('msqrt'); root.append(parseGroup()); return root;
-      }
-      if (command === 'text' || command === 'mbox' || command === 'operatorname') {
-        return mathElement('mtext', readRawGroup());
-      }
-      if (command === 'mathrm' || command === 'mathbf' || command === 'mathit') {
-        const node = parseGroup();
-        node.setAttribute('mathvariant', command === 'mathrm' ? 'normal' : command === 'mathbf' ? 'bold' : 'italic');
-        return node;
-      }
-      if (command === 'left' || command === 'right' || command === 'displaystyle' || command === 'textstyle') return parseAtom();
-      if (command === ',') { const space = mathElement('mspace'); space.setAttribute('width', '.167em'); return space; }
-      if (command === ';') { const space = mathElement('mspace'); space.setAttribute('width', '.278em'); return space; }
-      if (command === '!') { const space = mathElement('mspace'); space.setAttribute('width', '-.167em'); return space; }
-      if (symbols[command]) return mathElement(greekCommands.has(command) ? 'mi' : 'mo', symbols[command]);
-      if (/^(sin|cos|tan|log|ln|lim|max|min)$/.test(command)) return mathElement('mi', command);
-      return mathElement('mi', `\\${command}`);
-    }
-    if (/\d/.test(character)) {
-      const rest = source.slice(position).match(/^\d*(?:\.\d+)?/)?.[0] || '';
-      position += rest.length; return mathElement('mn', character + rest);
-    }
-    if (/[A-Za-z]/.test(character)) return mathElement('mi', character);
-    if (character === ' ') return mathElement('mspace');
-    return mathElement('mo', character);
-  };
-  const parseSequence = (stopAtBrace = false) => {
-    const row = mathElement('mrow');
-    while (position < source.length) {
-      skipSpace();
-      if (position >= source.length || (stopAtBrace && source[position] === '}')) break;
-      let base = parseAtom();
-      let subscript = null, superscript = null;
-      while (position < source.length && (source[position] === '_' || source[position] === '^')) {
-        const marker = source[position++];
-        const script = parseGroup();
-        if (marker === '_') subscript = script; else superscript = script;
-      }
-      if (subscript && superscript) {
-        const scripted = mathElement('msubsup'); scripted.append(base, subscript, superscript); base = scripted;
-      } else if (subscript) {
-        const scripted = mathElement('msub'); scripted.append(base, subscript); base = scripted;
-      } else if (superscript) {
-        const scripted = mathElement('msup'); scripted.append(base, superscript); base = scripted;
-      }
-      row.append(base);
-    }
-    return row.childNodes.length === 1 ? row.firstChild : row;
-  };
-  const parseMathText = (value) => {
-    const group = mathElement('mn', value);
-    return group;
-  };
-
-  const math = mathElement('math');
-  math.setAttribute('display', display ? 'block' : 'inline');
-  math.setAttribute('dir', 'ltr');
-  math.classList.add('math-expression');
-  math.append(parseSequence());
-  parent.append(math);
-}
-
-function appendMarkdownStyledText(parent, text) {
-  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_)/g;
-  let cursor = 0;
-  for (const match of String(text).matchAll(pattern)) {
-    if (match.index > cursor) parent.append(document.createTextNode(text.slice(cursor, match.index)));
-    const token = match[0];
-    let node;
-    if (token.startsWith('**') || token.startsWith('__')) {
-      node = document.createElement('strong'); node.textContent = token.slice(2, -2);
-    } else if (token.startsWith('`')) {
-      node = document.createElement('code'); node.dir = 'ltr'; node.textContent = token.slice(1, -1);
-    } else {
-      node = document.createElement('em'); node.textContent = token.slice(1, -1);
-    }
-    parent.append(node);
-    cursor = match.index + token.length;
-  }
-  if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
-}
-
-function appendMarkdownInline(parent, text) {
-  const source = String(text || '');
-  setTextDirection(parent, source);
-  const pattern = /`[^`\n]+`|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|(?<!\\)\$\$([\s\S]*?)\$\$|(?<!\\)\$(?!\s|\$)([^$\n]*?\S)(?<!\\)\$(?!\d)/g;
-  let cursor = 0;
-  for (const match of source.matchAll(pattern)) {
-    if (match.index > cursor) appendMarkdownStyledText(parent, source.slice(cursor, match.index));
-    if (match[0].startsWith('`')) {
-      appendMarkdownStyledText(parent, match[0]);
-    } else {
-      const display = match[1] !== undefined || match[3] !== undefined;
-      appendMathExpression(parent, match[1] ?? match[2] ?? match[3] ?? match[4], display);
-    }
-    cursor = match.index + match[0].length;
-  }
-  if (cursor < source.length) appendMarkdownStyledText(parent, source.slice(cursor));
-}
-
-function appendMarkdown(parent, markdown) {
-  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
-  const isBlockStart = (line) => /^(#{1,6}\s|\s*[-*+]\s+|\s*\d+\.\s+|>\s?|```|---+\s*$)/.test(line);
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index];
-    if (!line.trim()) { index += 1; continue; }
-    if (line.startsWith('```')) {
-      index += 1;
-      const code = [];
-      while (index < lines.length && !lines[index].startsWith('```')) code.push(lines[index++]);
-      if (index < lines.length) index += 1;
-      const pre = document.createElement('pre'); const body = document.createElement('code');
-      pre.dir = 'ltr'; body.textContent = code.join('\n'); pre.append(body); parent.append(pre); continue;
-    }
-    const heading = line.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      const element = document.createElement(`h${Math.min(6, Math.max(2, heading[1].length + 1))}`);
-      appendMarkdownInline(element, heading[2]); parent.append(element); index += 1; continue;
-    }
-    if (/^\s*[-*+]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
-      const ordered = /^\s*\d+\.\s+/.test(line);
-      const list = document.createElement(ordered ? 'ol' : 'ul');
-      while (index < lines.length && (ordered ? /^\s*\d+\.\s+/ : /^\s*[-*+]\s+/).test(lines[index])) {
-        const item = document.createElement('li');
-        appendMarkdownInline(item, lines[index++].replace(/^\s*(?:[-*+]|\d+\.)\s+/, ''));
-        list.append(item);
-      }
-      setTextDirection(list, list.textContent);
-      parent.append(list); continue;
-    }
-    if (/^>\s?/.test(line)) {
-      const quote = document.createElement('blockquote');
-      while (index < lines.length && /^>\s?/.test(lines[index])) {
-        const paragraph = document.createElement('p');
-        appendMarkdownInline(paragraph, lines[index++].replace(/^>\s?/, ''));
-        quote.append(paragraph);
-      }
-      parent.append(quote); continue;
-    }
-    if (/^---+\s*$/.test(line)) { parent.append(document.createElement('hr')); index += 1; continue; }
-    const paragraph = document.createElement('p');
-    const parts = [];
-    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) parts.push(lines[index++].trim());
-    if (!parts.length) { parts.push(lines[index++].trim()); }
-    appendMarkdownInline(paragraph, parts.join(' ')); parent.append(paragraph);
-  }
 }
 
 function lessonMarkdown(content, title) {
   const text = String(content || '').trim();
   if (!text) return '';
-  if (/^(?:#{1,6}\s|\s*[-*+]\s+|\s*\d+\.\s+)/m.test(text)) return text;
+  if (/^(?:#{1,6}\s|\s*[-*+]\s+|\s*\d+\.\s+|>\s?|```|\$\$|\\\[|\|.*\|)/m.test(text)) return text;
   return `# ${title || 'Lesson'}\n\n## Explanation\n\n${text}`;
+}
+
+function collectLessonText(lesson) {
+  if (!lesson) return '';
+  if (typeof lesson === 'string') return lesson;
+  const parts = [lesson.title, lesson.introduction, lesson.markdown, lesson.content, lesson.explanation, lesson.summary];
+  for (const key of ['worked_examples', 'common_mistakes', 'key_takeaways']) {
+    const value = lesson[key];
+    if (Array.isArray(value)) parts.push(...value);
+    else if (typeof value === 'string') parts.push(value);
+  }
+  for (const section of lesson.sections || []) {
+    parts.push(section.title, section.content);
+    const examples = section.examples;
+    if (Array.isArray(examples)) parts.push(...examples);
+    else if (typeof examples === 'string') parts.push(examples);
+  }
+  return parts.filter(Boolean).join('\n');
+}
+
+function detectLessonLanguage(lesson) {
+  if (lesson && typeof lesson === 'object' && ['fa', 'en'].includes(lesson.teaching_language)) {
+    return lesson.teaching_language;
+  }
+  return detectTextLanguage(collectLessonText(lesson)) || 'en';
+}
+
+function appendFormulaCode(parent, formula) {
+  let code = String(formula ?? '').trim();
+  const fence = /^```[^\n]*\n?([\s\S]*?)```$/.exec(code);
+  if (fence) code = fence[1];
+  else code = code.replace(/^`([\s\S]*)`$/, '$1');
+  const pre = document.createElement('pre');
+  pre.className = 'lesson-formula-code';
+  pre.dir = 'ltr';
+  const body = document.createElement('code');
+  body.dir = 'ltr';
+  body.textContent = code.replace(/\n$/, '');
+  pre.append(body);
+  parent.append(pre);
+}
+
+function appendDisplayMath(parent, expression, extraClass = '') {
+  const source = normalizeFormulaSource(expression);
+  const container = document.createElement('div');
+  container.className = `math-expression math-display${extraClass ? ` ${extraClass}` : ''}`;
+  container.dir = 'ltr';
+  container.lang = 'en';
+  const katexLib = globalThis.katex;
+  if (!katexLib) {
+    container.classList.add('math-error');
+    container.textContent = '[Math renderer unavailable]';
+    container.dataset.mathSource = source;
+    parent.append(container);
+    return;
+  }
+  try {
+    katexLib.render(source, container, {
+      displayMode: true,
+      throwOnError: true,
+      strict: 'ignore',
+      output: 'htmlAndMathml',
+    });
+    for (const annotation of container.querySelectorAll('annotation')) annotation.remove();
+    for (const math of container.querySelectorAll('math')) math.setAttribute('dir', 'ltr');
+  } catch (error) {
+    container.classList.add('math-error');
+    container.textContent = '[Invalid math expression]';
+    container.dataset.mathSource = source;
+    container.title = error.message || 'Invalid math expression';
+  }
+  parent.append(container);
+}
+
+function appendSectionFormulas(parent, section) {
+  const raw = section?.formulas;
+  const formulas = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? (raw.includes('\\begin') || raw.includes('$$') || raw.includes('\\[') ? [raw] : raw.split(/\r?\n/))
+      : [];
+  if (!formulas.length) return;
+  const content = String(section?.content || '');
+  const container = document.createElement('div');
+  container.className = 'lesson-formulas';
+  const seen = new Set();
+  for (const rawFormula of formulas) {
+    const formula = String(rawFormula ?? '').trim();
+    if (!formula) continue;
+    if (contentContainsFormula(content, formula)) continue;
+    const normalized = normalizeFormulaSource(formula);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    if (isExplicitCodeFormula(formula)) {
+      appendFormulaCode(container, formula);
+    } else {
+      appendDisplayMath(container, formula, 'lesson-formula');
+    }
+  }
+  if (container.childNodes.length) parent.append(container);
 }
 
 function renderLesson(card, lesson) {
   if (!lesson) return;
+  const language = detectLessonLanguage(lesson);
+  setDocumentLanguage(language);
+  const box = document.createElement('div');
+  box.className = 'course-lesson lesson-structured';
+  box.lang = language;
+  box.dir = language === 'fa' ? 'rtl' : 'ltr';
   if (typeof lesson === 'string') {
-    const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
     appendMarkdown(box, lessonMarkdown(lesson, 'Lesson')); card.append(box); return;
   }
+  if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
+    const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.dir = 'auto'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
+  }
   if (lesson.format === 'plain' || lesson.format === 'markdown') {
-    const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
-    if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
-      const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
-    }
-    const content = lesson.markdown || lesson.sections?.[0]?.content || '';
+    const content = lesson.markdown || lesson.content || lesson.sections?.[0]?.content || '';
     appendMarkdown(box, lessonMarkdown(content, lesson.title)); card.append(box); return;
   }
-  const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
-  if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
-    const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
-  }
   if (lesson.introduction) appendMarkdown(box, lesson.introduction);
-  for (const section of lesson.sections || []) {
+  const sections = Array.isArray(lesson.sections) ? lesson.sections : [];
+  for (const section of sections) {
     const sec = document.createElement('section'); sec.className = 'lesson-section';
     const title = document.createElement('h4'); appendMarkdownInline(title, section.title || 'Section'); sec.append(title);
     if (Array.isArray(section.atom_ids) && section.atom_ids.length) {
-      const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.textContent = `Teaches: ${section.atom_ids.join(', ')}`; sec.append(meta);
+      const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.dir = 'ltr'; meta.textContent = `Teaches: ${section.atom_ids.join(', ')}`; sec.append(meta);
     }
     appendMarkdown(sec, section.content || '');
-    if (Array.isArray(section.formulas) && section.formulas.length) {
-      const formula = document.createElement('pre'); formula.className = 'lesson-formula'; formula.dir = 'ltr'; formula.textContent = section.formulas.join('\n'); sec.append(formula);
-    }
+    appendSectionFormulas(sec, section);
     appendLines(sec, 'Examples', section.examples);
     if (Array.isArray(section.source_refs) && section.source_refs.length) {
-      const src = document.createElement('div'); src.className = 'lesson-sources'; src.textContent = `Sources: ${section.source_refs.join(', ')}`; sec.append(src);
+      const src = document.createElement('div'); src.className = 'lesson-sources'; src.dir = 'auto'; src.textContent = `Sources: ${section.source_refs.join(', ')}`; sec.append(src);
     }
     box.append(sec);
+  }
+  if (!sections.length) {
+    const fallbackContent = lesson.content || lesson.markdown || lesson.explanation || '';
+    if (fallbackContent) appendMarkdown(box, fallbackContent);
   }
   appendLines(box, 'Worked examples', lesson.worked_examples);
   appendLines(box, 'Common mistakes', lesson.common_mistakes);
   appendLines(box, 'Summary', lesson.summary);
   appendLines(box, 'Key takeaways', lesson.key_takeaways);
   if (Array.isArray(lesson.sources) && lesson.sources.length) {
-    const src = document.createElement('div'); src.className = 'lesson-sources';
+    const src = document.createElement('div'); src.className = 'lesson-sources'; src.dir = 'auto';
     src.textContent = `Sources: ${lesson.sources.map(item => item.ref || `Page ${item.page}`).join(', ')}`;
     box.append(src);
   }
@@ -294,13 +555,13 @@ function renderLesson(card, lesson) {
 
 function renderExpansion(card, expansion) {
   const box = document.createElement('div'); box.className = 'course-lesson lesson-structured';
-  const heading = document.createElement('h4'); heading.textContent = 'Extra explanation'; box.append(heading);
-  if (expansion.introduction) { const intro = document.createElement('p'); appendMarkdownInline(intro, expansion.introduction); box.append(intro); }
+  const heading = document.createElement('h4'); setTextDirection(heading, 'Extra explanation'); heading.textContent = 'Extra explanation'; box.append(heading);
+  if (expansion.introduction) appendMarkdown(box, expansion.introduction);
   appendLines(box, 'Key points', expansion.key_points);
-  if (expansion.example) { const example = document.createElement('p'); appendMarkdownInline(example, `Example: ${expansion.example}`); box.append(example); }
-  if (expansion.practice) { const practice = document.createElement('p'); appendMarkdownInline(practice, `Practice: ${expansion.practice}`); box.append(practice); }
-  if (expansion.answer) { const answer = document.createElement('p'); appendMarkdownInline(answer, `Answer: ${expansion.answer}`); box.append(answer); }
-  if (expansion.content) { const content = document.createElement('p'); appendMarkdownInline(content, expansion.content); box.append(content); }
+  if (expansion.example) appendMarkdown(box, `Example: ${expansion.example}`);
+  if (expansion.practice) appendMarkdown(box, `Practice: ${expansion.practice}`);
+  if (expansion.answer) appendMarkdown(box, `Answer: ${expansion.answer}`);
+  if (expansion.content) appendMarkdown(box, expansion.content);
   card.append(box);
 }
 
@@ -349,7 +610,7 @@ function appendChapterQuiz(card, chapter) {
   if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
   if (chapterResult?.review) {
     const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
-    chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); appendMarkdownInline(row, item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`); card.append(row); });
+    chapterResult.review.forEach((item, index) => { const row = document.createElement('div'); row.className = 'quiz-review-row'; appendMarkdown(row, item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`); card.append(row); });
     if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
   }
   if (chapter.quiz_complete) {
@@ -454,12 +715,15 @@ function renderUnitCourse(atom, chapter, unit) {
   const interactive = unit.interactive;
   if (interactive) {
     const tutor = document.createElement('section'); tutor.className = 'course-lesson lesson-structured';
-    tutor.dir = interactive.language === 'fa' ? 'rtl' : 'ltr';
     const fa = interactive.language === 'fa';
+    tutor.dir = fa ? 'rtl' : 'ltr';
+    tutor.lang = fa ? 'fa' : 'en';
+    setDocumentLanguage(fa ? 'fa' : 'en');
     const progress = document.createElement('p');
     progress.textContent = `${fa ? 'پیشرفت درس' : 'Lesson progress'}: ${Math.min(interactive.section_index + 1, interactive.section_count)}/${interactive.section_count}`;
+    setTextDirection(progress, progress.textContent);
     tutor.append(progress);
-    if (interactive.section) renderLesson(tutor, { sections: [interactive.section] });
+    if (interactive.section) renderLesson(tutor, { teaching_language: interactive.language, sections: [interactive.section] });
     if (interactive.question && interactive.status === 'waiting_for_answer') appendMarkdown(tutor, interactive.question);
     if (interactive.feedback) appendMarkdown(tutor, interactive.feedback);
     if (interactive.hint) appendMarkdown(tutor, interactive.hint);
@@ -751,7 +1015,7 @@ function renderCourse() {
     if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
     if (chapterResult?.review) {
       const score = document.createElement('h3'); score.textContent = `Chapter quiz score: ${chapterResult.score}%`; card.append(score);
-      chapterResult.review.forEach((item, index) => { const row = document.createElement('p'); appendMarkdownInline(row, item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`); card.append(row); });
+      chapterResult.review.forEach((item, index) => { const row = document.createElement('div'); row.className = 'quiz-review-row'; appendMarkdown(row, item.type === 'explanatory' ? `${index + 1}. Your answer: ${item.selected} · Expected idea: ${item.answer}. ${item.explanation}` : `${index + 1}. Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`); card.append(row); });
       if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = 'Score at least 80% to unlock the next chapter.'; card.append(hint); }
     }
     if (chapter.quiz_complete) {

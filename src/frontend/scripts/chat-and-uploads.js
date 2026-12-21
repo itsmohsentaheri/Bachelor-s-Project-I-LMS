@@ -81,7 +81,12 @@ function socraticMessage(label, content, kind) {
   message.className = `socratic-message ${kind}`;
   const speaker = document.createElement('div'); speaker.className = 'socratic-speaker'; speaker.textContent = label;
   const body = document.createElement('div'); body.className = 'socratic-message-body';
-  appendMarkdownInline(body, content || '');
+  if (kind === 'learner') {
+    body.textContent = content || '';
+    setTextDirection(body, content || '');
+  } else {
+    appendMarkdown(body, content || '');
+  }
   message.append(speaker, body);
   return message;
 }
@@ -95,7 +100,7 @@ function renderAtomTestHistory(parent, atom) {
     heading.textContent = `Test attempt ${attemptIndex + 1} · Score: ${attempt.score}%`;
     section.append(heading);
     (attempt.review || []).forEach((item, index) => {
-      const row = document.createElement(attempt.mode === 'socratic' ? 'div' : 'p');
+      const row = document.createElement('div');
       if (attempt.mode === 'socratic') {
         row.className = 'socratic-history';
         row.append(
@@ -108,8 +113,9 @@ function renderAtomTestHistory(parent, atom) {
         section.append(row);
         return;
       }
+      row.className = 'quiz-review-row';
       const question = item.question ? `${item.question} ` : '';
-      appendMarkdownInline(row, `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`);
+      appendMarkdown(row, `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`);
       section.append(row);
     });
     parent.append(section);

@@ -23,12 +23,12 @@
     activeQuiz.questions.forEach((q, i) => {
       const block = document.createElement('article'); block.className = 'quiz-review';
       const prompt = document.createElement('strong'); appendMarkdownInline(prompt, `${i + 1}. ${q.question}`);
-      const details = document.createElement('p');
+      const details = document.createElement('div'); details.className = 'quiz-review-details';
       const answer = activeQuiz.result.review[i];
       const detailText = answer.type === 'explanatory'
         ? `Your answer: ${answer.selected} · Expected idea: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`
         : `Your answer: ${answer.selected} · Correct answer: ${answer.answer}${answer.explanation ? ` — ${answer.explanation}` : ''}`;
-      appendMarkdownInline(details, detailText);
+      appendMarkdown(details, detailText);
       block.append(prompt, details); card.append(block);
     });
     const reportName = activeQuiz.final ? 'final-quiz.md' : 'quiz.md';

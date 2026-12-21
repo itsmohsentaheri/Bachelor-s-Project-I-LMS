@@ -21,7 +21,14 @@ const project = projectCandidates.find(isProjectDirectory) || projectCandidates[
 const processor = path.join(root, 'process_graph.py');
 const maxUpload = 20 * 1024 * 1024;
 const maxAgentRequest = 128 * 1024;
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf'
+};
 const frontend = path.join('..', '..', 'frontend');
 const publicFiles = new Map([
   ['/', path.join(frontend, 'index.html')],
