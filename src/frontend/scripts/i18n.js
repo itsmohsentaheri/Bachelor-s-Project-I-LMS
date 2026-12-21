@@ -9,7 +9,7 @@ const UI_LANGUAGE_STORAGE_KEY = 'lms-ui-language';
 const UI_THEME_STORAGE_KEY = 'lms-ui-theme';
 
 const PERSIAN_UI_STRINGS = {
-  // ── App shell ─────────────────────────────────────────────────────────────
+  // ── App shell ────────────────────────────────────────────────────────────
   "I-LMS · AI Learning Platform": "I-LMS · پلتفرم یادگیری هوشمند",
   "AI Learning Workspace": "فضای یادگیری هوشمند",
   "Workspace": "فضای کار",
@@ -178,7 +178,7 @@ const PERSIAN_UI_STRINGS = {
   "{count} concepts": "{count} مفهوم",
   " · complete": " · کامل شد",
 
-  // ── Course notifications ──────────────────────────────────────────────
+  // ── Course notifications ──────────────────────────────────────────────────
   "Course window is ready for {name}.": "پنجره دوره برای {name} آماده است.",
   "your course": "دوره شما",
   "Full graph list is ready ({count} topics).": "فهرست کامل گراف آماده شد ({count} موضوع).",
@@ -193,7 +193,7 @@ const PERSIAN_UI_STRINGS = {
   "Could not start the course: {message}": "شروع دوره ممکن نشد: {message}",
   "Please complete onboarding before starting the course atoms.": "پیش از شروع اتم‌های دوره، آشناسازی را کامل کنید.",
 
-  // ── Onboarding ────────────────────────────────────────────────────────────
+  // ── Onboarding ────────────────────────────────────────────────────────
   "Onboarding · shape your course": "آشناسازی · دوره‌تان را شکل دهید",
   "Answer up to four questions to shape your roadmap, or finish whenever you are ready.": "برای شکل دادن نقشه راه، حداکثر به چهار پرسش پاسخ دهید؛ هر وقت آماده بودید، آن را پایان دهید.",
   "Preparing the first question…": "در حال آماده‌سازی نخستین پرسش…",
@@ -285,7 +285,7 @@ const PERSIAN_UI_STRINGS = {
   "Teaching language": "زبان تدریس",
   "Next atom: {title}": "اتم بعدی: {title}",
 
-  // ── Placement ────────────────────────────────────────────────────────────
+  // ── Placement ────────────────────────────────────────────────────────
   "Check what you already know": "بررسی دانسته‌های پیشین",
   "Placement is available for material you said you already know during onboarding.": "برای مطالبی که در آشناسازی گفته‌اید از قبل می‌دانید، آزمون تعیین سطح در دسترس است.",
   "Chapter test: {score}%. Check each topic to find what to study.": "آزمون فصل: {score}%. هر موضوع را بررسی کنید تا معلوم شود چه چیزی باید بخوانید.",
@@ -347,7 +347,7 @@ const PERSIAN_UI_STRINGS = {
   "Importing graph…": "در حال درون‌ریزی گراف…",
   "Validating the graph and publishing it to Neo4j…": "در حال اعتبارسنجی گراف و انتشار آن در Neo4j…",
   "The running server does not have the graph import route yet. Restart the LMS backend, then try again.": "سرورِ در حال اجرا هنوز مسیر درون‌ریزی گراف را ندارد. بک‌اند LMS را دوباره راه‌اندازی کنید و مجدد تلاش کنید.",
-  "The server returned an unexpected response ({status}).": "سرور پاسخ غیرمنتظره‌ای داد ({status}).",",
+  "The server returned an unexpected response ({status}).": "سرور پاسخ غیرمنتظره‌ای داد ({status}).",
   "The graph import failed.": "درون‌ریزی گراف ناموفق بود.",
   "Graph imported": "گراف درون‌ریزی شد",
   "Imported {nodes} nodes and {edges} edges.": "{nodes} گره و {edges} یال درون‌ریزی شد.",
@@ -368,7 +368,7 @@ const PERSIAN_UI_STRINGS = {
   "The saved PDF is missing. Upload it again to process it.": "PDF ذخیره‌شده پیدا نشد؛ برای پردازش، دوباره آن را بارگذاری کنید.",
   "Building…": "در حال ساخت…",
   "Processing has started. Progress and the current stage are shown below.": "پردازش آغاز شد. پیشرفت و مرحله فعلی در پایین نمایش داده می‌شود.",
-  "Processing failed ({status}).": "پردازش ناموفق بود ({status}).",",
+  "Processing failed ({status}).": "پردازش ناموفق بود ({status}).",
   "The server connection was lost while processing the PDF.": "اتصال به سرور هنگام پردازش PDF قطع شد.",
   "PDF processing was cancelled.": "پردازش PDF لغو شد.",
   "Could not save the CSV: {message}": "ذخیره CSV ممکن نشد: {message}",
