@@ -3,7 +3,7 @@ import io
 import json
 
 from knowledge_graph import chunk_store
-from knowledge_graph.language import detect_language, set_document_language
+from knowledge_graph.language import detect_language, set_document_language, teaching_language_context
 from process.stages import stage_01_quiz as quiz
 
 
@@ -30,6 +30,24 @@ def test_quiz_and_teaching_gateway_uses_document_language(monkeypatch):
         _language.reset(token)
     assert "Persian" in calls[0]
     assert "English" in calls[1]
+
+
+def test_teaching_language_overrides_document_in_gateway(monkeypatch):
+    calls = []
+    def create(**kwargs):
+        calls.append(kwargs["messages"][0]["content"])
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(quiz, "_llm", lambda: (client, "model"))
+    try:
+        for document, selected in (("en", "fa"), ("fa", "en")):
+            set_document_language(document)
+            with teaching_language_context(selected):
+                quiz._complete("Teach", "source")
+        assert "Persian" in calls[0] and "English, regardless" not in calls[0]
+        assert "English, regardless" in calls[1] and "Persian (فارسی)" not in calls[1]
+    finally:
+        set_document_language(None)
 
 
 def test_stored_document_language_uses_chunk_content(tmp_path, monkeypatch):

@@ -79,10 +79,16 @@ function renderRoadmapPreview() {
   }
 }
 
+function selectedTeachingLanguage() {
+  return (roadmap?.chapters || []).flatMap(chapter => chapter.units || [])
+    .find(unit => unit.unit_id === selectedUnitId)?.interactive?.language;
+}
+
 async function quizRequest(action, extra = {}) {
   const chat = activeChat();
+  const language = selectedTeachingLanguage();
   const response = await fetch('/api/agent/quiz', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...extra }) });
+    body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...(language ? { language } : {}), ...extra }) });
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || 'The quiz request failed.');
   return body;
@@ -335,12 +341,70 @@ function appendCourseActionError(parent, actions) {
   parent.append(message);
 }
 
+function interactivePendingKey(chatId, documentId, unitId, sessionId) {
+  return 'lms-interactive-pending:' + JSON.stringify([chatId, documentId, unitId, sessionId]);
+}
+
+function pendingInteractiveSubmission(unitId, sessionId) {
+  const chat = activeChat();
+  if (!chat || !sessionId) return null;
+  const raw = localStorage.getItem(interactivePendingKey(chat.id, chat.documentId, unitId, sessionId));
+  return raw ? JSON.parse(raw) : null;
+}
+
+async function prepareInteractiveSubmission(chatId, documentId, unitId, session, action, answer, retryPending) {
+  const key = interactivePendingKey(chatId, documentId, unitId, session.session_id);
+  const prepare = () => {
+    const raw = localStorage.getItem(key);
+    let pending = raw ? JSON.parse(raw) : null;
+    if (pending) {
+      if (!retryPending && (pending.action !== action || pending.answer !== answer)) {
+        throw new Error('A previous submission is pending. Retry it or explicitly discard it before starting another.');
+      }
+      return pending;
+    }
+    if (retryPending) throw new Error('The pending submission is no longer available. Reload the lesson.');
+    if (!session.question_id || !Number.isInteger(session.revision)) throw new Error('Reload the lesson before continuing.');
+    pending = { action, answer, unit_id: unitId, session_id: session.session_id,
+      question_id: session.question_id, revision: session.revision, language: session.language,
+      submission_id: crypto.randomUUID() };
+    localStorage.setItem(key, JSON.stringify(pending));
+    return pending;
+  };
+  if (typeof navigator === 'undefined' || !navigator.locks) {
+    throw new Error('Interactive submissions require browser Web Locks for safe retry across tabs.');
+  }
+  return navigator.locks.request(key, prepare);
+}
+
+function discardInteractiveSubmission(unitId, sessionId) {
+  const chat = activeChat();
+  if (chat && sessionId) localStorage.removeItem(interactivePendingKey(chat.id, chat.documentId, unitId, sessionId));
+  renderCourse();
+}
+
 async function courseAction(action, extra = {}) {
   const chatId = activeChat()?.id, documentId = activeChat()?.documentId, nodeId = selectedAtomId;
   courseActionError = null;
   courseBusy = true; activeCourseAction = action; renderCourse();
   try {
-    const result = await roadmapRequest(action, { node_id: nodeId, ...extra });
+    const language = selectedTeachingLanguage();
+    let payload = { node_id: nodeId, ...(language ? { language } : {}), ...extra };
+    let pendingKey, pending;
+    if (['interactive_answer', 'interactive_clarify', 'interactive_continue'].includes(action)) {
+      const session = (roadmap?.chapters || []).flatMap(chapter => chapter.units || [])
+        .find(unit => unit.unit_id === extra.unit_id)?.interactive;
+      if (!session?.session_id) throw new Error('Reload the lesson before continuing.');
+      pending = await prepareInteractiveSubmission(chatId, documentId, extra.unit_id, session, action, extra.answer || '', extra.retry_pending);
+      pendingKey = interactivePendingKey(chatId, documentId, extra.unit_id, session.session_id);
+      action = pending.action;
+      payload = { node_id: nodeId, ...pending };
+    }
+    const result = await roadmapRequest(action, payload);
+    if (pendingKey) {
+      const current = JSON.parse(localStorage.getItem(pendingKey) || 'null');
+      if (current?.submission_id === pending.submission_id) localStorage.removeItem(pendingKey);
+    }
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
     renderRoadmap();
@@ -352,7 +416,8 @@ async function chapterAction(action, chapter, extra = {}) {
   const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
   courseBusy = true; renderCourse();
   try {
-    const result = await roadmapRequest(action, { chapter, ...extra });
+    const language = selectedTeachingLanguage();
+    const result = await roadmapRequest(action, { chapter, ...(language ? { language } : {}), ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result);
     if (action.startsWith('placement_')) {

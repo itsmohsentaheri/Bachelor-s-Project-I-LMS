@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_tools import allowed_tools, authorize_document, dispatch_tool, load_outline
 from tools import TOOL_DEFINITIONS
 from knowledge_graph import chunk_store
-from knowledge_graph.language import detect_language, language_instruction, set_document_language
+from knowledge_graph.language import (detect_language, language_instruction, set_document_language,
+                                      set_teaching_language, teaching_language_context, validate_teaching_language)
 
 
 def _client():
@@ -57,11 +58,16 @@ def _client():
     return OpenAI(base_url=base_url, api_key=api_key), model
 
 
-def main() -> None:
+def _main() -> None:
     from dotenv import load_dotenv
 
     load_dotenv(project / ".env")
     request = json.load(sys.stdin)
+    if "language" in request:
+        if request["language"] is None:
+            raise ValueError("Teaching language must be fa or en.")
+        validate_teaching_language(request["language"])
+        set_teaching_language(request["language"])
     document_id = request.get("document_id")
     action = request.get('action')
     graph_read = action in ('outline', 'graph', 'roadmap', 'skip_opening',
@@ -89,7 +95,7 @@ def main() -> None:
             result = assess(document_id, chat_id, request.get("quiz_id", ""), request.get("answers", []))
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
-    if request.get("action") in ("roadmap", "teach", "teach_unit", "teaching_plan", "expand_atom",
+    if request.get("action") in ("roadmap", "teach", "teach_unit", "teaching_plan", "interactive_start", "interactive_continue", "interactive_answer", "interactive_clarify", "expand_atom",
                                  "atom_test", "atom_submit", "socratic_test", "socratic_reply",
                                  "chapter_quiz", "chapter_submit",
                                  "onboarding_start", "onboarding_reply", "onboarding_build", "placement_start", "placement_submit", "placement_nodes_start", "placement_nodes_submit",
@@ -99,6 +105,12 @@ def main() -> None:
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
             raise ValueError("A valid chat id is required for the roadmap.")
         action = request["action"]
+        if action in ("teach_unit", "expand_atom", "atom_test", "atom_submit", "socratic_test", "socratic_reply"):
+            saved_language = course.session_language(document_id, chat_id, request.get("unit_id") or "", request.get("node_id") or "")
+            if saved_language:
+                if "language" in request and request["language"] != saved_language:
+                    raise ValueError("The interactive session language cannot be changed; resume in its original language.")
+                set_teaching_language(saved_language)
         if action == "roadmap":
             result = course.read(document_id, chat_id)
         elif action == "skip_opening":
@@ -112,6 +124,12 @@ def main() -> None:
             result = course.teach_unit(document_id, chat_id, request.get("unit_id", ""),
                                        request.get("chapter") or None,
                                        bool(request.get("force")))
+        elif action.startswith("interactive_"):
+            result = course.interactive_action(document_id, chat_id, request.get("unit_id", ""),
+                                               action.removeprefix("interactive_"),
+                                               request.get("language"), request.get("answer", ""),
+                                               session_id=request.get("session_id"), question_id=request.get("question_id"),
+                                               revision=request.get("revision"), submission_id=request.get("submission_id"))
         elif action == "expand_atom":
             result = course.expand_atom(document_id, chat_id, request.get("node_id", ""),
                                         request.get("reason") or "review")
@@ -225,9 +243,14 @@ def main() -> None:
     raise RuntimeError("The agent used too many database calls for one response. Please narrow the question and try again.")
 
 
+def main() -> None:
+    with teaching_language_context(None):
+        _main()
+
+
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(json.dumps({"ok": False, "error": str(exc)[:400]}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": str(exc)[:400], "code": getattr(exc, "code", None)}, ensure_ascii=False))
         raise SystemExit(1)
