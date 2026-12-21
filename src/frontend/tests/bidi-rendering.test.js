@@ -14,6 +14,8 @@ class Element {
   }
   set textContent(value) { this._text = String(value); this.children = []; }
   get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
+  get childNodes() { return this.children; }
+  get firstChild() { return this.children[0]; }
   append(...children) { this.children.push(...children); }
   setAttribute(name, value) { this.attributes[name] = value; }
   addEventListener() {}
@@ -35,7 +37,7 @@ test('mixed Persian text uses RTL even when it begins with English', () => {
   assert.equal(element.textContent, 'TCP چیست و چگونه کار می‌کند؟');
   const english = new Element('p');
   context.appendMarkdownInline(english, 'How does TCP work?');
-  assert.equal(english.dir, 'auto');
+  assert.equal(english.dir, 'ltr');
 });
 
 test('code and formula blocks keep left-to-right direction', () => {
@@ -45,6 +47,17 @@ test('code and formula blocks keep left-to-right direction', () => {
   assert.equal(element.children[0].children[1].dir, 'ltr');
   assert.equal(element.children[1].dir, 'ltr');
   assert.equal(element.children[1].textContent, 'x = 1');
+});
+
+test('inline dollar math renders left-to-right and code stays literal', () => {
+  const element = new Element('p');
+  context.appendMarkdownInline(element, '\u0646\u06cc\u0631\u0648 $F=ma$ \u0648 `$x$`');
+  assert.equal(element.dir, 'rtl');
+  const math = element.children.find(child => child.tagName === 'math');
+  const code = element.children.find(child => child.tagName === 'code');
+  assert.equal(math.attributes.dir, 'ltr');
+  assert.equal(math.textContent, 'F=ma');
+  assert.equal(code.textContent, '$x$');
 });
 
 test('Persian quiz options isolate their English answer markers', () => {
@@ -59,5 +72,5 @@ test('Persian quiz options isolate their English answer markers', () => {
   assert.equal(option.children[1].tagName, 'bdi');
   assert.equal(option.children[1].dir, 'ltr');
   assert.equal(option.children[2].dir, 'rtl');
-  assert.equal(block.children[2].dir, 'auto');
+  assert.equal(block.children[2].dir, 'ltr');
 });

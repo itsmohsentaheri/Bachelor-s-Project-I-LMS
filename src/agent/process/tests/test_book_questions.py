@@ -23,6 +23,23 @@ def mcq(question, answer="A"):
 
 
 class BookQuestionsTest(unittest.TestCase):
+    def test_rejects_unanswerable_multiple_choice_questions(self):
+        for answer, options in [("", {letter: letter for letter in "ABCD"}),
+                                ("AB", {letter: letter for letter in "ABCD"}),
+                                ("A", {"A": "", "B": "B", "C": "C", "D": "D"}),
+                                ("A", {"A": "same", "B": "Same", "C": "C", "D": "D"})]:
+            with self.subTest(answer=answer, options=options):
+                self.assertIsNone(book_questions._valid_mcq({"question": "Which?", "answer": answer, "options": options}))
+
+    def test_deduplicates_generated_questions_against_book_and_each_other(self):
+        def complete(system, user, limit):
+            if "candidate list" in system:
+                return json.dumps({"questions": [mcq("What is a token?")]})
+            return json.dumps({"questions": [mcq("What is a token?"), mcq("Another question?"), mcq("another question?")]})
+
+        questions = book_questions.build_questions("Text", "Exercises 1. What is a token?", complete, count=3)
+        self.assertEqual([question["question"] for question in questions], ["What is a token?", "Another question?"])
+
     def test_recovers_complete_questions_from_truncated_json(self):
         raw = '{"questions":[' + ','.join(json.dumps(mcq(f"Question {index}?"))
                                           for index in range(3)) + ',{"question":"incomplete'
