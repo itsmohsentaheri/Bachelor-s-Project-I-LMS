@@ -9,8 +9,8 @@ CSV files. Each upload produces one of two outputs:
 - **Linear reading path** — the same topics and atoms walked in the book's
   table-of-contents order, exported as CSV/JSON for sequential reading.
 
-Both outputs feed an agent-led tutor: it teaches one atom at a time, tests it,
-and gates the next chapter behind a quiz.
+Both outputs feed an agent-led tutor: it teaches units of related atoms, tests
+each atom, and gates the next chapter behind a quiz.
 
 Project documents, including the presentation and engineer onboarding guide,
 are available in [docs/documents](docs/documents/).
@@ -43,8 +43,10 @@ lesson per unit, while every atom keeps its own assessment:
 1. Plan the chapter: score atoms, group related ones, and choose brief,
    standard, or deep depth. Plans are saved and reused; roadmap reads never
    trigger planning.
-2. Teach one unit from the book's own passages (structured explanation, worked
-   examples, page citations; no outside knowledge).
+2. Teach one unit using retrieved document passages, with structured
+   explanations and page citations. Referenced chunks are filtered for document
+   provenance and valid pages; if none qualify, retrieval searches for other
+   eligible passages. Imported graph metadata is not treated as textbook text.
 3. Test each atom independently with three questions. A score of 80% or more
    completes it; the learner can rework, retest, or request extra help for weak
    atoms only.
@@ -54,6 +56,22 @@ lesson per unit, while every atom keeps its own assessment:
 5. After the last chapter quiz, the final quiz becomes available.
 
 Set `ADAPTIVE_TEACHING_ENABLED=0` to restore the original one-atom lesson path.
+
+**Interactive lessons**
+
+Choose English or Persian when starting an interactive lesson. The selected
+language is saved with the session, which presents lesson sections and questions
+progressively and can be resumed later. Answers, feedback, and lesson progress
+are persisted in the course state. A cached, unverified lesson is retried when
+starting a new interactive session; interactive teaching requires a validated
+structured lesson. Failed drafts remain available for review and do not by
+themselves mark atoms as taught.
+
+If genuine source passages are unavailable, the system reports insufficient
+source material rather than presenting imported graph titles or objectives as
+book passages. Legacy chunks without verified provenance are not assumed to be
+document evidence. See [`docs/process_flow.md`](docs/process_flow.md) for the
+session and source-validation details.
 
 **Knowledge-graph onboarding**
 
