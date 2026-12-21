@@ -71,3 +71,48 @@ def test_ocr_fallback_and_extracted_text(monkeypatch, tmp_path):
     assert calls[0][0] == "pdftoppm" and calls[1][0] == "tesseract"
     assert pdf_text.page_text(SimpleNamespace(extract_text=lambda: "متن"), tmp_path / "text.pdf", 0) == "متن"
     assert len(calls) == 2
+
+
+def test_persian_presentation_forms_preserve_zwnj_and_line_breaks(monkeypatch, tmp_path):
+    monkeypatch.setenv("GRAPH_PDF_OCR", "off")
+    page = SimpleNamespace(extract_text=lambda: "ﻛﺘﺎﺏ\u200cها\nخط دوم")
+    assert pdf_text.page_text(page, tmp_path / "text.pdf", 0) == "كتاب\u200cها\nخط دوم"
+
+
+def test_auto_ocr_replaces_corrupt_text_and_retains_original_if_ocr_empty(monkeypatch, tmp_path):
+    monkeypatch.setenv("GRAPH_PDF_OCR", "auto")
+    page = SimpleNamespace(extract_text=lambda: "متن \ufffd\ufffd\ufffd خراب")
+    monkeypatch.setattr(pdf_text.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout="متن درست".encode()))
+    assert pdf_text.page_text(page, tmp_path / "bad.pdf", 0) == "متن درست"
+    monkeypatch.setattr(pdf_text.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout=b""))
+    import pytest
+    with pytest.warns(UserWarning, match="retaining"):
+        assert pdf_text.page_text(page, tmp_path / "bad.pdf", 0) == "متن \ufffd\ufffd\ufffd خراب"
+
+
+def test_chunking_preserves_page_line_breaks(tmp_path, monkeypatch):
+    path = tmp_path / "input.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    writer.write(path)
+    monkeypatch.setattr(chunk_pdf, "page_text", lambda *args: "خط اول\n\nخط دوم")
+    class ByteTokenizer:
+        def encode(self, text):
+            return list(text.encode("utf-8"))
+        def decode(self, tokens):
+            return bytes(tokens).decode("utf-8")
+    monkeypatch.setattr(chunk_pdf.tiktoken, "get_encoding", lambda name: ByteTokenizer())
+    chunks = chunk_pdf.extract_chunks(path)
+    assert chunks[0]["content"] == "خط اول\n\nخط دوم"
+
+
+def test_poppler_extractor_uses_selected_page(monkeypatch, tmp_path):
+    monkeypatch.setenv("GRAPH_PDF_EXTRACTOR", "poppler")
+    monkeypatch.setenv("GRAPH_PDF_OCR", "off")
+    commands = []
+    def run(command, **kwargs):
+        commands.append(command)
+        return SimpleNamespace(stdout="متن فارسی\n".encode())
+    monkeypatch.setattr(pdf_text.subprocess, "run", run)
+    assert pdf_text.page_text(None, tmp_path / "book.pdf", 2) == "متن فارسی\n"
+    assert commands[0][0:5] == ["pdftotext", "-f", "3", "-l", "3"]

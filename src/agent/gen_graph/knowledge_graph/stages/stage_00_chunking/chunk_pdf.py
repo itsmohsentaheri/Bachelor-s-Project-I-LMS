@@ -45,7 +45,7 @@ def extract_chunks(
     chunks: list[dict] = []
 
     for page_index, page in enumerate(reader.pages, start=1):
-        text = " ".join(page_text(page, pdf_path, page_index - 1).split())
+        text = "\n".join(" ".join(line.split()) for line in page_text(page, pdf_path, page_index - 1).splitlines()).strip()
         if not text:
             warnings.warn(f"No text extracted from PDF page {page_index}; use GRAPH_PDF_OCR=auto for scanned pages.", stacklevel=2)
             continue

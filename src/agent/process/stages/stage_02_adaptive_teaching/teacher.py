@@ -12,6 +12,7 @@ import json
 import re
 from typing import Any, Iterable, Mapping
 
+from knowledge_graph.language import document_language, language_instruction
 from . import config as adaptive_config
 
 
@@ -75,6 +76,25 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
     cfg = config or adaptive_config.CONFIG
     depth = str(unit.get("teaching_depth") or "standard")
     structure = list(unit.get("content_structure") or adaptive_config.lesson_spec(depth, cfg))
+    persian = document_language() == "fa"
+    if persian:
+        translations = {
+            "Concept definition": "تعریف مفهوم", "Short explanation": "توضیح کوتاه",
+            "One simple example": "یک مثال ساده", "Key takeaway": "نکته کلیدی",
+            "Introduction and motivation": "مقدمه و اهمیت موضوع",
+            "Clear conceptual explanation": "توضیح روشن مفهوم",
+            "Step-by-step explanation where needed": "توضیح گام‌به‌گام در صورت نیاز",
+            "One or two examples": "یک یا دو مثال", "Relationship to related concepts": "ارتباط با مفاهیم مرتبط",
+            "Summary": "جمع‌بندی", "Motivation: why this concept matters": "اهمیت مفهوم و دلیل یادگیری آن",
+            "Detailed definition": "تعریف دقیق", "Full conceptual explanation": "توضیح کامل مفهوم",
+            "Mechanism and internal logic": "سازوکار و منطق درونی",
+            "Mathematical derivation or formulas when relevant": "استخراج ریاضی یا فرمول‌های مرتبط",
+            "Worked examples": "مثال‌های حل‌شده", "Practical applications": "کاربردهای عملی",
+            "Common mistakes and misconceptions": "اشتباه‌ها و برداشت‌های نادرست رایج",
+            "Connection to prerequisite and subsequent concepts": "ارتباط با مفاهیم پیش‌نیاز و بعدی",
+            "Summary and key takeaways": "جمع‌بندی و نکات کلیدی",
+        }
+        structure = [translations.get(item, item) for item in structure]
     limit = int(cfg["lesson"]["max_source_chars"])
     budget = int(cfg["lesson"]["max_tokens"].get(depth, cfg["lesson"]["max_tokens"]["standard"]))
     max_text = int(cfg["lesson"]["max_text_chars"])
@@ -94,7 +114,7 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
             parts.append(block)
             used += len(block)
         for page in pages:
-            entry = {"atom_id": atom.get("node_id"), "page": page, "ref": f"Page {page}"}
+            entry = {"atom_id": atom.get("node_id"), "page": page, "ref": f"{'صفحه' if persian else 'Page'} {page}"}
             if entry not in sources:
                 sources.append(entry)
 
@@ -122,6 +142,9 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
         f"subheadings, and bullet or numbered lists where they improve clarity. Do not put the "
         f"whole lesson into one paragraph. Each content string must be at most {max_text} characters."
     )
+    if persian:
+        system += ("\n" + language_instruction("fa") + " توضیحات، عنوان بخش‌ها، مثال‌ها و جمع‌بندی را "
+                   "به فارسی روان و آموزشی بنویس. اصطلاحات تخصصی را در صورت نیاز همراه معادل اصلی بیاور.")
     user = json.dumps({
         "course": course,
         "chapter": chapter_title,

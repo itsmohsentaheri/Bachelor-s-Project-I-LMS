@@ -148,7 +148,8 @@ def _misconception_norm(atom: Mapping) -> float:
 
 
 def _tokens(text: Any) -> set[str]:
-    return {word for word in re.findall(r"[a-z][a-z0-9_-]{3,}", str(text or "").lower())}
+    from knowledge_graph.text import normalize_text
+    return {word for word in re.findall(r"[^\W_]+", normalize_text(str(text or ""))) if len(word) >= 3}
 
 
 def _goal_tokens(profile: Mapping | None) -> set[str]:
@@ -171,11 +172,11 @@ def _prior_mastery(profile: Mapping | None, cfg: Mapping) -> tuple[float, str]:
     analysis = cfg["analysis"]
     text = " ".join(str((profile or {}).get(key) or "")
                     for key in ("prior_knowledge", "notes")).lower()
-    if re.search(r"\b(advanced|expert|experienced|strong|comfortable)\b", text):
+    if re.search(r"\b(advanced|expert|experienced|strong|comfortable|پیشرفته|حرفه‌ای|حرفه ای|متخصص)\b", text):
         return float(analysis["prior_advanced"]), "profile_prior"
-    if re.search(r"\b(intermediate|medium|some|basic|familiar)\b", text):
+    if re.search(r"\b(intermediate|medium|some|basic|familiar|متوسط|آشنا)\b", text):
         return float(analysis["prior_intermediate"]), "profile_prior"
-    if re.search(r"\b(beginner|novice|new|none|zero|no experience)\b", text):
+    if re.search(r"\b(beginner|novice|new|none|zero|no experience|مبتدی|تازه‌کار|تازه کار|بی‌تجربه)\b", text):
         return float(analysis["prior_beginner"]), "profile_prior"
     return float(analysis["neutral_mastery"]), "neutral"
 

@@ -228,12 +228,12 @@ def build_teaching_plan(chapter: Mapping, atoms: Iterable[Mapping],
 
 
 def _parse_minutes(text: Any) -> int | None:
-    match = re.search(r"(\d+(?:[.,]\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b", str(text or "").lower())
+    match = re.search(r"(\d+(?:[.,٫]\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|ساعت|دقیقه)\b", str(text or "").lower())
     if not match:
         return None
-    value = float(match.group(1).replace(",", "."))
+    value = float(match.group(1).replace(",", ".").replace("٫", "."))
     unit = match.group(2)
-    minutes = value * 60 if unit.startswith("h") else value
+    minutes = value * 60 if unit.startswith("h") or unit == "ساعت" else value
     return int(round(minutes)) if minutes > 0 else None
 
 

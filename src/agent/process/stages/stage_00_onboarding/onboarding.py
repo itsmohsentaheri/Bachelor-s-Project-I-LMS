@@ -14,6 +14,7 @@ import json
 import re
 from difflib import SequenceMatcher
 from typing import Callable
+from knowledge_graph.language import document_language
 
 CompleteFn = Callable[[str, str, int], str]
 
@@ -34,9 +35,20 @@ _FOLLOW_UP_QUESTIONS = (
     "Is there anything else about your goals or learning needs I should account for?",
 )
 
+_PERSIAN_FOLLOW_UP_QUESTIONS = (
+    "تا چه اندازه با مفاهیم اصلی این موضوع آشنا هستید؟",
+    "کدام بخش از مطالب برایتان ناآشناتر یا دشوارتر است؟",
+    "ترجیح می‌دهید از مبانی شروع کنید یا به سراغ کاربردهای پیشرفته بروید؟",
+    "معمولاً چقدر و چند وقت یک‌بار برای مطالعه زمان دارید؟",
+    "توضیح، مثال حل‌شده، تمرین یا ترکیبی از آن‌ها به یادگیری شما کمک می‌کند؟",
+    "آیا موضوعی هست که بخواهید از آن بگذرید یا زمان کمتری به آن اختصاص دهید؟",
+    "چه چیزی یادگیری این موضوع را برای شما دشوار کرده است؟",
+    "آیا نکته دیگری درباره هدف یا نیازهای یادگیری شما وجود دارد؟",
+)
+
 
 def _normalise(text: str) -> str:
-    return " ".join(str(text or "").casefold().split()).strip(" ?.!\t\n")
+    return " ".join(str(text or "").casefold().split()).strip(" ?؟.!\t\n")
 
 
 def _wants_to_stop(text: str) -> bool:
@@ -44,6 +56,7 @@ def _wants_to_stop(text: str) -> bool:
     return any(phrase in answer for phrase in (
         "no more questions", "stop asking", "start the course", "that's all",
         "that is all", "nothing else to add", "i'm ready to start", "im ready to start",
+        "دیگر سوالی ندارم", "دیگر سؤالی ندارم", "سوال دیگری ندارم", "شروع درس", "شروع دوره",
     ))
 
 
@@ -122,7 +135,8 @@ def _pdf_context(graph: dict, excerpts: list[dict] | None = None) -> dict:
 
 
 def _fallback_question(graph: dict, index: int) -> str:
-    return _FOLLOW_UP_QUESTIONS[index % len(_FOLLOW_UP_QUESTIONS)]
+    questions = _PERSIAN_FOLLOW_UP_QUESTIONS if document_language() == "fa" else _FOLLOW_UP_QUESTIONS
+    return questions[index % len(questions)]
 
 
 def _similar_question(question: str, previous: str, graph: dict) -> bool:
@@ -231,6 +245,9 @@ def explicit_prefix_plan(graph: dict, messages: list[dict]) -> dict | None:
         if match and not re.search(r"\b(?:not|never|don't|dont|except|skip|exclude)\b", text[max(0, match.start() - 30):match.start()]):
             value = match.group(1)
             count = int(value) if value.isdigit() else numbers[value]
+        persian_match = re.search(r"(\d+)\s+اتم\s+اول", text)
+        if persian_match and not re.search(r"(?:نه|نمی|نکن|غیر از)", text[max(0, persian_match.start() - 20):persian_match.start()]):
+            count = int(persian_match.group(1))
     topics = graph.get("topics") or []
     if count is None or count <= 0 or not topics:
         return None
@@ -404,13 +421,14 @@ def start(graph: dict, complete_fn: CompleteFn,
     data = _complete_json(complete_fn, system,
                           json.dumps(_pdf_context(graph, excerpts), ensure_ascii=False), 600)
     reply_text = str(data.get("reply") or "").strip()
-    if not reply_text or not reply_text.endswith("?"):
+    if not reply_text or not reply_text.endswith(("?", "؟")):
         chapters = _chapters(graph)
-        focus = ", ".join(chapters[:4]) if chapters else "its main topics"
-        reply_text = (
+        focus = ", ".join(chapters[:4]) if chapters else ("موضوعات اصلی" if document_language() == "fa" else "its main topics")
+        reply_text = (f"این کتاب شامل {focus} است. پس از مطالعه آن می‌خواهید چه چیزی را یاد بگیرید یا انجام دهید؟"
+                      if document_language() == "fa" else (
             f"This PDF covers {focus}. What do you want to be able to understand or do "
             "after studying it, and which of these topics matter most to you?"
-        )
+        ))
     return {"reply": reply_text, "done": False, "profile": {}}
 
 
@@ -448,8 +466,9 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
     profile = data.get("profile") if isinstance(data.get("profile"), dict) else {}
     reply_text = str(data.get("reply") or "").strip()
     if not reply_text:
-        reply_text = ("Thanks — I have enough to build your roadmap." if done
-                      else "What else matters to you in this course?")
+        reply_text = (("ممنون، اطلاعات کافی برای ساخت مسیر یادگیری دارم." if done else "چه چیز دیگری در این درس برایتان مهم است؟")
+                      if document_language() == "fa" else
+                      ("Thanks — I have enough to build your roadmap." if done else "What else matters to you in this course?"))
     latest_answer = str(user_messages[-1].get("content") or "") if user_messages else ""
     done = done or _wants_to_stop(latest_answer)
     prior_questions = {
@@ -457,9 +476,9 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
         for message in messages if message.get("role") == "assistant"
     }
     if done:
-        if not reply_text or reply_text.endswith("?"):
-            reply_text = "Thanks. I have enough to shape your course around what you shared."
-    elif (not reply_text or not reply_text.endswith("?")
+        if not reply_text or reply_text.endswith(("?", "؟")):
+            reply_text = ("ممنون، اطلاعات کافی برای تنظیم مسیر یادگیری شما دارم." if document_language() == "fa" else "Thanks. I have enough to shape your course around what you shared.")
+    elif (not reply_text or not reply_text.endswith(("?", "؟"))
           or any(_similar_question(reply_text, previous, graph) for previous in prior_questions)):
         for offset in range(len(_FOLLOW_UP_QUESTIONS)):
             candidate = _fallback_question(graph, fallback_index + offset)
@@ -468,7 +487,7 @@ def reply(graph: dict, messages: list[dict], complete_fn: CompleteFn,
                 break
         else:
             done = True
-            reply_text = "Thanks. I have enough to shape your course around what you shared."
+            reply_text = ("ممنون، اطلاعات کافی برای تنظیم مسیر یادگیری شما دارم." if document_language() == "fa" else "Thanks. I have enough to shape your course around what you shared.")
     return {"reply": reply_text, "done": done, "profile": profile}
 
 

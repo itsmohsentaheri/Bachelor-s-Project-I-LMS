@@ -792,7 +792,8 @@ def _chapter_source(document_id: str, chapter: dict) -> str:
                 seen.add(chunk_id)
                 parts.append(f"[Page {chunk.get('page') or '?'}] {chunk['text']}")
     try:
-        extra = _search_chunks(document_id, f"{chapter['title']} exercises review questions", 8)
+        terms = "تمرین پرسش سوال" if document_language() == "fa" else "exercises review questions"
+        extra = _search_chunks(document_id, f"{chapter['title']} {terms}", 8)
     except Exception:
         extra = []
     for chunk in extra:

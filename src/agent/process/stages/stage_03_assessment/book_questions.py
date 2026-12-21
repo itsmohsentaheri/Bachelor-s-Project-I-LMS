@@ -22,23 +22,23 @@ MAX_QUESTION_CHARS = 400
 MAX_SOURCE_CHARS = 22000
 # ``chunk_pdf`` collapses every page to a single line, so extraction works on
 # sentences and numbered items rather than on lines.
-_SENTENCE_QUESTION = re.compile(r"(?:^|(?<=[.!?])\s+)([^.!?]{10,400}\?)")
+_SENTENCE_QUESTION = re.compile(r"(?:^|(?<=[.!?؟])\s+)([^.!?؟]{10,400}[?؟])")
 _NUMBERED_QUESTION = re.compile(
-    r"(?:^|\s)(?:\d{1,3}|[a-zA-Z])[.)]\s+([^.!?]{10,300}\?)"
+    r"(?:^|\s)(?:\d{1,3}|[a-zA-Z])[.)،]\s*([^.!?؟]{10,300}[?؟])"
 )
 _NUMBERED_ITEM = re.compile(
-    r"(?:^|\s)\d{1,3}[.)]\s+([^.!?]{10,300})(?=[.!]|$)"
+    r"(?:^|\s)\d{1,3}[.)،]\s*([^.!?؟]{10,300})(?=[.!؟?]|$)"
 )
 _EXERCISE_HEADING = re.compile(
     r"\b(?:exercises?|review questions?|problems?|practice questions?|"
-    r"discussion questions?|self[- ]?check)\b",
+    r"discussion questions?|self[- ]?check)\b|(?:تمرین(?:‌ها| ها)?|پرسش(?:‌ها| ها)?|سوال(?:ات)?|سؤال(?:ات)?|مسائل)",
     re.IGNORECASE,
 )
 _QUESTION_OPENERS = re.compile(
     r"^(?:explain|describe|define|compare|contrast|calculate|compute|what|why|"
     r"how|which|list|give|discuss|show|prove|find|derive|state|identify|name|"
     r"summarize|outline|illustrate|determine|evaluate|analy[sz]e|apply|use|"
-    r"write|draw|label|match|choose|select)\b",
+    r"write|draw|label|match|choose|select)\b|^(?:توضیح دهید|شرح دهید|تعریف کنید|مقایسه کنید|محاسبه کنید|بیابید|بنویسید|نام ببرید|چرا|چگونه|کدام|چه)\b",
     re.IGNORECASE,
 )
 
@@ -54,14 +54,15 @@ def _response_tokens(count: int) -> int:
 
 def _norm(text: str) -> str:
     text = _clean(text).lower()
-    text = re.sub(r"^\s*(?:\d{1,3}|[a-z])[.)]\s+", "", text)
-    return text.rstrip(" .?!:;")
+    text = re.sub(r"^\s*(?:\d{1,3}|[a-z])[.)،]\s*", "", text)
+    return text.rstrip(" .?؟!:؛")
 
 
 def _is_question(text: str) -> bool:
     if not 10 <= len(text) <= MAX_QUESTION_CHARS:
         return False
-    return text.endswith("?") or bool(_QUESTION_OPENERS.match(text))
+    return (text.endswith(("?", "؟")) or bool(_QUESTION_OPENERS.match(text))
+            or bool(re.search(r"(?:توضیح دهید|شرح دهید|تعریف کنید|مقایسه کنید|محاسبه کنید|بنویسید|نام ببرید)[.!]?$", text)))
 
 
 def find_book_questions(text: str, limit: int = 12) -> list[str]:
@@ -79,7 +80,7 @@ def find_book_questions(text: str, limit: int = 12) -> list[str]:
     for pattern in (_NUMBERED_QUESTION, _SENTENCE_QUESTION, _NUMBERED_ITEM):
         for match in pattern.finditer(text):
             candidate = _clean(match.group(1))
-            if candidate and candidate[-1] not in ".!?":
+            if candidate and candidate[-1] not in ".!?؟":
                 candidate += "."
             if _is_question(candidate):
                 found.append(candidate)
