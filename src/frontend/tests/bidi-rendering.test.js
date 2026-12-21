@@ -60,6 +60,37 @@ test('inline dollar math renders left-to-right and code stays literal', () => {
   assert.equal(code.textContent, '$x$');
 });
 
+test('Greek math commands render the correct Unicode symbols', () => {
+  const element = new Element('p');
+  context.appendMarkdownInline(element, 'مقدار $\\theta + \\alpha + \\beta + \\lambda + \\sigma$');
+  const math = element.children.find(child => child.tagName === 'math');
+  assert.equal(math.attributes.dir, 'ltr');
+  assert.equal(math.textContent, 'θ+α+β+λ+σ');
+});
+
+test('interactive lesson start sends the selected Persian language', () => {
+  const view = new Element('div');
+  const atom = { node_id: 'a', title: 'Topic', status: 'not_started' };
+  const unit = { unit_id: 'u', title: 'Unit', status: 'not_started', teaching_depth: 'brief',
+    estimated_minutes: 5, atom_ids: ['a'] };
+  const chapter = { index: 0, title: 'Chapter', units: [unit] };
+  const buttons = new Map();
+  let submitted;
+  Object.assign(context, {
+    roadmap: { atoms: [atom], progress: {} }, selectedAtomId: 'a', courseBusy: false,
+    courseView: view, courseButton: (label, action) => { buttons.set(label, action); return new Element('button'); },
+    courseAction: (action, extra) => { submitted = { action, extra }; },
+    appendCourseActionError: () => {}, renderAtomTestHistory: () => {},
+    appendNextAtomButton: () => {}, appendChapterQuiz: () => {},
+  });
+  context.renderUnitCourse(atom, chapter, unit);
+  const selector = view.children[0].children.find(child => child.tagName === 'select');
+  selector.value = 'fa';
+  buttons.get('Start interactive lesson')();
+  assert.equal(submitted.action, 'interactive_start');
+  assert.equal(submitted.extra.language, 'fa');
+});
+
 test('Persian quiz options isolate their English answer markers', () => {
   const block = new Element('fieldset');
   context.renderAssessmentQuestion(block, {

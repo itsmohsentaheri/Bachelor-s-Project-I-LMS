@@ -120,6 +120,258 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertEqual(result["atoms"][0]["status"], "taught")
         self.assertEqual(result["atoms"][0]["unit_id"], unit["unit_id"])
 
+    def test_interactive_session_resumes_and_waits_for_answers(self):
+        base_complete = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                return json.dumps({"verdict": "incorrect", "confidence": 0.8, "misconception_id": None,
+                                   "feedback": "Consider the relationship.", "follow_up": "What changes?"})
+            return base_complete(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        result = course.interactive_action(document, chat, unit_id, "start", "en")
+        session = result["chapters"][0]["units"][0]["interactive"]
+        self.assertEqual(session["status"], "waiting_for_answer")
+        self.assertNotIn("expected_reasoning", session)
+        request = {"session_id": session["session_id"], "question_id": session["question_id"],
+                   "revision": session["revision"], "submission_id": "submission-1"}
+        with self.assertRaises(ValueError):
+            course.interactive_action(document, chat, unit_id, "continue", **request)
+        course.interactive_action(document, chat, unit_id, "answer", answer="I don't know", **request)
+        resumed = course.read(document, chat)["chapters"][0]["units"][0]["interactive"]
+        self.assertEqual(resumed["status"], "waiting_for_answer")
+        self.assertEqual(resumed["hint"], "What changes?")
+
+    def test_cross_language_start_preserves_existing_lesson_and_pending_test(self):
+        from knowledge_graph.language import set_document_language
+        base_complete = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "چرا؟", "expected_reasoning": "Because", "misconceptions": []})
+            return base_complete(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        self.addCleanup(set_document_language, None)
+        set_document_language("en")
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        course.teach_unit(document, chat, unit_id)
+        course.test(document, chat, "a1")
+        before = course._state(document, chat, graph_one_chapter())
+        result = course.interactive_action(document, chat, unit_id, "start", "fa")
+        after = course._state(document, chat, graph_one_chapter())
+        self.assertEqual(after["atoms"]["a1"]["test"], before["atoms"]["a1"]["test"])
+        self.assertEqual(after["teaching_units"][unit_id]["lesson"], before["teaching_units"][unit_id]["lesson"])
+        self.assertEqual(after["teaching_units"][unit_id]["interactive_lesson"]["teaching_language"], "fa")
+        self.assertEqual(result["chapters"][0]["units"][0]["interactive"]["language"], "fa")
+        with self.assertRaisesRegex(ValueError, "cannot be changed"):
+            course.interactive_action(document, chat, unit_id, "answer", "en", "answer")
+
+    def test_interactive_retries_conflicts_and_lesson_rework(self):
+        calls = {"diagnosis": 0}
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                calls["diagnosis"] += 1
+                return json.dumps({"verdict": "incorrect", "confidence": 0.8, "misconception_id": None,
+                                   "feedback": "Consider this.", "follow_up": "Why?"})
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        started = course.interactive_action(document, chat, unit_id, "start", "en")
+        session = started["chapters"][0]["units"][0]["interactive"]
+        request = {"session_id": session["session_id"], "question_id": session["question_id"],
+                   "revision": session["revision"], "submission_id": "submission-1"}
+        first = course.interactive_action(document, chat, unit_id, "answer", answer="wrong", **request)
+        retried = course.interactive_action(document, chat, unit_id, "answer", answer="wrong", **request)
+        self.assertEqual(first["chapters"][0]["units"][0]["interactive"], retried["chapters"][0]["units"][0]["interactive"])
+        self.assertEqual(calls["diagnosis"], 1)
+        with self.assertRaises(course.InteractiveConflict):
+            course.interactive_action(document, chat, unit_id, "answer", answer="different", **request)
+        with self.assertRaises(course.InteractiveConflict):
+            course.interactive_action(document, chat, unit_id, "continue", **{**request, "submission_id": "submission-2"})
+        with self.assertRaisesRegex(ValueError, "cannot be regenerated"):
+            course.teach_unit(document, chat, unit_id, force=True)
+        state = course._state(document, chat, graph_one_chapter())
+        self.assertEqual(len(state["teaching_units"][unit_id]["interactive"]["history"]), 1)
+
+    def test_receipts_are_retained_and_capacity_fails_closed(self):
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                return json.dumps({"verdict": "incorrect", "confidence": 0.8, "misconception_id": None,
+                                   "feedback": "Consider this.", "follow_up": "Why?"})
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        session = course.interactive_action(document, chat, unit_id, "start", "en")["chapters"][0]["units"][0]["interactive"]
+        first = {"session_id": session["session_id"], "question_id": session["question_id"],
+                 "revision": session["revision"], "submission_id": "first-request"}
+        with patch.object(course, "_MAX_INTERACTIVE_RECEIPTS", 2):
+            original = course.interactive_action(document, chat, unit_id, "answer", answer="wrong", **first)
+            current = original["chapters"][0]["units"][0]["interactive"]
+            second = {**first, "revision": current["revision"], "submission_id": "second-request"}
+            course.interactive_action(document, chat, unit_id, "answer", answer="wrong again", **second)
+            retried = course.interactive_action(document, chat, unit_id, "answer", answer="wrong", **first)
+            self.assertEqual(retried["interactive_receipt"], original["interactive_receipt"])
+            with self.assertRaisesRegex(course.InteractiveConflict, "history limit"):
+                course.interactive_action(document, chat, unit_id, "answer", answer="another",
+                    **{**first, "revision": current["revision"] + 1, "submission_id": "third-request"})
+            state = course._state(document, chat, graph_one_chapter())["teaching_units"][unit_id]["interactive"]
+            self.assertEqual(len(state["processed_submissions"]), 2)
+            self.assertEqual(len(state["history"]), 2)
+
+    def test_receipt_remains_available_beyond_previous_100_entry_window(self):
+        session = {"session_id": "session-1", "revision": 200, "question": {"id": "question-1"},
+                   "processed_submissions": [{"id": "old-request", "fingerprint": "old-fingerprint", "result": {"revision": 2}}]
+                   + [{"id": f"request-{number}", "fingerprint": "other"} for number in range(120)]}
+        with patch.object(course.hashlib, "sha256") as digest:
+            digest.return_value.hexdigest.return_value = "old-fingerprint"
+            receipt = course._check_interactive_request(session, "answer", "wrong", "session-1", "question-1", 1, "old-request")
+        self.assertEqual(receipt["result"], {"revision": 2})
+
+    def test_failed_initial_question_does_not_save_lesson(self):
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return "invalid"
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        before = course._path(document, chat).read_bytes()
+        with self.assertRaises(ValueError):
+            course.interactive_action(document, chat, unit_id, "start", "en")
+        self.assertEqual(course._path(document, chat).read_bytes(), before)
+
+    def test_legacy_session_and_invalid_diagnosis_preserve_state(self):
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                return "invalid"
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        course.interactive_action(document, chat, unit_id, "start", "en")
+        state = course._state(document, chat, graph_one_chapter())
+        session = state["teaching_units"][unit_id]["interactive"]
+        for key in ("session_id", "revision", "processed_submissions", "lesson_version"):
+            session.pop(key, None)
+        session["question"].pop("id", None)
+        course._save(document, chat, state)
+        before = course._path(document, chat).read_bytes()
+        public = course.read(document, chat)["chapters"][0]["units"][0]["interactive"]
+        self.assertEqual(public["revision"], 0)
+        self.assertTrue(public["session_id"].startswith("legacy-"))
+        with self.assertRaises(ValueError):
+            course.interactive_action(document, chat, unit_id, "answer", answer="test",
+                session_id=public["session_id"], question_id=public["question_id"],
+                revision=0, submission_id="legacy-request")
+        self.assertEqual(course._path(document, chat).read_bytes(), before)
+        valid = json.dumps({"verdict": "correct", "confidence": 0.9, "misconception_id": None,
+                            "feedback": "Good", "follow_up": ""})
+        with patch.object(course, "_complete", return_value=valid):
+            result = course.interactive_action(document, chat, unit_id, "answer", answer="test",
+                session_id=public["session_id"], question_id=public["question_id"],
+                revision=0, submission_id="legacy-request")
+        ready = result["chapters"][0]["units"][0]["interactive"]
+        self.assertEqual(ready["revision"], 1)
+        request = {"session_id": ready["session_id"], "question_id": ready["question_id"],
+                   "revision": 1, "submission_id": "continue-request"}
+        completed = course.interactive_action(document, chat, unit_id, "continue", **request)
+        self.assertEqual(completed["chapters"][0]["units"][0]["interactive"]["status"], "completed")
+        retried = course.interactive_action(document, chat, unit_id, "continue", **request)
+        self.assertEqual(retried["chapters"][0]["units"][0]["interactive"]["revision"], 2)
+
+    def test_answer_and_continue_race_across_processes(self):
+        import multiprocessing
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                return json.dumps({"verdict": "correct", "confidence": 0.9, "misconception_id": None,
+                                   "feedback": "Good", "follow_up": ""})
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        started = course.interactive_action(document, chat, unit_id, "start", "en")
+        session = started["chapters"][0]["units"][0]["interactive"]
+        ctx = multiprocessing.get_context("fork")
+        begin, results = ctx.Event(), ctx.Queue()
+        def run(action):
+            begin.wait(5)
+            try:
+                course.interactive_action(document, chat, unit_id, action, answer="answer" if action == "answer" else "",
+                    session_id=session["session_id"], question_id=session["question_id"], revision=session["revision"],
+                    submission_id="request-" + action)
+                results.put((action, "ok"))
+            except ValueError:
+                results.put((action, "rejected"))
+        workers = [ctx.Process(target=run, args=(action,)) for action in ("answer", "continue")]
+        for worker in workers:
+            worker.start()
+        begin.set()
+        for worker in workers:
+            worker.join(10)
+            self.assertEqual(worker.exitcode, 0)
+        self.assertEqual(dict(results.get(timeout=1) for _ in workers), {"answer": "ok", "continue": "rejected"})
+        resumed = course.read(document, chat)["chapters"][0]["units"][0]["interactive"]
+        self.assertEqual(resumed["status"], "ready_to_continue")
+
+    def test_simultaneous_answers_commit_only_once(self):
+        import multiprocessing
+        ctx = multiprocessing.get_context("fork")
+        analyses = ctx.Barrier(2)
+        base = make_complete()
+
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                analyses.wait(timeout=5)
+                return json.dumps({"verdict": "correct", "confidence": 0.9, "misconception_id": None,
+                                   "feedback": "Good", "follow_up": ""})
+            return base(system, user, limit)
+
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        session = course.interactive_action(document, chat, unit_id, "start", "en")["chapters"][0]["units"][0]["interactive"]
+        results = ctx.Queue()
+
+        def answer(number):
+            try:
+                course.interactive_action(document, chat, unit_id, "answer", answer="answer",
+                    session_id=session["session_id"], question_id=session["question_id"],
+                    revision=session["revision"], submission_id=f"answer-request-{number}")
+                results.put("ok")
+            except course.InteractiveConflict:
+                results.put("conflict")
+
+        workers = [ctx.Process(target=answer, args=(number,)) for number in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(10)
+            self.assertEqual(worker.exitcode, 0)
+        self.assertCountEqual([results.get(timeout=1) for _ in workers], ["ok", "conflict"])
+        stored = course._state(document, chat, graph_one_chapter())["teaching_units"][unit_id]["interactive"]
+        self.assertEqual(stored["revision"], session["revision"] + 1)
+        self.assertEqual(len(stored["processed_submissions"]), 1)
+
     def test_multi_atom_unit_fetches_all_sources_and_carries_atom_ids(self):
         analysis = {"groups": [{"title": "Pair", "atom_ids": ["a1", "a2"],
                                 "rationale": "related"}]}

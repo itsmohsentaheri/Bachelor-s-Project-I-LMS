@@ -12,7 +12,7 @@ import json
 import re
 from typing import Any, Iterable, Mapping
 
-from knowledge_graph.language import document_language, language_instruction
+from knowledge_graph.language import teaching_language, language_instruction
 from . import config as adaptive_config
 
 
@@ -76,7 +76,7 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
     cfg = config or adaptive_config.CONFIG
     depth = str(unit.get("teaching_depth") or "standard")
     structure = list(unit.get("content_structure") or adaptive_config.lesson_spec(depth, cfg))
-    persian = document_language() == "fa"
+    persian = teaching_language() == "fa"
     if persian:
         translations = {
             "Concept definition": "تعریف مفهوم", "Short explanation": "توضیح کوتاه",
@@ -130,6 +130,8 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
         "formulas, or citations. If the passages do not support a point, say so in "
         "limitations instead of guessing. " + _depth_instructions(depth) + " "
         "Use one section per learning objective, and list the atom ids each section teaches. "
+        "Follow the supplied lesson_blueprint components when supported by the passages; "
+        "identify unsupported components in limitations rather than inventing material. "
         "Every atom of the unit must be taught by at least one section. "
         "Keep source page citations for the claims you make. "
         f"Answer with JSON only: {{unit_id:string, title:string, depth:string, "
@@ -152,6 +154,7 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
         "unit_title": unit.get("title"),
         "depth": depth,
         "required_content_structure": structure,
+        "lesson_blueprint": unit.get("blueprint"),
         "atoms": atom_rows,
         "prerequisites": [{
             "title": item.get("title"),

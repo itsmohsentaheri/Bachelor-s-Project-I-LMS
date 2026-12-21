@@ -188,7 +188,8 @@ function runAgentRequest(payload) {
         try { result = JSON.parse(line); break; } catch { /* ignore runtime log lines */ }
       }
       if (!result) return reject(new Error(code === null ? 'The agent request timed out.' : 'The agent could not complete the request.'));
-      if (code !== 0 || !result.ok) return reject(new Error(result.error || stderr.trim() || 'The agent request failed.'));
+      if (code !== 0 || !result.ok) return reject(Object.assign(new Error(result.error || stderr.trim() || 'The agent request failed.'),
+        result.code ? { code: result.code, status: result.code === 'interactive_conflict' ? 409 : 500 } : {}));
       resolve(result);
     });
     child.stdin.end(JSON.stringify(payload));

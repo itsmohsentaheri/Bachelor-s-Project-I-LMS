@@ -14,6 +14,8 @@ final quiz) so the two modes can coexist.
 from __future__ import annotations
 
 import json
+import hashlib
+import copy
 import logging
 import os
 import re
@@ -21,18 +23,19 @@ import secrets
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import RLock
+from contextvars import ContextVar
 from typing import Any
 
 from agent_tools import _fetch_chunks, _load_graph, _search_chunks
 from process.stages import book_questions, onboarding
+from process.stages.course_lock import course_lock
 from process.stages.stage_02_adaptive_teaching import config as adaptive_config
-from process.stages.stage_02_adaptive_teaching import grouping, planner, teacher
+from process.stages.stage_02_adaptive_teaching import grouping, planner, teacher, interactive
 from process.stages.stage_01_quiz import _complete
-from knowledge_graph.language import document_language
+from knowledge_graph.language import document_language, teaching_language, teaching_language_context, validate_teaching_language
 from user_path import update_user_path
 
-_LOCK = RLock()
+_transaction = ContextVar("course_transaction", default=None)
 
 MIN_ATOM_TEST_SIZE = 3
 PASS_SCORE = 80
@@ -76,7 +79,7 @@ def _complete_lesson(system: str, user: str, limit: int) -> str:
     # plain-text retry. Keep the learner moving with the actual retrieved book
     # material; never invent a lesson when the model supplied no content.
     title = str(request.get("unit_title") or request.get("chapter") or "Course lesson").strip()
-    persian = document_language() == "fa"
+    persian = teaching_language() == "fa"
     sections = [f"# {title}",
                 "عامل آموزشی توضیحی برنگرداند. متن‌های مرتبط از منبع درس در ادامه آمده‌اند." if persian else
                 "The teaching agent did not return an explanation. These are the relevant passages retrieved from your course material."]
@@ -264,6 +267,9 @@ def _chapter_complete(state: dict, chapter: dict) -> bool:
 
 def _state(document_id: str, chat_id: str, graph: dict) -> dict:
     path = _path(document_id, chat_id)
+    transaction = _transaction.get()
+    if transaction and transaction.get("path") == path and transaction.get("state") is not None:
+        return transaction["state"]
     if path.exists():
         state = json.loads(path.read_text(encoding="utf-8"))
     else:
@@ -273,6 +279,22 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
     state.setdefault("atoms", {})
     state.setdefault("teaching_plans", {})
     state.setdefault("teaching_units", {})
+    for unit_id, unit_state in state["teaching_units"].items():
+        session = unit_state.get("interactive")
+        if session:
+            legacy_id = hashlib.sha256(f"{document_id}:{chat_id}:{unit_id}".encode()).hexdigest()[:24]
+            session.setdefault("session_id", "legacy-" + legacy_id)
+            session.setdefault("revision", 0)
+            session.setdefault("processed_submissions", [])
+            lesson = unit_state.get(session.get("lesson_key", "lesson"))
+            if lesson and not session.get("lesson_version"):
+                session["lesson_version"] = _lesson_version(lesson)
+            question = session.get("question")
+            if question and not question.get("id"):
+                key = f"{session['session_id']}:{session.get('section_index')}:{question.get('question')}"
+                question["id"] = hashlib.sha256(key.encode()).hexdigest()[:24]
+    if transaction and transaction.get("path") == path:
+        transaction["state"] = state
     ob = _onboarding_state(state)
     if ob.get("status") == "complete" and not state.get("learning_scope"):
         explicit_plan = onboarding.explicit_prefix_plan(graph, ob.get("messages") or [])
@@ -323,15 +345,30 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
 
 def _save(document_id: str, chat_id: str, state: dict) -> None:
     path = _path(document_id, chat_id)
+    transaction = _transaction.get()
+    if transaction and transaction.get("path") == path:
+        transaction["state"] = state
+        transaction["dirty"] = True
+        return
+    _write_state(path, state)
+
+
+def _write_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix="course-", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(state, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _lesson_version(lesson: dict) -> str:
+    return hashlib.sha256(json.dumps(lesson, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def _now() -> str:
@@ -487,8 +524,32 @@ def _public_units(state: dict, plan: dict | None) -> list[dict] | None:
                       "status": unit_state.get("status", "not_started"),
                       "lesson": unit_state.get("lesson"),
                       "expanded": bool(unit_state.get("expanded")),
-                      "expansions": unit_state.get("expansions", 0)})
+                      "expansions": unit_state.get("expansions", 0),
+                      "interactive": _public_interactive(unit_state.get("interactive"))})
     return units
+
+
+def _public_interactive(session: dict | None) -> dict | None:
+    if not session:
+        return None
+    question = session.get("question") or {}
+    return {"status": session["status"], "language": session["language"],
+            "session_id": session.get("session_id"), "revision": session.get("revision", 0),
+            "question_id": question.get("id"),
+            "blueprint": session["blueprint"], "section_index": session["section_index"],
+            "section_count": session["section_count"], "section": session.get("section"),
+            "question": question.get("question"), "feedback": session.get("feedback"),
+            "hint": session.get("hint")}
+
+
+def session_language(document_id: str, chat_id: str, unit_id: str = "", node_id: str = "") -> str | None:
+    graph = _load_graph(document_id)
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        if not unit_id and node_id:
+            unit_id = (state.get("atoms", {}).get(node_id) or {}).get("unit_id") or ""
+        session = (state.get("teaching_units", {}).get(unit_id) or {}).get("interactive") or {}
+        return validate_teaching_language(session.get("language"))
 
 
 def _progress(state: dict, graph: dict, atoms: list[dict]) -> dict:
@@ -694,7 +755,7 @@ def _public(state: dict, graph: dict) -> dict:
 
 def read(document_id: str, chat_id: str) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if not _is_linear(graph) and _ensure_placement_eligibility(state, graph):
             _save(document_id, chat_id, state)
@@ -703,7 +764,7 @@ def read(document_id: str, chat_id: str) -> dict:
 
 def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if final:
             state["final_complete"] = True
@@ -715,7 +776,7 @@ def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:
 def skip_opening(document_id: str, chat_id: str) -> dict:
     """Mark the learner's choice to skip the opening quiz and start teaching."""
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         state["opening_complete"] = True
         _save(document_id, chat_id, state)
@@ -732,7 +793,7 @@ def set_learning_scope(document_id: str, chat_id: str, include_through_node_id: 
         raise ValueError("The requested learning boundary is not in this course graph.")
     boundary = node_ids.index(include_through_node_id)
     excluded_topics = topics[boundary + 1:]
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         state["learning_scope"] = {
             "include_through_node_id": include_through_node_id,
@@ -886,8 +947,8 @@ def _socratic_probe(topic: str, question: str, rubric: str, answer: str, source:
         feedback, probe = str(result.get("feedback", "")).strip(), str(result.get("probe", "")).strip()
     except (ValueError, json.JSONDecodeError):
         feedback, probe = "", ""
-    default_feedback = "ممنون که توضیح دادید چگونه فکر می‌کنید." if document_language() == "fa" else "Thanks for explaining your thinking."
-    default_probe = "چه شواهد یا استدلالی از پاسخ شما پشتیبانی می‌کند؟" if document_language() == "fa" else "What evidence or reasoning supports your answer?"
+    default_feedback = "ممنون که توضیح دادید چگونه فکر می‌کنید." if teaching_language() == "fa" else "Thanks for explaining your thinking."
+    default_probe = "چه شواهد یا استدلالی از پاسخ شما پشتیبانی می‌کند؟" if teaching_language() == "fa" else "What evidence or reasoning supports your answer?"
     return feedback or default_feedback, probe or default_probe
 
 
@@ -904,7 +965,7 @@ def _socratic_score(topic: str, question: dict, answer: str, probe_answer: str, 
         score = max(0, min(100, int(float(result.get("score", 0)))))
         feedback = str(result.get("feedback", "")).strip()
     except (ValueError, TypeError, json.JSONDecodeError):
-        score, feedback = 0, ("امکان ارزیابی پاسخ وجود نداشت. لطفاً دوباره در آزمون شرکت کنید." if document_language() == "fa" else "The answer could not be scored. Please retake this assessment.")
+        score, feedback = 0, ("امکان ارزیابی پاسخ وجود نداشت. لطفاً دوباره در آزمون شرکت کنید." if teaching_language() == "fa" else "The answer could not be scored. Please retake this assessment.")
     return score, feedback
 
 
@@ -980,9 +1041,9 @@ def _unit_sources(document_id: str, graph: dict, unit: dict) -> list[dict]:
 
 
 def teach_unit(document_id: str, chat_id: str, unit_id: str,
-               chapter_title: str | None = None, force: bool = False) -> dict:
+               chapter_title: str | None = None, force: bool = False, interactive_only: bool = False) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if not _adaptive():
             raise ValueError("Adaptive teaching is disabled for this course.")
@@ -1012,6 +1073,10 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             if node_id not in chapter_ids or node_id not in known_topics:
                 raise ValueError("This teaching unit references an atom that is no longer available.")
         unit_state = state.setdefault("teaching_units", {}).setdefault(unit_id, _new_unit())
+        if (force or interactive_only) and unit_state.get("interactive"):
+            raise ValueError("A lesson cannot be regenerated while an interactive session exists.")
+        if unit_state.get("interactive"):
+            return _public(state, graph)
         cached_lesson = unit_state.get("lesson") or {}
         if (cached_lesson.get("format") == "plain"
                 and (cached_lesson.get("warnings") or not cached_lesson.get("markdown"))):
@@ -1025,16 +1090,18 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             cached_lesson.get("format") == "plain"
             and not unit_state.get("structure_retry_attempted")
         )
-        if cached_lesson and not force and not needs_structure_retry:
+        if cached_lesson and not force and not interactive_only and not needs_structure_retry:
             _save(document_id, chat_id, state)
             return _public(state, graph)
 
         atom_sources = _unit_sources(document_id, graph, unit)
         if not any(item["source"].strip() for item in atom_sources):
             raise ValueError("No source passages were found for this unit.")
+        prerequisites = _prerequisite_context(graph, state, unit)
+        unit["blueprint"] = interactive.blueprint(unit, atom_sources, prerequisites, teaching_language() or "en")
         system, user, limit = teacher.build_unit_prompt(
             graph.get("course"), chapter["title"], unit, atom_sources,
-            _prerequisite_context(graph, state, unit), _learner_evidence(state, chapter))
+            prerequisites, _learner_evidence(state, chapter))
         raw = _complete_lesson(system, user, limit)
         try:
             lesson, warnings = teacher.parse_lesson(raw, unit)
@@ -1052,6 +1119,12 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
                 warnings = lesson["warnings"]
         lesson["warnings"] = warnings
         lesson["generated_at"] = _now()
+        lesson["teaching_language"] = teaching_language() or "en"
+
+        if interactive_only:
+            unit_state["interactive_lesson"] = lesson
+            _save(document_id, chat_id, state)
+            return _public(state, graph)
 
         unit_state.update({"lesson": lesson, "status": "in_progress",
                            "attempts": unit_state.get("attempts", 0) + 1,
@@ -1063,16 +1136,234 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             if item.get("status") in (None, "not_started"):
                 item["status"] = "taught"
             item.setdefault("started_at", _now())
-            item["test"] = None
         _recompute_unit_status(state, unit)
         _save(document_id, chat_id, state)
         return _public(state, graph)
 
 
+class InteractiveConflict(ValueError):
+    code = "interactive_conflict"
+
+
+_MAX_INTERACTIVE_RECEIPTS = 1024
+
+
+def _interactive_result(state, graph, receipt):
+    result = _public(state, graph)
+    result["interactive_receipt"] = receipt
+    return result
+
+
+def _check_interactive_request(session, action, answer, session_id, question_id, revision, submission_id):
+    if not isinstance(submission_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", submission_id):
+        raise ValueError("A valid submission_id is required.")
+    if not isinstance(revision, int) or isinstance(revision, bool) or revision < 0:
+        raise ValueError("A valid session revision is required.")
+    fingerprint = hashlib.sha256(json.dumps([action, session_id, question_id, revision, answer],
+                                             ensure_ascii=False).encode()).hexdigest()
+    previous = next((item for item in session.get("processed_submissions", []) if item["id"] == submission_id), None)
+    if previous:
+        if previous["fingerprint"] != fingerprint:
+            raise InteractiveConflict("Submission ID was already used for a different request.")
+        return previous
+    if session_id != session["session_id"] or revision != session["revision"]:
+        raise InteractiveConflict("The interactive session has changed; reload before continuing.")
+    if question_id != (session.get("question") or {}).get("id"):
+        raise InteractiveConflict("This request targets an outdated question; reload before continuing.")
+    if len(session.get("processed_submissions", [])) >= _MAX_INTERACTIVE_RECEIPTS:
+        raise InteractiveConflict("This session has reached its submission history limit.")
+    return fingerprint
+
+
+def interactive_action(document_id: str, chat_id: str, unit_id: str, action: str,
+                       language: str | None = None, answer: str = "", *,
+                       session_id: str | None = None, question_id: str | None = None,
+                       revision: int | None = None, submission_id: str | None = None) -> dict:
+    validate_teaching_language(language)
+    with teaching_language_context(language):
+        if action == "start":
+            path = _path(document_id, chat_id)
+            with course_lock(path):
+                transaction = {"path": path, "state": None, "dirty": False}
+                token = _transaction.set(transaction)
+                try:
+                    result = _interactive_action(document_id, chat_id, unit_id, action, language, answer,
+                                                 session_id, question_id, revision, submission_id)
+                    if transaction["dirty"]:
+                        _write_state(path, transaction["state"])
+                    return result
+                finally:
+                    _transaction.reset(token)
+        analysis = None
+        next_question = None
+        if action in ("answer", "clarify"):
+            answer = str(answer or "").strip()
+            if not answer or len(answer) > 4000:
+                raise ValueError("Enter a response of at most 4000 characters.")
+            graph = _load_graph(document_id)
+            with course_lock(_path(document_id, chat_id)):
+                state = _state(document_id, chat_id, graph)
+                unit_state = state.get("teaching_units", {}).get(unit_id) or {}
+                session = unit_state.get("interactive")
+                if not session:
+                    raise ValueError("Start the interactive lesson first.")
+                if language is not None and language != session["language"]:
+                    raise ValueError("The interactive session language cannot be changed; resume in its original language.")
+                checked = _check_interactive_request(session, action, answer, session_id, question_id, revision, submission_id)
+                if isinstance(checked, dict):
+                    return _interactive_result(state, graph, checked.get("result"))
+                if session["status"] != "waiting_for_answer":
+                    raise ValueError("This lesson is not waiting for an answer.")
+                unit = next((planner.unit_by_id(plan, unit_id) for plan in state["teaching_plans"].values()
+                             if planner.unit_by_id(plan, unit_id)), None)
+                if not unit:
+                    raise ValueError("Unknown teaching unit.")
+                snapshot = copy.deepcopy(session)
+            source = "\n\n".join(item["source"] for item in _unit_sources(document_id, graph, unit))[:16000]
+            if not source.strip():
+                raise ValueError("No source passages were found for this unit.")
+            with teaching_language_context(snapshot["language"]):
+                analysis = interactive.analyze(snapshot, answer, source, _complete, action == "clarify")
+        elif action == "continue":
+            graph = _load_graph(document_id)
+            with course_lock(_path(document_id, chat_id)):
+                state = _state(document_id, chat_id, graph)
+                unit_state = state.get("teaching_units", {}).get(unit_id) or {}
+                session = unit_state.get("interactive")
+                if not session:
+                    raise ValueError("Start the interactive lesson first.")
+                if language is not None and language != session["language"]:
+                    raise ValueError("The interactive session language cannot be changed; resume in its original language.")
+                checked = _check_interactive_request(session, action, answer, session_id, question_id, revision, submission_id)
+                if isinstance(checked, dict):
+                    return _interactive_result(state, graph, checked.get("result"))
+                if session["status"] != "ready_to_continue":
+                    raise ValueError("Invalid interactive teaching transition.")
+                lesson = unit_state.get(session.get("lesson_key", "lesson")) or {}
+                if session.get("lesson_version") != _lesson_version(lesson):
+                    raise InteractiveConflict("The lesson changed during this session; reload and contact support.")
+                index = session["section_index"] + 1
+                section = copy.deepcopy(lesson["sections"][index]) if index < len(lesson["sections"]) else None
+                unit = next((planner.unit_by_id(plan, unit_id) for plan in state["teaching_plans"].values()
+                             if planner.unit_by_id(plan, unit_id)), None)
+                if not unit:
+                    raise ValueError("Unknown teaching unit.")
+                selected_language = session["language"]
+            if section is not None:
+                source = "\n\n".join(item["source"] for item in _unit_sources(document_id, graph, unit))[:16000]
+                if not source.strip():
+                    raise ValueError("No source passages were found for this unit.")
+                with teaching_language_context(selected_language):
+                    next_question = interactive.question(section, source, selected_language, _complete)
+        return _interactive_action(document_id, chat_id, unit_id, action, language, answer,
+                                   session_id, question_id, revision, submission_id, analysis, next_question)
+
+
+def _interactive_action(document_id: str, chat_id: str, unit_id: str, action: str,
+                        language: str | None, answer: str, session_id: str | None,
+                        question_id: str | None, revision: int | None, submission_id: str | None,
+                        analysis: dict | None = None, next_question: dict | None = None) -> dict:
+    if action == "start":
+        original_language = document_language() or "en"
+        original_graph = _load_graph(document_id)
+        with course_lock(_path(document_id, chat_id)):
+            original_state = _state(document_id, chat_id, original_graph)
+            existing = original_state.get("teaching_units", {}).get(unit_id, {})
+            existing_session = existing.get("interactive")
+            if existing_session:
+                if language is not None and language != existing_session.get("language"):
+                    raise ValueError("The interactive session language cannot be changed; resume in its original language.")
+                return _public(original_state, original_graph)
+            language = language or "en"
+            old_lesson = existing.get("lesson") or {}
+            regenerate = bool(old_lesson and old_lesson.get("teaching_language", original_language) != language)
+        with teaching_language_context(language):
+            teach_unit(document_id, chat_id, unit_id, interactive_only=regenerate)
+    graph = _load_graph(document_id)
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        unit = next((planner.unit_by_id(plan, unit_id) for plan in state["teaching_plans"].values()
+                     if planner.unit_by_id(plan, unit_id)), None)
+        if not unit:
+            raise ValueError("Unknown teaching unit.")
+        chapter = _chapter_for(state, graph, unit["atom_ids"][0])
+        if not chapter or not _chapter_unlocked(state, graph, chapter["index"]):
+            raise ValueError("This teaching unit is locked.")
+        unit_state = state["teaching_units"][unit_id]
+        session = unit_state.get("interactive")
+        if session and language is not None and language != session.get("language"):
+            raise ValueError("The interactive session language cannot be changed; resume in its original language.")
+        lesson_key = session.get("lesson_key", "lesson") if session else ("interactive_lesson" if action == "start" and regenerate else "lesson")
+        lesson = unit_state.get(lesson_key) or {}
+        if not lesson.get("validated") or not lesson.get("sections"):
+            raise ValueError("A validated structured lesson is required; rework this unit first.")
+        if session and session.get("lesson_version") != _lesson_version(lesson):
+            raise InteractiveConflict("The lesson changed during this session; reload and contact support.")
+        if session and lesson.get("teaching_language") and lesson["teaching_language"] != session["language"]:
+            raise InteractiveConflict("The lesson language does not match the interactive session.")
+        sources = _unit_sources(document_id, graph, unit)
+        source = "\n\n".join(item["source"] for item in sources)[:16000]
+        if not source.strip():
+            raise ValueError("No source passages were found for this unit.")
+        if action == "start" and not session:
+            session = {"status": "ready_to_continue", "language": language,
+                       "session_id": secrets.token_urlsafe(18), "revision": 0, "processed_submissions": [],
+                       "lesson_version": _lesson_version(lesson),
+                       "lesson_key": lesson_key,
+                       "blueprint": interactive.blueprint(unit, sources, _prerequisite_context(graph, state, unit), language),
+                       "section_index": -1, "section_count": len(lesson["sections"]),
+                       "history": [], "diagnoses": {}}
+            unit_state["interactive"] = session
+        elif not session:
+            raise ValueError("Start the interactive lesson first.")
+        fingerprint = None
+        if action != "start":
+            fingerprint = _check_interactive_request(session, action, answer, session_id, question_id, revision, submission_id)
+            if isinstance(fingerprint, dict):
+                return _interactive_result(state, graph, fingerprint.get("result"))
+        if action in ("start", "continue") and session["status"] == "ready_to_continue":
+            index = session["section_index"] + 1
+            if index >= len(lesson["sections"]):
+                session["status"] = "completed"
+                session["question"] = None
+            else:
+                section = lesson["sections"][index]
+                if action == "start":
+                    with teaching_language_context(session["language"]):
+                        question = interactive.question(section, source, session["language"], _complete)
+                else:
+                    question = next_question
+                if not question or not section.get("atom_ids"):
+                    raise ValueError("The lesson section cannot be used for an interactive question.")
+                question["id"] = secrets.token_urlsafe(18)
+                question["atom_id"] = section["atom_ids"][0]
+                session.update({"section_index": index, "section": section, "question": question,
+                                "status": "waiting_for_answer", "feedback": "", "hint": ""})
+        elif action in ("answer", "clarify"):
+            answer = str(answer or "").strip()
+            if not answer or len(answer) > 4000:
+                raise ValueError("Enter a response of at most 4000 characters.")
+            if session["status"] != "waiting_for_answer":
+                raise ValueError("This lesson is not waiting for an answer.")
+            interactive.record(session, answer, analysis, action == "clarify")
+        elif action != "start":
+            raise ValueError("Invalid interactive teaching transition.")
+        session["revision"] += 1
+        if fingerprint:
+            receipt = {"submission_id": submission_id, "session_id": session["session_id"],
+                       "revision": session["revision"], "status": session["status"],
+                       "question_id": (session.get("question") or {}).get("id"),
+                       "section_index": session["section_index"], "feedback": session.get("feedback"),
+                       "hint": session.get("hint")}
+            session["processed_submissions"].append({"id": submission_id, "fingerprint": fingerprint, "result": receipt})
+        _save(document_id, chat_id, state)
+        return _interactive_result(state, graph, receipt) if fingerprint else _public(state, graph)
+
+
 def teaching_plan(document_id: str, chat_id: str, chapter_title: str,
                   force: bool = False) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if not _adaptive():
             raise ValueError("Adaptive teaching is disabled for this course.")
@@ -1090,7 +1381,7 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
     if _adaptive():
-        with _LOCK:
+        with course_lock(_path(document_id, chat_id)):
             state = _state(document_id, chat_id, graph)
             chapter = _chapter_for(state, graph, node_id)
             chapters_mode = _chapters_mode(state, graph)
@@ -1107,7 +1398,7 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
             _save(document_id, chat_id, state)
         if unit:
             return teach_unit(document_id, chat_id, unit["unit_id"], chapter["title"])
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         chapter = _chapter_for(state, graph, node_id)
         chapters_mode = _chapters_mode(state, graph)
@@ -1136,7 +1427,7 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
 def expand_atom(document_id: str, chat_id: str, node_id: str, reason: str = "review") -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if not _adaptive():
             raise ValueError("Adaptive teaching is disabled for this course.")
@@ -1183,7 +1474,7 @@ def expand_atom(document_id: str, chat_id: str, node_id: str, reason: str = "rev
 def test(document_id: str, chat_id: str, node_id: str, replace: bool = False) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         chapter = _chapter_for(state, graph, node_id)
         chapters_mode = _chapters_mode(state, graph)
@@ -1212,7 +1503,7 @@ def test(document_id: str, chat_id: str, node_id: str, replace: bool = False) ->
 def socratic_test(document_id: str, chat_id: str, node_id: str) -> dict:
     graph = _load_graph(document_id)
     topic = _topic(graph, node_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         chapter = _chapter_for(state, graph, node_id)
         if not _chapters_mode(state, graph):
@@ -1244,7 +1535,7 @@ def socratic_reply(document_id: str, chat_id: str, node_id: str, test_id: str, a
     text = str(answer or "").strip()
     if not text or len(text) > 3000:
         raise ValueError("Write an answer of up to 3000 characters to continue.")
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _chapter_for(state, graph, node_id) is None:
             raise ValueError("This atom is outside your requested learning scope.")
@@ -1304,7 +1595,7 @@ def socratic_reply(document_id: str, chat_id: str, node_id: str, test_id: str, a
 def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: list) -> dict:
     graph = _load_graph(document_id)
     _topic(graph, node_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _chapter_for(state, graph, node_id) is None:
             raise ValueError("This atom is outside your requested learning scope.")
@@ -1337,7 +1628,7 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
 
 def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if not _chapters_mode(state, graph):
             raise ValueError("Finish onboarding before starting the course.")
@@ -1357,7 +1648,7 @@ def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
 
 def placement_start(document_id: str, chat_id: str, chapter_title: str) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph) or not _onboarding_complete(state):
             raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
@@ -1384,7 +1675,7 @@ def placement_start(document_id: str, chat_id: str, chapter_title: str) -> dict:
 def placement_submit(document_id: str, chat_id: str, chapter_title: str,
                      test_id: str, answers: list) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph) or not _onboarding_complete(state):
             raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
@@ -1422,7 +1713,7 @@ def placement_submit(document_id: str, chat_id: str, chapter_title: str,
 
 def placement_nodes_start(document_id: str, chat_id: str, chapter_title: str) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph) or not _onboarding_complete(state):
             raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
@@ -1465,7 +1756,7 @@ def placement_nodes_start(document_id: str, chat_id: str, chapter_title: str) ->
 def placement_nodes_submit(document_id: str, chat_id: str, chapter_title: str,
                            test_id: str, answers: list) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph) or not _onboarding_complete(state):
             raise ValueError("Complete knowledge-graph onboarding before taking a placement test.")
@@ -1502,7 +1793,7 @@ def placement_nodes_submit(document_id: str, chat_id: str, chapter_title: str,
 def chapter_submit(document_id: str, chat_id: str, chapter_title: str,
                    quiz_id: str, answers: list) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if not _chapters_mode(state, graph):
             raise ValueError("Finish onboarding before starting the course.")
@@ -1547,7 +1838,7 @@ def _onboarding_excerpts(graph: dict) -> list[dict]:
 
 def onboarding_start(document_id: str, chat_id: str) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph):
             raise ValueError("Onboarding is only used for knowledge-graph courses.")
@@ -1567,7 +1858,7 @@ def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
     if not message:
         raise ValueError("Write an answer to continue onboarding.")
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph):
             raise ValueError("Onboarding is only used for knowledge-graph courses.")
@@ -1599,7 +1890,7 @@ def onboarding_reply(document_id: str, chat_id: str, message: str) -> dict:
 
 def onboarding_build(document_id: str, chat_id: str) -> dict:
     graph = _load_graph(document_id)
-    with _LOCK:
+    with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         if _is_linear(graph):
             raise ValueError("Onboarding is only used for knowledge-graph courses.")

@@ -26,9 +26,9 @@ function mathElement(name, content = '') {
 function appendMathExpression(parent, expression, display) {
   const source = String(expression || '');
   const symbols = {
-    alpha: 'Î±', beta: 'Î²', gamma: 'Î³', delta: 'Î´', epsilon: 'Îµ', theta: 'Î¸',
-    lambda: 'Î»', mu: 'Î¼', pi: 'Ï€', rho: 'Ï', sigma: 'Ïƒ', phi: 'Ï†', omega: 'Ï‰',
-    Gamma: 'Î“', Delta: 'Î”', Theta: 'Î˜', Lambda: 'Î›', Pi: 'Î ', Sigma: 'Î£', Phi: 'Î¦', Omega: 'Î©',
+    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ',
+    lambda: 'λ', mu: 'μ', pi: 'π', rho: 'ρ', sigma: 'σ', phi: 'φ', omega: 'ω',
+    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Omega: 'Ω',
     times: '×', cdot: '·', div: '÷', pm: '±', le: '≤', leq: '≤', ge: '≥', geq: '≥',
     neq: '≠', approx: '≈', in: '∈', notin: '∉', to: '→', rightarrow: '→', leftarrow: '←',
     infinity: '∞', partial: '∂', infty: '∞', degree: '°', percent: '%',
@@ -451,7 +451,47 @@ function renderUnitCourse(atom, chapter, unit) {
     chips.append(chip);
   }
   list.append(chips); card.append(list);
-  renderLesson(card, unit.lesson);
+  const interactive = unit.interactive;
+  if (interactive) {
+    const tutor = document.createElement('section'); tutor.className = 'course-lesson lesson-structured';
+    tutor.dir = interactive.language === 'fa' ? 'rtl' : 'ltr';
+    const fa = interactive.language === 'fa';
+    const progress = document.createElement('p');
+    progress.textContent = `${fa ? 'پیشرفت درس' : 'Lesson progress'}: ${Math.min(interactive.section_index + 1, interactive.section_count)}/${interactive.section_count}`;
+    tutor.append(progress);
+    if (interactive.section) renderLesson(tutor, { sections: [interactive.section] });
+    if (interactive.question && interactive.status === 'waiting_for_answer') appendMarkdown(tutor, interactive.question);
+    if (interactive.feedback) appendMarkdown(tutor, interactive.feedback);
+    if (interactive.hint) appendMarkdown(tutor, interactive.hint);
+    let pending = null;
+    try { pending = pendingInteractiveSubmission(unit.unit_id, interactive.session_id); }
+    catch { const error = document.createElement('p'); error.textContent = fa ? 'دسترسی به پاسخ ذخیره‌شده ممکن نیست.' : 'Pending submission storage is unavailable.'; tutor.append(error); }
+    if (pending) {
+      const notice = document.createElement('p');
+      notice.textContent = fa ? 'یک درخواست نامشخص باقی مانده است. ابتدا آن را دوباره ارسال یا حذف کنید.' : 'A previous submission has an unknown outcome. Retry it or explicitly discard it before continuing.';
+      tutor.append(notice);
+      tutor.append(courseButton(fa ? 'ارسال دوباره درخواست' : 'Retry pending submission', () => courseAction(pending.action, { unit_id: unit.unit_id, answer: pending.answer, retry_pending: true }), true));
+      tutor.append(courseButton(fa ? 'حذف درخواست و شروع دوباره' : 'Discard pending submission', () => discardInteractiveSubmission(unit.unit_id, interactive.session_id)));
+    } else if (interactive.status === 'waiting_for_answer') {
+      const input = document.createElement('textarea'); input.dir = 'auto'; input.maxLength = 4000;
+      input.placeholder = fa ? 'پاسخ یا پرسش خود را بنویسید' : 'Write your answer or question'; tutor.append(input);
+      tutor.append(courseButton(fa ? 'ارسال پاسخ' : 'Submit answer', () => courseAction('interactive_answer', { unit_id: unit.unit_id, answer: input.value }), true));
+      tutor.append(courseButton(fa ? 'پرسش برای توضیح بیشتر' : 'Ask for clarification', () => courseAction('interactive_clarify', { unit_id: unit.unit_id, answer: input.value })));
+    } else if (interactive.status === 'ready_to_continue') {
+      tutor.append(courseButton(fa ? 'ادامه' : 'Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
+    } else if (interactive.status === 'completed') {
+      const done = document.createElement('p'); done.textContent = fa ? 'درس تعاملی پایان یافت. آزمون موضوع را انجام دهید.' : 'Interactive lesson complete. Take the concept test next.'; tutor.append(done);
+    }
+    appendCourseActionError(tutor, ['interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify']);
+    card.append(tutor);
+  } else {
+    renderLesson(card, unit.lesson);
+    const language = document.createElement('select');
+    for (const [value, label] of [['en', 'English'], ['fa', 'فارسی']]) { const option = document.createElement('option'); option.value = value; option.textContent = label; language.append(option); }
+    language.setAttribute('aria-label', 'Teaching language'); card.append(language);
+    card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: language.value }), true));
+    appendCourseActionError(card, ['interactive_start']);
+  }
   const controls = document.createElement('div'); controls.className = 'course-controls';
   if (!unit.lesson) {
     controls.append(courseButton('Teach this unit', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title }), true));

@@ -9,7 +9,7 @@ from typing import Any
 
 from agent_tools import authorize_document
 from knowledge_graph import chunk_store
-from knowledge_graph.language import document_language, language_instruction
+from knowledge_graph.language import teaching_language, language_instruction
 from process.stages.stage_03_assessment import book_questions
 
 
@@ -140,7 +140,7 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
             {"topic": q["topic"], "score": q["score"], "correct": q["correct"], "expected_concept": q.get("expected_answer", q["explanation"]), "learner_answer": q["selected"] if q.get("type") == "explanatory" else ""} for q in reviewed]}, ensure_ascii=False),
         1800,
     ))
-    persian = document_language() == "fa"
+    persian = teaching_language() == "fa"
     lines = [f"# {'ارزیابی آزمون' if persian else 'Quiz assessment'}: {quiz['title']}", "", f"**{'امتیاز' if persian else 'Score'}:** {score}%", "", analysis.get("summary", "")]
     headings = (("نقاط قوت", "strengths"), ("زمینه‌های نیازمند تمرین", "gaps"), ("گام‌های پیشنهادی", "recommendations")) if persian else (("Strengths", "strengths"), ("Areas to work on", "gaps"), ("Recommended next steps", "recommendations"))
     for heading, key in headings:
