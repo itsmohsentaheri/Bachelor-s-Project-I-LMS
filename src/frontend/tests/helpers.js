@@ -12,6 +12,7 @@ function createFrontendDom() {
   });
   const { window } = dom;
   const scripts = [
+    'scripts/i18n.js',
     'vendor/marked.umd.js',
     'vendor/katex/katex.min.js',
     'vendor/purify.min.js',

@@ -1,117 +1,177 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-theme="light">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>File workspace</title>
+    <title>I-LMS · AI Learning Platform</title>
+    <meta name="description" content="I-LMS turns a PDF textbook or lecture notes into a structured course: lessons, adaptive tests, and a knowledge graph.">
+    <meta name="theme-color" content="#eef1f8">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 22 16 9l7 13'/%3E%3Ccircle cx='9' cy='22' r='2.6' fill='%23fff'/%3E%3Ccircle cx='16' cy='9' r='2.6' fill='%23fff'/%3E%3Ccircle cx='23' cy='22' r='2.6' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
+    <script>
+      // Apply the stored interface language and theme before first paint so a
+      // Persian RTL session or a dark theme never flashes the defaults.
+      (function applyEarlyChrome() {
+        try {
+          var language = null;
+          try { language = localStorage.getItem('lms-ui-language'); } catch (error) { /* ignore */ }
+          if (language !== 'fa' && language !== 'en') {
+            language = ((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase().indexOf('fa') === 0 ? 'fa' : 'en';
+          }
+          document.documentElement.lang = language;
+          document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
+          var theme = null;
+          try { theme = localStorage.getItem('lms-ui-theme'); } catch (error) { /* ignore */ }
+          if (theme !== 'dark' && theme !== 'light') {
+            theme = (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+          }
+          document.documentElement.dataset.theme = theme;
+        } catch (error) { /* ignore */ }
+      })();
+    </script>
     <link rel="stylesheet" href="/styles.css">
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   </head>
   <body>
     <div class="app-shell">
       <aside class="sidebar">
-        <div class="brand"><span class="brand-mark">F</span><span>File workspace</span></div>
-        <button class="new-chat" id="new-chat" type="button"><span>＋</span> New chat</button>
-        <div class="sidebar-label">Recent chats</div>
-        <nav id="chat-list" class="chat-list" aria-label="Recent chats">
-          <button class="chat-item active" type="button">New file upload</button>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 22 16 9l7 13"/><circle cx="9" cy="22" r="2.6" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="2.6" fill="currentColor" stroke="none"/><circle cx="23" cy="22" r="2.6" fill="currentColor" stroke="none"/></g></svg>
+          </span>
+          <span class="brand-name">I-LMS</span>
+        </div>
+        <button class="new-chat" id="new-chat" type="button">
+          <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+          <span data-i18n="New chat">New chat</span>
+        </button>
+        <div class="sidebar-label" data-i18n="Recent chats">Recent chats</div>
+        <nav id="chat-list" class="chat-list" aria-label="Recent chats" data-i18n-aria-label="Recent chats">
+          <button class="chat-item active" type="button" data-i18n="New file upload">New file upload</button>
         </nav>
-        <div class="sidebar-note">Chats and messages are saved in this browser.</div>
+        <div class="sidebar-note" data-i18n="Chats and messages are saved in this browser.">Chats and messages are saved in this browser.</div>
       </aside>
 
       <main class="main">
-        <header class="topbar"><span>Workspace</span><div class="topbar-actions"><button id="files-toggle" type="button" aria-expanded="true">Files</button><button id="graph-toggle" type="button" aria-expanded="false">Graph</button><button id="roadmap-toggle" type="button" aria-expanded="false">Roadmap</button><span class="status"><i></i> Ready</span></div></header>
+        <header class="topbar">
+          <div class="topbar-lead">
+            <span class="topbar-title" data-i18n="Workspace">Workspace</span>
+          </div>
+          <div class="topbar-actions">
+            <div class="panel-switch" role="group">
+              <button id="files-toggle" type="button" aria-expanded="true">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.2A1.2 1.2 0 0 1 4.7 2h3.2l1.6 2h6A1.2 1.2 0 0 1 16.7 5.2v9.6a1.2 1.2 0 0 1-1.2 1.2H4.7a1.2 1.2 0 0 1-1.2-1.2Z"/></svg>
+                <span data-i18n="Files">Files</span>
+              </button>
+              <button id="graph-toggle" type="button" aria-expanded="false">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="5" r="1.9"/><circle cx="15" cy="5" r="1.9"/><circle cx="10" cy="15" r="1.9"/><path d="M6.9 5h6.2M5.9 6.7 9.2 13.4m1.6 0 3.3-6.7"/></svg>
+                <span data-i18n="Graph">Graph</span>
+              </button>
+              <button id="roadmap-toggle" type="button" aria-expanded="false">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16.5V10m6 6.5V4m6 12.5v-8"/><circle cx="4" cy="16.5" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="16" cy="16.5" r="1.4"/></svg>
+                <span data-i18n="Roadmap">Roadmap</span>
+              </button>
+            </div>
+            <span class="status"><i aria-hidden="true"></i><span data-i18n="Ready">Ready</span></span>
+            <button id="theme-toggle" type="button" aria-label="Toggle theme" data-i18n-aria-label="Toggle theme" data-i18n-title="Toggle theme">
+              <svg class="icon icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v1.6M10 15.9v1.6M17.5 10h-1.6M4.1 10H2.5M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1M15.3 15.3l-1.1-1.1M5.8 5.8 4.7 4.7"/></svg>
+              <svg class="icon icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 12.6A6.4 6.4 0 0 1 7.4 4.5 6.5 6.5 0 1 0 15.5 12.6Z"/></svg>
+            </button>
+            <button id="language-toggle" type="button" class="language-toggle" aria-label="Switch interface language" data-i18n-aria-label="Switch interface language" data-i18n-title="Switch interface language">
+              <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M3 10h14M10 2.8c1.9 2 2.9 4.6 2.9 7.2s-1 5.2-2.9 7.2c-1.9-2-2.9-4.6-2.9-7.2s1-5.2 2.9-7.2Z"/></svg>
+              <span class="language-toggle-label">EN</span>
+            </button>
+          </div>
+        </header>
         <section id="roadmap-panel" class="top-panel roadmap-panel" hidden>
-          <div class="section-heading"><div><h2>Course roadmap</h2><p id="roadmap-caption">Choose a document to see its atoms.</p></div></div>
+          <div class="section-heading"><div><h2 data-i18n="Course roadmap">Course roadmap</h2><p id="roadmap-caption" data-i18n="Choose a document to see its atoms.">Choose a document to see its atoms.</p></div><button class="panel-close" type="button" data-close-panel="roadmap" aria-label="Close panel">✕</button></div>
           <div id="roadmap-list" class="roadmap-list"></div>
         </section>
         <section id="graph-panel" class="top-panel graph-panel" hidden>
-          <div class="section-heading"><div><h2>Knowledge graph</h2><p id="graph-caption">Select a processed document to inspect its topics and prerequisites.</p></div></div>
-          <div id="graph-content" class="graph-content"><div class="empty-state">The selected document’s graph will appear here.</div></div>
+          <div class="section-heading"><div><h2 data-i18n="Knowledge graph">Knowledge graph</h2><p id="graph-caption" data-i18n="Select a processed document to inspect its topics and prerequisites.">Select a processed document to inspect its topics and prerequisites.</p></div><button class="panel-close" type="button" data-close-panel="graph" aria-label="Close panel">✕</button></div>
+          <div id="graph-content" class="graph-content"><div class="empty-state" data-i18n="The selected document’s graph will appear here.">The selected document’s graph will appear here.</div></div>
         </section>
         <section class="workspace">
           <section class="agent-chat" aria-labelledby="agent-title">
-            <div class="agent-heading"><div><h2 id="agent-title">Course</h2><p>Follow the roadmap for lessons and tests. Use chat when you need help.</p></div><div class="agent-actions"><button id="help-toggle" type="button" aria-expanded="false">Need help? Open chat</button><label>Document<select id="agent-document" aria-label="Document for agent chat"><option value="">Choose a document</option></select></label></div></div>
-            <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications"></ol>
+            <div class="agent-heading">
+              <div>
+                <h2 id="agent-title" data-i18n="Course">Course</h2>
+                <p data-i18n="Follow the roadmap for lessons and tests. Use chat when you need help.">Follow the roadmap for lessons and tests. Use chat when you need help.</p>
+              </div>
+              <div class="agent-actions">
+                <button id="help-toggle" type="button" aria-expanded="false" data-i18n="Need help? Open chat">Need help? Open chat</button>
+                <label><span data-i18n="Document">Document</span><select id="agent-document" aria-label="Document for agent chat" data-i18n-aria-label="Document for agent chat"><option value="" data-i18n="Choose a document">Choose a document</option></select></label>
+              </div>
+            </div>
+            <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications" data-i18n-aria-label="Course setup notifications"></ol>
             <section id="learning-start" class="learning-start" hidden aria-labelledby="knowledge-question">
-              <h3 id="knowledge-question">Do you already know anything about this course?</h3>
-              <p>Tell us where to begin. If you know some of it, take a short opening quiz. If it is new to you, skip the quiz and start learning.</p>
-              <div class="learning-start-actions"><button id="knowledge-yes" type="button" class="primary">I know some of it · Take the first quiz</button><button id="knowledge-no" type="button">I’m new to this · Skip the first quiz</button></div>
+              <h3 id="knowledge-question" data-i18n="Do you already know anything about this course?">Do you already know anything about this course?</h3>
+              <p data-i18n="Tell us where to begin. If you know some of it, take a short opening quiz. If it is new to you, skip the quiz and start learning.">Tell us where to begin. If you know some of it, take a short opening quiz. If it is new to you, skip the quiz and start learning.</p>
+              <div class="learning-start-actions">
+                <button id="knowledge-yes" type="button" class="primary" data-i18n="I know some of it · Take the first quiz">I know some of it · Take the first quiz</button>
+                <button id="knowledge-no" type="button" data-i18n="I’m new to this · Skip the first quiz">I’m new to this · Skip the first quiz</button>
+              </div>
             </section>
-            <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation">
-              <div class="atom-navigator-heading"><strong id="atom-navigator-title">Course atoms</strong><button id="full-atom-list" type="button">Full list</button></div>
+            <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation" data-i18n-aria-label="Course atom navigation">
+              <div class="atom-navigator-heading"><strong id="atom-navigator-title">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
               <div id="atom-strip" class="atom-strip"></div>
             </section>
-            <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms"></section>
+            <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms" data-i18n-aria-label="All course atoms"></section>
             <div id="course-view" class="course-view" hidden></div>
-            <div id="agent-messages" class="agent-messages" aria-live="polite" hidden><div class="agent-empty">Select a processed document, then send a question.</div></div>
-            <form id="agent-form" class="agent-form"><textarea id="agent-input" dir="auto" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent"></textarea><button id="agent-send" type="submit">Send</button></form>
+            <div id="agent-messages" class="agent-messages" aria-live="polite" hidden><div class="agent-empty" data-i18n="Select a processed document, then send a question.">Select a processed document, then send a question.</div></div>
+            <form id="agent-form" class="agent-form">
+              <textarea id="agent-input" dir="auto" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" data-i18n-placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent" data-i18n-aria-label="Message for the agent"></textarea>
+              <button id="agent-send" type="submit" data-i18n="Send">Send</button>
+            </form>
           </section>
 
           <section class="upload-panel" aria-labelledby="upload-title">
-            <div class="upload-heading"><div class="eyebrow">FILE WORKSPACE</div><h1 id="upload-title">Upload a file</h1><p>PDF textbook or lecture notes</p></div>
-            <p id="db-status" class="db-status checking"><i></i> Checking storage…</p>
-            <script>
-              window.storageReady = false;
-              (async () => {
-                const status = document.getElementById('db-status');
-                let timeout;
-                try {
-                  const result = await Promise.race([
-                    fetch('/api/database-status', { cache: 'no-store' }).then(async response => ({
-                      response, body: await response.json().catch(() => ({}))
-                    })),
-                    new Promise((_, reject) => {
-                      timeout = setTimeout(() => reject(new Error('Storage check timed out after 15 seconds.')), 15000);
-                    })
-                  ]);
-                  if (!result.response.ok || !result.body.ok) throw new Error(result.body.error || 'Storage check failed.');
-                  window.storageReady = true;
-                  status.className = 'db-status ok';
-                  status.textContent = 'Storage + Neo4j connected';
-                } catch (error) {
-                  status.className = 'db-status bad';
-                  status.textContent = `Storage not ready: ${error.message}`;
-                  if (typeof errorNotification === 'function') errorNotification(status.textContent);
-                  else window.addEventListener('load', () => errorNotification(status.textContent), { once: true });
-                } finally { clearTimeout(timeout); }
-              })();
-            </script>
+            <div class="upload-heading">
+              <div class="eyebrow" data-i18n="AI Learning Workspace">AI Learning Workspace</div>
+              <h1 id="upload-title" data-i18n="Upload a file">Upload a file</h1>
+              <p data-i18n="Turn a PDF textbook or lecture notes into a structured course with lessons, tests, and a knowledge graph.">Turn a PDF textbook or lecture notes into a structured course with lessons, tests, and a knowledge graph.</p>
+            </div>
+            <p id="db-status" class="db-status checking"><i aria-hidden="true"></i><span id="db-status-label" data-i18n="Checking storage…">Checking storage…</span></p>
             <label class="upload-box" id="upload-box" for="file-input">
-              <span class="upload-icon">↑</span>
-              <strong>Choose a PDF</strong>
-              <span>or drop it here</span>
+              <span class="upload-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4.5M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 15.5v2.8A2.2 2.2 0 0 0 6.7 20.5h10.6a2.2 2.2 0 0 0 2.2-2.2v-2.8"/></svg>
+              </span>
+              <strong data-i18n="Choose a PDF">Choose a PDF</strong>
+              <span data-i18n="or drop it here">or drop it here</span>
               <span id="selected-file-name" class="selected-file-name" hidden></span>
-              <span class="file-types">PDF files up to 20 MB</span>
+              <span class="file-types" data-i18n="PDF files up to 20 MB">PDF files up to 20 MB</span>
               <input id="file-input" type="file" accept="application/pdf,.pdf">
             </label>
             <div class="process-controls">
-              <label>Document type<select id="document-kind"><option value="textbook">Textbook</option><option value="lecture_notes">Lecture notes</option></select></label>
-              <label>Output<select id="output-mode"><option value="knowledge_graph">Knowledge graph</option><option value="linear">Linear reading path</option></select></label>
-              <label>Course name<input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks"></label>
-              <button id="process-button" type="button" disabled>Build knowledge graph</button>
+              <label><span data-i18n="Document type">Document type</span><select id="document-kind"><option value="textbook" data-i18n="Textbook">Textbook</option><option value="lecture_notes" data-i18n="Lecture notes">Lecture notes</option></select></label>
+              <label><span data-i18n="Output">Output</span><select id="output-mode"><option value="knowledge_graph" data-i18n="Knowledge graph">Knowledge graph</option><option value="linear" data-i18n="Linear reading path">Linear reading path</option></select></label>
+              <label><span data-i18n="Course name">Course name</span><input id="course-name" type="text" maxlength="80" placeholder="e.g. Computer Networks" data-i18n-placeholder="e.g. Computer Networks"></label>
+              <button id="process-button" type="button" disabled data-i18n="Build knowledge graph">Build knowledge graph</button>
             </div>
             <div class="graph-import-controls">
               <input id="graph-file-input" type="file" accept=".csv,.json,.jsonld,.graphml,.xml,text/csv,application/json,application/graphml+xml" hidden>
-              <button id="graph-import-button" type="button">Import an existing graph</button>
-              <span>CSV, JSON, or GraphML · up to 20 MB</span>
+              <button id="graph-import-button" type="button" data-i18n="Import an existing graph">Import an existing graph</button>
+              <span data-i18n="CSV, JSON, or GraphML · up to 20 MB">CSV, JSON, or GraphML · up to 20 MB</span>
             </div>
             <section id="processing-progress" class="processing-progress" aria-live="polite" hidden>
               <div class="progress-heading"><strong id="progress-stage">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
-              <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress"></progress>
-              <p id="progress-message">Waiting to start.</p>
+              <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress" data-i18n-aria-label="Graph processing progress"></progress>
+              <p id="progress-message" data-i18n="Waiting to start.">Waiting to start.</p>
               <ol id="progress-log" class="progress-log" aria-live="polite"></ol>
             </section>
-            <p id="demo-note" class="demo-note">The graph is stored in Neo4j; reading paths are downloaded as CSV.</p>
+            <p id="demo-note" class="demo-note" data-i18n="The graph is stored in Neo4j; reading paths are downloaded as CSV.">The graph is stored in Neo4j; reading paths are downloaded as CSV.</p>
           </section>
 
           <section id="files-panel" class="workspace-files" aria-labelledby="files-title">
-            <div class="section-heading"><div><h2 id="files-title">Files</h2><p>Uploads and downloadable results</p></div><span id="file-count" class="count">0 files</span></div>
-            <div id="file-list" class="file-list"><div class="empty-state">Files you upload will appear here.</div></div>
+            <div class="section-heading">
+              <div><h2 id="files-title" data-i18n="Files">Files</h2><p data-i18n="Uploads and downloadable results">Uploads and downloadable results</p></div>
+              <span id="file-count" class="count" data-i18n="0 files">0 files</span>
+            </div>
+            <div id="file-list" class="file-list"><div class="empty-state" data-i18n="Files you upload will appear here.">Files you upload will appear here.</div></div>
           </section>
         </section>
       </main>
     </div>
+    <script src="/scripts/i18n.js"></script>
     <script src="/scripts/workspace-state.js"></script>
     <script src="/scripts/course-data.js"></script>
     <script src="/vendor/marked.umd.js"></script>
@@ -120,6 +180,6 @@
     <script src="/scripts/course-rendering.js"></script>
     <script src="/scripts/app-events.js"></script>
     <script src="/scripts/assessments.js"></script>
-    <script src="/scripts/chat-and-uploads.js?v=20261217-storage-status"></script>
+    <script src="/scripts/chat-and-uploads.js?v=20261222-redesign"></script>
   </body>
 </html>
