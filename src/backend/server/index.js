@@ -34,6 +34,7 @@ const publicFiles = new Map([
   ['/', path.join(frontend, 'index.html')],
   ['/index.html', path.join(frontend, 'index.html')],
   ['/styles.css', path.join(frontend, 'styles.css')],
+  ['/scripts/i18n.js', path.join(frontend, 'scripts', 'i18n.js')],
   ['/scripts/workspace-state.js', path.join(frontend, 'scripts', 'workspace-state.js')],
   ['/scripts/chat-and-uploads.js', path.join(frontend, 'scripts', 'chat-and-uploads.js')],
   ['/scripts/course-data.js', path.join(frontend, 'scripts', 'course-data.js')],

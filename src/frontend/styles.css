@@ -334,3 +334,49 @@ h2 { margin: 0; font-size: 14px; font-weight: 630; }
 .agent-message p:last-child { margin-bottom: 0; }
 .agent-message pre { max-width: 100%; overflow-x: auto; white-space: pre; }
 .progress-dual { color: #5269a4; font-size: 12px; margin: 8px 0; }
+
+.interactive-question { margin: 20px 0 12px; padding: 14px 16px; border: 1px solid #dce4fa; border-inline-start: 3px solid #6883dc; border-radius: 8px; background: #fff; color: #303b56; }
+.interactive-question p:first-child { margin-top: 0; }
+.interactive-question p:last-child { margin-bottom: 0; }
+.interactive-answer { display: block; width: 100%; min-height: 112px; padding: 12px 14px; border: 1px solid #cbd5eb; border-radius: 8px; background: #fff; color: #303b56; font: inherit; line-height: 1.6; resize: vertical; transition: border-color .15s, box-shadow .15s; }
+.interactive-answer::placeholder { color: #8791a3; }
+.interactive-answer:focus-visible { outline: none; border-color: #6883dc; box-shadow: 0 0 0 3px #6883dc33; }
+.interactive-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.interactive-actions button { min-height: 38px; padding-inline: 16px; }
+
+.icon { display: block; width: 16px; height: 16px; flex: none; }
+.brand-mark svg, .upload-icon svg { display: block; width: 20px; height: 20px; }
+.new-chat span { color: inherit; font-size: inherit; }
+.panel-switch { display: flex; gap: 5px; }
+.topbar-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.panel-close { border: 0; background: transparent; color: #676d78; cursor: pointer; font-size: 18px; }
+[data-theme="light"] .icon-sun, [data-theme="dark"] .icon-moon { display: none; }
+
+[data-theme="dark"] { color-scheme: dark; color: #e4e9f5; background: #111827; }
+[data-theme="dark"] .sidebar { background: #151e2d; border-color: #303b4e; }
+[data-theme="dark"] .topbar { border-color: #303b4e; color: #c7d0df; }
+[data-theme="dark"] .agent-chat, [data-theme="dark"] .upload-panel,
+[data-theme="dark"] .workspace-files, [data-theme="dark"] .top-panel,
+[data-theme="dark"] .course-card, [data-theme="dark"] .atom-navigator,
+[data-theme="dark"] .atom-list-card, [data-theme="dark"] .file-row { background: #1c2738; border-color: #38465c; color: #e4e9f5; }
+[data-theme="dark"] .course-view, [data-theme="dark"] .atom-full-list,
+[data-theme="dark"] .upload-box, [data-theme="dark"] .graph-topic,
+[data-theme="dark"] .inline-loading { background: #172131; border-color: #38465c; color: #d6deec; }
+[data-theme="dark"] button, [data-theme="dark"] input, [data-theme="dark"] select,
+[data-theme="dark"] textarea, [data-theme="dark"] .download { background-color: #263449; border-color: #43516a; color: #e4e9f5; }
+[data-theme="dark"] button.primary, [data-theme="dark"] .process-controls button,
+[data-theme="dark"] .atom-stop.current { background: #4267d5; color: #fff; }
+[data-theme="dark"] .course-card p, [data-theme="dark"] .graph-topic strong,
+[data-theme="dark"] .file-name, [data-theme="dark"] .upload-box strong { color: #d6deec; }
+[data-theme="dark"] .course-lesson, [data-theme="dark"] .lesson-structured blockquote,
+[data-theme="dark"] .math-display, [data-theme="dark"] .lesson-structured pre,
+[data-theme="dark"] .lesson-structured code { background: #263449; color: #e4e9f5; }
+[data-theme="dark"] .interactive-question { background: #1c2738; border-color: #43516a; border-inline-start-color: #8ea6ff; color: #e4e9f5; }
+[data-theme="dark"] .interactive-question p { color: #e4e9f5; }
+[data-theme="dark"] .interactive-answer::placeholder { color: #abb8ca; }
+
+@media (max-width: 700px) {
+  .topbar { height: auto; min-height: 58px; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+  .topbar-actions { flex-wrap: wrap; }
+  .panel-switch { flex-wrap: wrap; }
+}

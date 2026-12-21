@@ -9,13 +9,14 @@ const script = html.match(/<p id="db-status"[^>]*>.*?<\/p>\s*<script>([\s\S]*?)<
 
 async function check(fetch, timeout = setTimeout) {
   const status = {};
-  const window = {};
+  const label = { removeAttribute() {} };
+  const window = { addEventListener() {} };
   vm.runInNewContext(script, {
-    window, document: { getElementById: () => status }, fetch,
+    window, document: { getElementById: id => id === 'db-status-label' ? label : status }, fetch,
     setTimeout: timeout, clearTimeout, Promise, Error
   });
   await new Promise(resolve => setTimeout(resolve, 20));
-  return { status, window };
+  return { status: { ...status, textContent: label.textContent }, window };
 }
 
 test('shows connected when both databases are ready', async () => {

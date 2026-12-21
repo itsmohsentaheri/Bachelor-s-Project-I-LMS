@@ -46,6 +46,17 @@ test('switching to Persian translates keys, flips direction, and persists', () =
   assert.equal(document.querySelector('[data-i18n="New chat"]').textContent, 'New chat');
 });
 
+test('language button switches between Persian and English', () => {
+  const { window, document } = createI18nDom();
+  const button = document.getElementById('language-toggle');
+  button.click();
+  assert.equal(document.documentElement.lang, 'fa');
+  assert.equal(document.querySelector('[data-i18n="New chat"]').textContent, 'گفت‌وگوی جدید');
+  button.click();
+  assert.equal(document.documentElement.lang, 'en');
+  assert.equal(window.localStorage.getItem('lms-ui-language'), 'en');
+});
+
 test('stored language and theme are restored on load', () => {
   const { window, document } = createI18nDom({ 'lms-ui-language': 'fa', 'lms-ui-theme': 'dark' });
   assert.equal(window.uiLanguage, 'fa');

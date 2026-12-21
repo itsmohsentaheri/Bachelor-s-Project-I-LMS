@@ -237,3 +237,15 @@ document.getElementById('roadmap-toggle').addEventListener('click', event => {
     scheduleOutline(activeChat());
   }
 });
+document.querySelectorAll('[data-close-panel]').forEach(button => {
+  button.addEventListener('click', () => {
+    const name = button.dataset.closePanel;
+    const panel = document.getElementById(`${name}-panel`);
+    const toggle = document.getElementById(`${name}-toggle`);
+    if (!panel || !toggle) return;
+    panel.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    saveChatView();
+    toggle.focus();
+  });
+});

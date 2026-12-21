@@ -724,7 +724,10 @@ function renderUnitCourse(atom, chapter, unit) {
     setTextDirection(progress, progress.textContent);
     tutor.append(progress);
     if (interactive.section) renderLesson(tutor, { teaching_language: interactive.language, sections: [interactive.section] });
-    if (interactive.question && interactive.status === 'waiting_for_answer') appendMarkdown(tutor, interactive.question);
+    if (interactive.question && interactive.status === 'waiting_for_answer') {
+      const question = document.createElement('div'); question.className = 'interactive-question';
+      appendMarkdown(question, interactive.question); tutor.append(question);
+    }
     if (interactive.feedback) appendMarkdown(tutor, interactive.feedback);
     if (interactive.hint) appendMarkdown(tutor, interactive.hint);
     let pending = null;
@@ -737,10 +740,13 @@ function renderUnitCourse(atom, chapter, unit) {
       tutor.append(courseButton(fa ? 'ارسال دوباره درخواست' : 'Retry pending submission', () => courseAction(pending.action, { unit_id: unit.unit_id, answer: pending.answer, retry_pending: true }), true));
       tutor.append(courseButton(fa ? 'حذف درخواست و شروع دوباره' : 'Discard pending submission', () => discardInteractiveSubmission(unit.unit_id, interactive.session_id)));
     } else if (interactive.status === 'waiting_for_answer') {
-      const input = document.createElement('textarea'); input.dir = 'auto'; input.maxLength = 4000;
-      input.placeholder = fa ? 'پاسخ یا پرسش خود را بنویسید' : 'Write your answer or question'; tutor.append(input);
-      tutor.append(courseButton(fa ? 'ارسال پاسخ' : 'Submit answer', () => courseAction('interactive_answer', { unit_id: unit.unit_id, answer: input.value }), true));
-      tutor.append(courseButton(fa ? 'پرسش برای توضیح بیشتر' : 'Ask for clarification', () => courseAction('interactive_clarify', { unit_id: unit.unit_id, answer: input.value })));
+      const input = document.createElement('textarea'); input.className = 'interactive-answer'; input.dir = 'auto'; input.maxLength = 4000;
+      input.placeholder = fa ? 'پاسخ یا پرسش خود را بنویسید' : 'Write your answer or question';
+      input.setAttribute('aria-label', input.placeholder); tutor.append(input);
+      const actions = document.createElement('div'); actions.className = 'interactive-actions';
+      actions.append(courseButton(fa ? 'ارسال پاسخ' : 'Submit answer', () => courseAction('interactive_answer', { unit_id: unit.unit_id, answer: input.value }), true));
+      actions.append(courseButton(fa ? 'پرسش برای توضیح بیشتر' : 'Ask for clarification', () => courseAction('interactive_clarify', { unit_id: unit.unit_id, answer: input.value })));
+      tutor.append(actions);
     } else if (interactive.status === 'ready_to_continue') {
       tutor.append(courseButton(fa ? 'ادامه' : 'Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
     } else if (interactive.status === 'completed') {
