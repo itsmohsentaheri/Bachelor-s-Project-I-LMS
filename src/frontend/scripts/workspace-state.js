@@ -1,4 +1,4 @@
-﻿const input = document.getElementById('file-input');
+const input = document.getElementById('file-input');
 const fileList = document.getElementById('file-list');
 const count = document.getElementById('file-count');
 const uploadBox = document.getElementById('upload-box');
@@ -121,14 +121,14 @@ function errorNotification(message) {
   const content = document.createElement('div');
   content.className = 'error-notification-content';
   const heading = document.createElement('strong');
-  heading.textContent = 'Something needs your attention';
+  heading.textContent = t('Something needs your attention');
   const description = document.createElement('p');
   description.textContent = text;
   content.append(heading, description);
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'error-notification-close';
-  close.setAttribute('aria-label', 'Dismiss notification');
+  close.setAttribute('aria-label', t('Dismiss notification'));
   close.textContent = '×';
   item.append(icon, content, close);
   container.append(item);
@@ -176,46 +176,46 @@ function errorNotification(message) {
   timer = setTimeout(dismiss, remaining);
 }
 
-window.addEventListener('error', event => errorNotification(event.message || 'An unexpected error occurred.'));
-window.addEventListener('unhandledrejection', event => errorNotification(event.reason?.message || String(event.reason || 'An unexpected error occurred.')));
+window.addEventListener('error', event => errorNotification(event.message || t('An unexpected error occurred.')));
+window.addEventListener('unhandledrejection', event => errorNotification(event.reason?.message || String(event.reason || t('An unexpected error occurred.'))));
 
 async function setupCourseWindow(chat) {
   const documentId = chat?.documentId;
   if (!documentId) return;
   courseNotifications?.replaceChildren();
   graphCache.delete(documentId);
-  courseNotification(`Course window is ready for ${chat.courseName || chat.title || 'your course'}.`);
+  courseNotification(t('Course window is ready for {name}.', { name: chat.courseName || chat.title || t('your course') }));
   try {
     let graph = graphCache.get(documentId);
     if (!graph) {
       const response = await fetch('/api/agent/graph', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ document_id: documentId }) });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'The full graph could not be loaded.');
+      if (!response.ok) throw new Error(body.error || t('The full graph could not be loaded.'));
       graph = body.graph;
       graphCache.set(documentId, graph);
     }
     if (chat.documentId !== documentId) return;
-    courseNotification(`Full graph list is ready (${graph.topics.length} topics).`);
+    courseNotification(t('Full graph list is ready ({count} topics).', { count: graph.topics.length }));
     await preloadRoadmap(chat, true);
     const key = roadmapKey(chat);
     while (roadmapLoads.has(key)) await new Promise(resolve => setTimeout(resolve, 50));
     if (!roadmapCache.has(key)) await preloadRoadmap(chat, true);
     if (chat.documentId !== documentId) return;
-    if (!roadmapCache.has(key)) throw new Error(chat.outlineError || 'The roadmap could not be loaded.');
-    courseNotification(`Roadmap is ready (${roadmapCache.get(key).atoms.length} atoms).`);
+    if (!roadmapCache.has(key)) throw new Error(chat.outlineError || t('The roadmap could not be loaded.'));
+    courseNotification(t('Roadmap is ready ({count} atoms).', { count: roadmapCache.get(key).atoms.length }));
     if (activeChatId === chat.id) {
       renderLearningStart(); renderCourse(); renderGraphPreview(); renderRoadmapPreview();
       const loaded = roadmapCache.get(key);
       notice.textContent = loaded?.mode === 'knowledge_graph'
         ? (loaded.onboarding?.status === 'complete'
-          ? 'Course window is ready. Your goal-based roadmap is built from your onboarding answers.'
-          : 'Course window is ready. Answer the onboarding questions to build your goal-based roadmap.')
-        : 'Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.';
+          ? t('Course window is ready. Your goal-based roadmap is built from your onboarding answers.')
+          : t('Course window is ready. Answer the onboarding questions to build your goal-based roadmap.'))
+        : t('Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.');
     }
   } catch (error) {
     if (activeChatId === chat.id && chat.documentId === documentId) {
-      errorNotification(`Course setup could not finish: ${error.message}`);
+      errorNotification(t('Course setup could not finish: {message}', { message: error.message }));
     }
   }
 }
@@ -284,6 +284,56 @@ function saveWorkspace() {
         file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
         result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
         sourceUrl: item.sourceUrl, graphLogUrl: item.graphLogUrl, quizReport: item.quizReport })) }));
-  } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; errorNotification(notice.textContent); }
+  } catch (error) { notice.textContent = t('Could not save chat history: {message}', { message: error.message }); errorNotification(notice.textContent); }
 }
 
+
+// Storage status check (moved from the old inline panel script so the labels
+// can be translated). The process button waits for window.storageReady.
+window.storageReady = false;
+window.dbStatusState = { state: 'checking', message: '' };
+
+function renderDbStatus() {
+  if (!dbStatus) return;
+  const label = document.getElementById('db-status-label') || dbStatus;
+  const state = window.dbStatusState;
+  if (state.state === 'ok') {
+    dbStatus.className = 'db-status ok';
+    label.textContent = t('Storage + Neo4j connected');
+  } else if (state.state === 'bad') {
+    dbStatus.className = 'db-status bad';
+    label.textContent = t('Storage not ready: {message}', { message: state.message });
+  } else {
+    dbStatus.className = 'db-status checking';
+    label.textContent = t('Checking storage…');
+  }
+}
+
+(function checkDatabaseStatus() {
+  if (!dbStatus) return;
+  renderDbStatus();
+  (async () => {
+    let timeout;
+    try {
+      const result = await Promise.race([
+        fetch('/api/database-status', { cache: 'no-store' }).then(async response => ({
+          response, body: await response.json().catch(() => ({}))
+        })),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error(t('Storage check timed out after 15 seconds.'))), 15000);
+        })
+      ]);
+      if (!result.response.ok || !result.body.ok) throw new Error(result.body.error || t('Storage check failed.'));
+      window.storageReady = true;
+      window.dbStatusState = { state: 'ok', message: '' };
+    } catch (error) {
+      window.dbStatusState = { state: 'bad', message: error.message };
+      errorNotification(t('Storage not ready: {message}', { message: error.message }));
+    } finally {
+      clearTimeout(timeout);
+      renderDbStatus();
+    }
+  })();
+})();
+
+document.addEventListener('uilanguagechange', renderDbStatus);
