@@ -498,10 +498,10 @@ class AdaptiveCourseTest(unittest.TestCase):
             self.assertEqual(row["provenance"], "graph_metadata")
             self.assertIsNone(row["page_number"])
             topic = {"title": "Variance", "chunk_ids": [chunk_id]}
-            with patch.object(course, "_fetch_chunks", side_effect=_fetch_chunks), patch.object(course, "_search_chunks") as search:
+            with patch.object(course, "_fetch_chunks", side_effect=_fetch_chunks), patch.object(course, "_search_chunks", return_value=[]) as search:
                 self.assertEqual(course._source(document, topic), "")
                 self.assertEqual(course._onboarding_excerpts({"document_id": document, "topics": [topic]}), [])
-                search.assert_not_called()
+                search.assert_called_once_with(document, "Variance", 5)
             with patch.object(agent_tools, "allowed_tools", return_value=["read_db"]), \
                  patch.object(agent_tools, "authorize_document"):
                 self.assertEqual(agent_tools.dispatch_tool("read_db", {"chunk_ids": [chunk_id]}, document), [])
@@ -547,6 +547,62 @@ class AdaptiveCourseTest(unittest.TestCase):
                                  "[Page 3] Variance measures spread.")
             self.assertIn("[Page 3]", chunk_store.document_text(document)[0])
             chunk_store.clear_cache()
+
+    def test_source_searches_when_referenced_chunks_are_not_documents(self):
+        document = "d" * 64
+        topic = {"node_id": "a1", "title": "Variance", "chunk_ids": ["ref"]}
+        passage = {"chunk_id": "real", "provenance": "document", "page": 3, "text": "Variance measures spread."}
+        for provenance in ("graph_metadata", "unknown"):
+            with self.subTest(provenance=provenance), \
+                 patch.object(course, "_fetch_chunks", return_value=[{"chunk_id": "ref", "provenance": provenance, "page": 1, "text": "Variance"}]), \
+                 patch.object(course, "_search_chunks", return_value=[passage, passage]) as search:
+                self.assertEqual(course._source(document, topic), "[Page 3] Variance measures spread.")
+                search.assert_called_once_with(document, "Variance", 5)
+
+    def test_source_does_not_search_when_references_have_valid_documents(self):
+        passage = {"chunk_id": "real", "provenance": "document", "page": 7, "text": "A real passage."}
+        chunks = [{"chunk_id": "metadata", "provenance": "graph_metadata", "page": 1, "text": "Heading"}, passage, passage]
+        with patch.object(course, "_fetch_chunks", return_value=chunks), patch.object(course, "_search_chunks") as search:
+            self.assertEqual(course._source("doc", {"title": "Example", "chunk_ids": ["ref"]}),
+                             "[Page 7] A real passage.")
+            search.assert_not_called()
+
+    def test_source_filters_fallback_metadata_and_invalid_pages(self):
+        chunks = [{"chunk_id": "metadata", "provenance": "graph_metadata", "page": 1, "text": "Heading"},
+                  {"chunk_id": "unknown", "provenance": "unknown", "page": 2, "text": "Unknown"}]
+        chunks.extend({"chunk_id": str(page), "provenance": "document", "page": page, "text": "Invalid"}
+                      for page in (None, 0, -1, "abc", True))
+        with patch.object(course, "_fetch_chunks", return_value=[]), patch.object(course, "_search_chunks", return_value=chunks):
+            self.assertEqual(course._source("doc", {"title": "Example", "chunk_ids": ["missing"]}), "")
+
+    def test_source_searches_when_referenced_document_has_invalid_page(self):
+        bad = {"chunk_id": "bad", "provenance": "document", "page": None, "text": "Uncitable."}
+        good = {"chunk_id": "good", "provenance": "document", "page": 2, "text": "Citable."}
+        with patch.object(course, "_fetch_chunks", return_value=[bad]), \
+             patch.object(course, "_search_chunks", return_value=[good]) as search:
+            self.assertEqual(course._source("doc", {"title": "Example", "chunk_ids": ["bad"]}), "[Page 2] Citable.")
+            search.assert_called_once_with("doc", "Example", 5)
+
+    def test_source_without_references_uses_document_search(self):
+        passage = {"chunk_id": "real", "provenance": "document", "page": 5, "text": "Document text."}
+        with patch.object(course, "_fetch_chunks") as fetch, patch.object(course, "_search_chunks", return_value=[passage]) as search:
+            self.assertEqual(course._source("doc", {"title": "Example"}), "[Page 5] Document text.")
+            fetch.assert_not_called()
+            search.assert_called_once_with("doc", "Example", 5)
+
+    def test_source_logs_retrieval_failures_and_tries_search(self):
+        passage = {"chunk_id": "real", "provenance": "document", "page": 5, "text": "Document text."}
+        with patch.object(course, "_fetch_chunks", side_effect=RuntimeError("store unavailable")), \
+             patch.object(course, "_search_chunks", return_value=[passage]), \
+             self.assertLogs(course._LOGGER, level="WARNING") as logs:
+            self.assertEqual(course._source("doc", {"title": "Example", "chunk_ids": ["ref"]}), "[Page 5] Document text.")
+        self.assertIn("store unavailable", logs.output[0])
+
+    def test_source_logs_search_failure(self):
+        with patch.object(course, "_search_chunks", side_effect=RuntimeError("search unavailable")), \
+             self.assertLogs(course._LOGGER, level="WARNING") as logs:
+            self.assertEqual(course._source("doc", {"title": "Example"}), "")
+        self.assertIn("search unavailable", logs.output[0])
 
     def test_no_instructional_source_persists_insufficient_draft(self):
         self.env(graph_one_chapter(), make_complete(), source=lambda *_: "")
@@ -737,6 +793,23 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertEqual(persisted["provenance"], "insufficient_source")
         self.assertTrue(persisted["warnings"])
         self.assertEqual(result["atoms"][0]["status"], "not_started")
+
+    def test_interactive_start_retries_cached_unverified_lesson(self):
+        available = {"value": False}
+        self.env(graph_one_chapter(), make_complete(),
+                 source=lambda *_: "[Page 1] Source for One" if available["value"] else "")
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        first = course.teach_unit(document, chat, unit_id)["chapters"][0]["units"][0]["lesson"]
+        self.assertFalse(first["validated"])
+        available["value"] = True
+        question = {"question": "Why?", "expected_reasoning": "Because", "misconceptions": []}
+        with patch.object(course.interactive, "question", return_value=question):
+            result = course.interactive_action(document, chat, unit_id, "start", "en")
+        unit = result["chapters"][0]["units"][0]
+        self.assertTrue(unit["lesson"]["validated"])
+        self.assertEqual(unit["interactive"]["status"], "waiting_for_answer")
+        self.assertEqual(result["atoms"][0]["status"], "taught")
 
     def test_teach_unit_rejects_unknown_unit(self):
         self.env(graph_one_chapter(), make_complete())

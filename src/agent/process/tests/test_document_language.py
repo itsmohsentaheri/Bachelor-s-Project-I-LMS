@@ -50,6 +50,20 @@ def test_teaching_language_overrides_document_in_gateway(monkeypatch):
         set_document_language(None)
 
 
+def test_reasoning_model_has_output_budget_without_changing_other_models(monkeypatch):
+    calls = []
+    def create(**kwargs):
+        calls.append((kwargs["max_tokens"], kwargs.get("reasoning_effort")))
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(quiz, "_llm", lambda: (client, "qwen3.8-flash"))
+    quiz._complete("Teach", "source", 3200)
+    quiz._complete("Teach", "source", 10000)
+    monkeypatch.setattr(quiz, "_llm", lambda: (client, "another-model"))
+    quiz._complete("Teach", "source", 1200)
+    assert calls == [(8192, "low"), (10000, "low"), (1200, None)]
+
+
 def test_stored_document_language_uses_chunk_content(tmp_path, monkeypatch):
     monkeypatch.setenv("CHUNK_STORE_DIR", str(tmp_path))
     with chunk_store.ChunkWriter("persian", "Title") as writer:

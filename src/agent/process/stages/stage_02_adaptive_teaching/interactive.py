@@ -33,7 +33,12 @@ def blueprint(unit, sources, prerequisites, language):
 
 def _parse(raw):
     try:
-        result = json.loads(raw)
+        text = raw.strip() if isinstance(raw, str) else raw
+        if isinstance(text, str):
+            fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\s*```", text, flags=re.IGNORECASE | re.DOTALL)
+            if fenced:
+                text = fenced.group(1)
+        result = json.loads(text)
     except (TypeError, ValueError):
         raise ValueError("The tutor returned invalid structured output; please retry.") from None
     if not isinstance(result, dict):

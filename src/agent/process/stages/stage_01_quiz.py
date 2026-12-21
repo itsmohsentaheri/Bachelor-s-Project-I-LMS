@@ -25,11 +25,14 @@ def _all_text(document_id: str) -> tuple[str, str]:
 
 def _complete(system: str, user: str, limit: int = 5000) -> str:
     client, model = _llm()
+    reasoning_model = model.lower().split("/")[-1] == "qwen3.8-flash"
+    output_limit = max(limit, 8192) if reasoning_model else limit
     response = client.chat.completions.create(
         model=model,
         messages=[{"role": "system", "content": system + "\n" + language_instruction()}, {"role": "user", "content": user}],
         temperature=0.2,
-        max_tokens=limit,
+        max_tokens=output_limit,
+        **({"reasoning_effort": "low"} if reasoning_model else {}),
     )
     return response.choices[0].message.content or ""
 

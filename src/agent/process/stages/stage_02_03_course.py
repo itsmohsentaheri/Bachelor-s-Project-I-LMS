@@ -835,19 +835,33 @@ def _chunk_refs(topic: dict) -> list[str]:
 
 def _source(document_id: str, topic: dict) -> str:
     refs = _chunk_refs(topic)
+
+    def eligible(chunks: list[dict]) -> list[dict]:
+        result = []
+        seen = set()
+        for chunk in chunks:
+            page = chunk.get("page")
+            if (chunk.get("provenance") != "document" or isinstance(page, bool)
+                    or not str(page or "").isdecimal() or int(page) < 1):
+                continue
+            key = ("id", chunk["chunk_id"]) if chunk.get("chunk_id") else ("content", str(page), chunk.get("text"))
+            if key not in seen:
+                seen.add(key)
+                result.append(chunk)
+        return result
+
     try:
-        chunks = _fetch_chunks(document_id, refs[:8]) if refs else []
+        chunks = eligible(_fetch_chunks(document_id, refs[:8])) if refs else []
     except Exception:
-        _LOGGER.warning("Could not retrieve referenced chunks for atom %s", topic.get("node_id"))
+        _LOGGER.warning("Could not retrieve referenced chunks for atom %s", topic.get("node_id"), exc_info=True)
         chunks = []
     if not chunks:
         try:
-            chunks = _search_chunks(document_id, topic["title"], 5)
+            chunks = eligible(_search_chunks(document_id, topic["title"], 5))
         except Exception:
-            _LOGGER.warning("Could not search for source material for atom %s", topic.get("node_id"))
+            _LOGGER.warning("Could not search for source material for atom %s", topic.get("node_id"), exc_info=True)
             chunks = []
-    return "\n\n".join(f"[Page {chunk['page']}] {chunk['text']}" for chunk in chunks
-                       if chunk.get("provenance") == "document" and chunk.get("page"))[:22000]
+    return "\n\n".join(f"[Page {chunk['page']}] {chunk['text']}" for chunk in chunks)[:22000]
 
 
 def _chapter_source(document_id: str, chapter: dict) -> str:
@@ -1331,8 +1345,10 @@ def _interactive_action(document_id: str, chat_id: str, unit_id: str, action: st
             language = language or "en"
             old_lesson = existing.get("lesson") or {}
             regenerate = bool(old_lesson and old_lesson.get("teaching_language", original_language) != language)
+            retry_unverified = bool(old_lesson and not old_lesson.get("validated"))
         with teaching_language_context(language):
-            teach_unit(document_id, chat_id, unit_id, interactive_only=regenerate)
+            teach_unit(document_id, chat_id, unit_id, force=retry_unverified and not regenerate,
+                       interactive_only=regenerate)
     graph = _load_graph(document_id)
     with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)

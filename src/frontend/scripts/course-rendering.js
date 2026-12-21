@@ -488,6 +488,7 @@ function renderUnitCourse(atom, chapter, unit) {
     renderLesson(card, unit.lesson);
     const language = document.createElement('select');
     for (const [value, label] of [['en', 'English'], ['fa', 'فارسی']]) { const option = document.createElement('option'); option.value = value; option.textContent = label; language.append(option); }
+    if (['fa', 'en'].includes(unit.lesson?.teaching_language)) language.value = unit.lesson.teaching_language;
     language.setAttribute('aria-label', 'Teaching language'); card.append(language);
     card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: language.value }), true));
     appendCourseActionError(card, ['interactive_start']);

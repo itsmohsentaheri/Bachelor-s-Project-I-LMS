@@ -59,3 +59,15 @@ def test_invalid_and_contradictory_outputs_fail_closed():
     session = {"language": "en", "history": [], "question": {"misconceptions": []}}
     with pytest.raises(ValueError):
         interactive.analyze(session, "answer", "source", completion({"verdict": "correct", "feedback": "Yes", "misconception_id": "unknown", "confidence": 1}))
+
+
+def test_fenced_json_question_and_diagnosis_are_validated():
+    question = {"question": "چرا؟", "expected_reasoning": "دلیل", "misconceptions": []}
+    model = lambda *args: "```json\n" + json.dumps(question, ensure_ascii=False) + "\n```"
+    assert interactive.question({}, "source", "fa", model)["question"] == "چرا؟"
+    session = {"language": "fa", "history": [], "question": {"misconceptions": []}}
+    diagnosis = {"verdict": "correct", "feedback": "درست", "misconception_id": None, "confidence": 0.9, "follow_up": ""}
+    model = lambda *args: "```json\n" + json.dumps(diagnosis, ensure_ascii=False) + "\n```"
+    assert interactive.analyze(session, "پاسخ", "source", model)["verdict"] == "correct"
+    with pytest.raises(ValueError):
+        interactive.question({}, "source", "fa", lambda *args: "```json\n{}\n``` trailing")
