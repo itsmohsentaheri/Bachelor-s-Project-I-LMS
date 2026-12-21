@@ -14,6 +14,19 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
 from process.stages import stage_02_03_course as course
 
 
+def complete_grounded_lesson(system, user, limit):
+    data = json.loads(user)
+    if "Lesson coverage verifier" in system:
+        return json.dumps({"assessments": [{"atom_id": atom["atom_id"], "explains": True, "grounded": True}
+                                           for atom in data["atoms"]]})
+    if "curriculum analyst" in system:
+        return "{}"
+    return json.dumps({"title": "Lesson", "sections": [
+        {"title": atom["title"], "atom_ids": [atom["node_id"]],
+         "content": "The source explains how this concept works.", "source_refs": ["Page 1"]}
+        for atom in data["atoms"]]})
+
+
 def set_placement_eligibility(document_id, chat_id, graph, chapters, node_ids):
     state = course._state(document_id, chat_id, graph)
     state["onboarding"]["placement_eligibility"] = {"chapters": chapters, "node_ids": node_ids}
@@ -99,9 +112,10 @@ class CourseTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as directory, \
          patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
          patch.object(course, "_load_graph", return_value=graph), \
-         patch.object(course, "_source", return_value="Source"), \
+         patch.object(course, "_source", return_value="[Page 1] Source"), \
          patch.object(course, "_adaptive", return_value=False), \
-         patch.object(course, "_complete_lesson", return_value="Lesson"), \
+         patch.object(course, "_complete_lesson", return_value="Two describes a relationship. [Page 1]"), \
+         patch.object(course, "_complete", side_effect=complete_grounded_lesson), \
          patch.object(course, "_atom_questions", return_value=[question]), \
          patch.object(course.book_questions, "build_questions", return_value=[question]), \
          patch.object(course, "update_user_path"):
@@ -198,8 +212,8 @@ class CourseTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as directory, \
          patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": directory}), \
          patch.object(course, "_load_graph", return_value=graph), \
-         patch.object(course, "_source", return_value="Source"), \
-         patch.object(course, "_complete", return_value="Lesson"), \
+         patch.object(course, "_source", return_value="[Page 1] Source"), \
+         patch.object(course, "_complete", side_effect=complete_grounded_lesson), \
          patch.object(course, "_atom_questions", return_value=questions), \
          patch.object(course, "_socratic_questions", return_value=[{"question": "Why?", "rubric": "Explain"}]) as socratic_questions, \
          patch.object(course, "update_user_path"):
@@ -240,8 +254,8 @@ class CourseTest(unittest.TestCase):
          patch.object(course, "_chapter_source", return_value="[Page 1] Source passage"), \
          patch.object(course, "_chapter_embeddings", return_value=None), \
          patch.object(course, "update_user_path"), \
-         patch.object(course, "_complete", side_effect=lambda system, *_: json.dumps({"questions": questions})
-                      if "assessment agent" in system else "A lesson [Page 1]"):
+         patch.object(course, "_complete", side_effect=lambda system, user, limit: json.dumps({"questions": questions})
+                      if "assessment agent" in system else complete_grounded_lesson(system, user, limit)):
         document_id, chat_id = "a" * 64, "chat-12345"
         self.assertTrue(course.read(document_id, chat_id)["opening_complete"])
         course.teach(document_id, chat_id, "atom-1")
@@ -284,7 +298,7 @@ class CourseTest(unittest.TestCase):
          patch.object(course, "_chapter_source", return_value="Exercises 1. What is one?"), \
          patch.object(course, "_chapter_embeddings", return_value=None), \
          patch.object(course, "update_user_path"), \
-         patch.object(course, "_complete", return_value="A lesson [Page 1]"), \
+         patch.object(course, "_complete", side_effect=complete_grounded_lesson), \
          patch.object(course.book_questions, "build_questions", side_effect=build):
         document_id, chat_id = "b" * 64, "chat-12345"
         roadmap = course.read(document_id, chat_id)

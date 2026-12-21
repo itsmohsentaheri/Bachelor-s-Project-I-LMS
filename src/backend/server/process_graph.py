@@ -299,7 +299,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                 vector_search.embed_many, [chunk["content"] for chunk in batch],
             )
             for chunk, embedding in zip(batch, embeddings):
-                writer.add({**chunk, "embedding": embedding})
+                writer.add({**chunk, "embedding": embedding, "provenance": "document"})
             _progress(
                 "Embedding and storing PDF chunks",
                 20 + (20 * min(start + len(batch), len(chunks)) / max(len(chunks), 1)),

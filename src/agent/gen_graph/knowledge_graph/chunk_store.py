@@ -42,6 +42,7 @@ FIELDS = [
     "content",
     "token_count",
     "embedding",
+    "provenance",
 ]
 
 _SOURCE_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -116,11 +117,22 @@ def _normalize_record(record: dict[str, Any], source_id: str, source_title: str 
         "chunk_id": chunk_id[:100],
         "source_id": source_id,
         "source_title": (source_title if source_title is not None else record.get("source_title")) or "",
-        "page_number": _as_int(record.get("page_number"), 1),
+        "page_number": _as_int(record.get("page_number")),
         "content": str(content),
         "token_count": _as_int(record.get("token_count"), 0) or 0,
         "embedding": record.get("embedding"),
+        "provenance": _provenance(record.get("provenance"), chunk_id, source_id),
     }
+
+
+def _provenance(value: Any, chunk_id: str, source_id: str) -> str:
+    if re.fullmatch(re.escape(source_id[:16]) + r"_graph_\d+", chunk_id):
+        return "graph_metadata"
+    if value in ("document", "graph_metadata"):
+        return value
+    if not value and re.fullmatch(re.escape(source_id[:16]) + r"_p\d+_c\d+", chunk_id):
+        return "document"
+    return "unknown"
 
 
 class ChunkWriter:
@@ -152,6 +164,7 @@ class ChunkWriter:
             "content": normalized["content"],
             "token_count": normalized["token_count"],
             "embedding": _encode_embedding(normalized["embedding"]),
+            "provenance": normalized["provenance"],
         })
         self.count += 1
 
@@ -226,14 +239,16 @@ def load_chunks(source_id: str) -> list[dict[str, Any]]:
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
             for raw in csv.DictReader(handle):
+                provenance = _provenance(raw.get("provenance"), (raw.get("chunk_id") or "").strip(), source_id)
                 rows.append({
                     "chunk_id": (raw.get("chunk_id") or "").strip(),
                     "source_id": (raw.get("source_id") or source_id).strip(),
                     "source_title": (raw.get("source_title") or "").strip(),
-                    "page_number": _as_int(raw.get("page_number"), 1),
+                    "page_number": _as_int(raw.get("page_number")) if provenance != "graph_metadata" else None,
                     "content": raw.get("content") or "",
                     "token_count": _as_int(raw.get("token_count"), 0) or 0,
                     "embedding": _decode_embedding(raw.get("embedding") or ""),
+                    "provenance": provenance,
                 })
     except (OSError, csv.Error, ValueError) as exc:
         raise ChunkStoreError(f"Could not read chunks for {source_id}: {exc}") from exc
@@ -266,7 +281,7 @@ def fetch(source_id: str, chunk_ids: list[str]) -> list[dict[str, Any]]:
 
 def document_text(source_id: str) -> tuple[str, str]:
     """Return the full document text with page labels plus its title."""
-    rows = load_chunks(source_id)
+    rows = [row for row in load_chunks(source_id) if row.get("provenance") == "document" and row.get("page_number")]
     if not rows:
         return "", "Uploaded document"
     text = "\n\n".join(

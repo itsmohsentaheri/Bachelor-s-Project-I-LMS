@@ -62,6 +62,9 @@ def make_complete(analysis=None, lesson=None, counters=None):
     counters = counters if counters is not None else {}
 
     def complete(system, user, limit):
+        if "Lesson coverage verifier" in system:
+            return json.dumps({"assessments": [{"atom_id": item["atom_id"], "explains": True, "grounded": True}
+                                              for item in json.loads(user)["atoms"]]})
         if "curriculum analyst" in system:
             counters["analysis"] = counters.get("analysis", 0) + 1
             return json.dumps(analysis or {})
@@ -400,8 +403,163 @@ class AdaptiveCourseTest(unittest.TestCase):
         lesson = result["chapters"][0]["units"][0]["lesson"]
         self.assertEqual(lesson["format"], "plain")
         self.assertIn("plain explanation", lesson["sections"][0]["content"])
+        self.assertIn("plain explanation", lesson["raw_draft"])
         self.assertEqual(lesson["covered_atom_ids"], [])
         self.assertTrue(lesson["warnings"])
+        self.assertFalse(lesson["validated"])
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+        self.assertEqual(result["chapters"][0]["units"][0]["status"], "not_started")
+
+    def test_title_only_is_not_substantive_but_short_explanation_can_pass(self):
+        unit = {"unit_id": "unit", "title": "Variance", "atom_ids": ["a1"],
+                "learning_objectives": ["Explain variance"], "teaching_depth": "brief"}
+        raw = {"sections": [{"title": "Variance", "atom_ids": ["a1"], "content": "Variance", "source_refs": ["Page 2"]}]}
+        with self.assertRaises(teacher.LessonError):
+            teacher.parse_lesson(json.dumps(raw), unit)
+        raw["sections"][0]["content"] = "Variance. Variance"
+        with self.assertRaises(teacher.LessonError):
+            teacher.parse_lesson(json.dumps(raw), unit)
+        raw["sections"][0]["content"] = "Variance measures spread around the mean."
+        lesson, _ = teacher.parse_lesson(json.dumps(raw), unit)
+        sources = [{"node_id": "a1", "title": "Variance", "objective": "Explain variance",
+                    "source": "[Page 2] Variance measures spread around the mean.", "pages": ["2"]}]
+        teacher.validate_grounded_coverage(lesson, unit, sources,
+            lambda *args: json.dumps({"assessments": [{"atom_id": "a1", "explains": True, "grounded": True}]}))
+        self.assertTrue(lesson["validated"])
+        self.assertEqual(lesson["provenance"], "source_grounded")
+        raw["sections"][0]["source_refs"] = ["Page 99"]
+        unsupported, _ = teacher.parse_lesson(json.dumps(raw), unit)
+        teacher.validate_grounded_coverage(unsupported, unit, sources,
+            lambda *args: self.fail("invented page must be rejected before model validation"))
+        self.assertFalse(unsupported["validated"])
+        raw["sections"][0]["source_refs"] = ["Page 2"]
+        raw["sources"] = [{"page": 99, "ref": "Page 99"}]
+        unsupported, _ = teacher.parse_lesson(json.dumps(raw), unit)
+        teacher.validate_grounded_coverage(unsupported, unit, sources,
+            lambda *args: self.fail("invented unscoped page must be rejected"))
+        self.assertFalse(unsupported["validated"])
+
+    def test_partial_coverage_only_advances_verified_atoms(self):
+        analysis = {"groups": [{"title": "Pair", "atom_ids": ["a1", "a2"], "rationale": "related"}]}
+        base = make_complete(analysis=analysis)
+        def complete(system, user, limit):
+            if "Lesson coverage verifier" in system:
+                return json.dumps({"assessments": [{"atom_id": item["atom_id"], "explains": item["atom_id"] == "a1", "grounded": True}
+                                                   for item in json.loads(user)["atoms"]]})
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        result = course.teach_unit(document, chat, unit_id)
+        unit = result["chapters"][0]["units"][0]
+        statuses = {atom["node_id"]: atom["status"] for atom in result["atoms"]}
+        self.assertEqual(statuses["a1"], "taught")
+        self.assertEqual(statuses["a2"], "not_started")
+        self.assertEqual(unit["status"], "in_progress")
+        self.assertFalse(unit["lesson"]["validated"])
+        self.assertEqual(unit["lesson"]["covered_atom_ids"], ["a1"])
+        self.assertEqual(result["progress"]["units_complete"], 0)
+        self.assertEqual(result["progress"]["atoms_complete"], 0)
+        with self.assertRaises(ValueError):
+            course.test(document, chat, "a2")
+
+    def test_coverage_verifier_failure_preserves_unverified_draft(self):
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Lesson coverage verifier" in system:
+                return "invalid"
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        result = course.teach_unit(document, chat, unit_id)
+        unit = result["chapters"][0]["units"][0]
+        self.assertFalse(unit["lesson"]["validated"])
+        self.assertTrue(unit["lesson"]["warnings"])
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+        self.assertEqual(unit["status"], "not_started")
+
+    def test_graph_metadata_and_legacy_chunks_are_not_textbook_sources(self):
+        from knowledge_graph import chunk_store
+        with patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": str(Path(__file__).resolve().parents[4])}):
+            from import_graph import normalize, _metadata_chunks
+        from agent_tools import _fetch_chunks
+        import agent_tools
+        import csv
+        document = "d" * 64
+        atoms, _, _ = normalize([{"title": "Variance", "learning_objective": "Variance",
+                                  "source_ref": ["original-ref"]}], [])
+        self.assertEqual(atoms[0]["source_chunk_ids"], ["original-ref"])
+        chunk_id = document[:16] + "_graph_1"
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"CHUNK_STORE_DIR": directory}):
+            chunk_store.clear_cache()
+            chunk_store.save_chunks(document, _metadata_chunks(atoms, [chunk_id]))
+            row = chunk_store.fetch(document, [chunk_id])[0]
+            self.assertEqual(row["provenance"], "graph_metadata")
+            self.assertIsNone(row["page_number"])
+            topic = {"title": "Variance", "chunk_ids": [chunk_id]}
+            with patch.object(course, "_fetch_chunks", side_effect=_fetch_chunks), patch.object(course, "_search_chunks") as search:
+                self.assertEqual(course._source(document, topic), "")
+                self.assertEqual(course._onboarding_excerpts({"document_id": document, "topics": [topic]}), [])
+                search.assert_not_called()
+            with patch.object(agent_tools, "allowed_tools", return_value=["read_db"]), \
+                 patch.object(agent_tools, "authorize_document"):
+                self.assertEqual(agent_tools.dispatch_tool("read_db", {"chunk_ids": [chunk_id]}, document), [])
+            with chunk_store.chunk_path(document).open("w", newline="", encoding="utf8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["chunk_id", "page_number", "content"])
+                writer.writeheader()
+                writer.writerow({"chunk_id": chunk_id, "page_number": "1", "content": "Variance. Variance"})
+                writer.writerow({"chunk_id": "unknown-id", "page_number": "1", "content": "Unknown"})
+            chunk_store.clear_cache()
+            legacy = chunk_store.load_chunks(document)
+            self.assertEqual([row["provenance"] for row in legacy], ["graph_metadata", "unknown"])
+            self.assertIsNone(legacy[0]["page_number"])
+            self.assertEqual(chunk_store.document_text(document)[0], "")
+            chunk_store.clear_cache()
+
+    def test_legacy_pdf_chunk_identity_retains_document_provenance(self):
+        from knowledge_graph import chunk_store
+        import csv
+        document = "d" * 64
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"CHUNK_STORE_DIR": directory}):
+            chunk_store.clear_cache()
+            with chunk_store.chunk_path(document).open("w", newline="", encoding="utf8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["chunk_id", "page_number", "content"])
+                writer.writeheader()
+                writer.writerow({"chunk_id": document[:16] + "_p3_c1", "page_number": "3", "content": "Document text."})
+            row = chunk_store.load_chunks(document)[0]
+            self.assertEqual(row["provenance"], "document")
+            self.assertEqual(row["page_number"], 3)
+            self.assertIn("Document text.", chunk_store.document_text(document)[0])
+            chunk_store.clear_cache()
+
+    def test_genuine_document_source_retains_page_and_content(self):
+        from knowledge_graph import chunk_store
+        from agent_tools import _fetch_chunks
+        document = "d" * 64
+        chunk_id = document[:16] + "_p3_c1"
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"CHUNK_STORE_DIR": directory}):
+            chunk_store.clear_cache()
+            chunk_store.save_chunks(document, [{"chunk_id": chunk_id, "page_number": 3,
+                                                "content": "Variance measures spread.", "provenance": "document"}])
+            with patch.object(course, "_fetch_chunks", side_effect=_fetch_chunks):
+                self.assertEqual(course._source(document, {"title": "Variance", "chunk_ids": [chunk_id]}),
+                                 "[Page 3] Variance measures spread.")
+            self.assertIn("[Page 3]", chunk_store.document_text(document)[0])
+            chunk_store.clear_cache()
+
+    def test_no_instructional_source_persists_insufficient_draft(self):
+        self.env(graph_one_chapter(), make_complete(), source=lambda *_: "")
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        result = course.teach_unit(document, chat, unit_id)
+        unit = result["chapters"][0]["units"][0]
+        self.assertEqual(unit["lesson"]["provenance"], "insufficient_source")
+        self.assertFalse(unit["lesson"]["validated"])
+        self.assertTrue(unit["lesson"]["warnings"])
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+        self.assertEqual(unit["status"], "not_started")
+        self.assertNotIn("Page 1", unit["lesson"]["markdown"])
 
     def test_truncated_json_lesson_is_readable_and_cached_output_is_recovered(self):
         raw = ('{"unit_id":"unit_01_01","title":"Carbon uptake",'
@@ -560,6 +718,26 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertIsNone(result["atoms"][0]["unit_id"])
         self.assertFalse(result["adaptive"]["enabled"])
 
+    def test_legacy_title_only_lesson_does_not_advance_atom(self):
+        self.env(graph_one_chapter(), lambda *args: "One")
+        with patch.object(course, "_adaptive", return_value=False):
+            result = course.teach("d" * 64, "chat-12345", "a1")
+        self.assertEqual(result["atoms"][0]["lesson"], "One")
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+        with self.assertRaises(ValueError):
+            course.test("d" * 64, "chat-12345", "a1")
+
+    def test_interactive_start_preserves_insufficient_source_draft(self):
+        self.env(graph_one_chapter(), make_complete(), source=lambda *_: "")
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        result = course.interactive_action(document, chat, unit_id, "start")
+        self.assertEqual(result["chapters"][0]["units"][0]["lesson"]["provenance"], "insufficient_source")
+        persisted = course.read(document, chat)["chapters"][0]["units"][0]["lesson"]
+        self.assertEqual(persisted["provenance"], "insufficient_source")
+        self.assertTrue(persisted["warnings"])
+        self.assertEqual(result["atoms"][0]["status"], "not_started")
+
     def test_teach_unit_rejects_unknown_unit(self):
         self.env(graph_one_chapter(), make_complete())
         course.teaching_plan("d" * 64, "chat-12345", "Chapter 1")
@@ -616,7 +794,7 @@ class AdaptiveCourseTest(unittest.TestCase):
     def test_onboarding_excerpts_fetches_pdf_passages(self):
         graph = {"document_id": "d" * 64, "topics": [topic("a1", "One")]}
         with patch.object(course, "_fetch_chunks",
-                          return_value=[{"chunk_id": "c-a1", "page": 1, "text": "x"}]) as fetch:
+                          return_value=[{"chunk_id": "c-a1", "page": 1, "text": "x", "provenance": "document"}]) as fetch:
             excerpts = course._onboarding_excerpts(graph)
         fetch.assert_called_once_with("d" * 64, ["c-a1"])
         self.assertEqual(excerpts[0]["page"], 1)

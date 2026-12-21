@@ -55,6 +55,7 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
             for chunk_id in atom.get("source_chunk_ids", [])
         ))
         scoped_chunks = chunk_store.fetch(document_id, chunk_ids)
+        scoped_chunks = [chunk for chunk in scoped_chunks if chunk.get("provenance") == "document" and chunk.get("page_number")]
         text = "\n\n".join(
             f"[Page {chunk.get('page_number') or '?'}] {chunk.get('content') or ''}"
             for chunk in scoped_chunks

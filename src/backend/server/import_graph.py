@@ -131,11 +131,21 @@ def normalize(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[di
             raise ValueError(f"Duplicate node id: {raw_id}")
         root = _key(item, "root", "topic", "chapter", "category", "group", default="Imported graph")
         objective = _key(item, "learning_objective", "objective", "description", "summary", default=title)
+        source_refs = item.get("source_chunk_ids") or item.get("source_ref") or []
+        if isinstance(source_refs, str):
+            try:
+                source_refs = json.loads(source_refs)
+            except ValueError:
+                source_refs = [part.strip() for part in source_refs.split("|") if part.strip()]
+        if isinstance(source_refs, str):
+            source_refs = [source_refs]
+        if not isinstance(source_refs, list):
+            source_refs = []
         atoms.append({"temp_id": temp_id, "title": title, "root": root,
                       "learning_objective": objective, "type": _key(item, "type", default="concept").lower(),
                       "difficulty_weight": max(1, min(5, round(_number(_key(item, "difficulty_weight", "difficulty"), 3)))),
                       "estimated_time_min": max(1, round(_number(_key(item, "estimated_time_min", "minutes"), 10))),
-                      "needs_review": False, "common_misconceptions": [], "source_chunk_ids": [],
+                      "needs_review": False, "common_misconceptions": [], "source_chunk_ids": [str(ref) for ref in source_refs],
                       "parent_temp_id": "", "depth": 0, "is_atomic": True})
         refs[raw_id] = temp_id
         refs[temp_id] = temp_id
@@ -200,6 +210,15 @@ def normalize(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[di
     return atoms, links, removed_edges
 
 
+def _metadata_chunks(nodes: list[dict], chunk_ids: list[str]) -> list[dict]:
+    return [{"chunk_id": chunk_id, "page_number": None,
+             "content": f"{atom['title']}. {atom['learning_objective']}",
+             "provenance": "graph_metadata",
+             "token_count": max(1, len((atom['title'] + atom['learning_objective']).split())),
+             "embedding": None}
+            for atom, chunk_id in zip(nodes, chunk_ids)]
+
+
 def main() -> None:
     request = _clean(json.load(sys.stdin))
     file_bytes = base64.b64decode(request["content_base64"], validate=True)
@@ -211,7 +230,7 @@ def main() -> None:
     from knowledge_graph.stages.stage_08_review_publish import freeze, neo4j_store
     chunk_ids = [f"{source_id[:16]}_graph_{i + 1}" for i in range(len(nodes))]
     for atom, chunk_id in zip(nodes, chunk_ids):
-        atom["source_chunk_ids"] = [chunk_id]
+        atom["source_chunk_ids"] = list(dict.fromkeys([*atom["source_chunk_ids"], chunk_id]))
     with neo4j_store.open_session() as session:
         version = neo4j_store.next_version(session)
         node_rows, id_map = freeze.build_node_rows(nodes, version)
@@ -221,13 +240,7 @@ def main() -> None:
     from knowledge_graph import chunk_store
     chunk_store.save_chunks(
         source_id,
-        [{
-            "chunk_id": chunk_id,
-            "page_number": 1,
-            "content": f"{atom['title']}. {atom['learning_objective']}",
-            "token_count": max(1, len((atom['title'] + atom['learning_objective']).split())),
-            "embedding": None,
-        } for atom, chunk_id in zip(nodes, chunk_ids)],
+        _metadata_chunks(nodes, chunk_ids),
         source_title=course,
     )
     output = io.StringIO(newline="")

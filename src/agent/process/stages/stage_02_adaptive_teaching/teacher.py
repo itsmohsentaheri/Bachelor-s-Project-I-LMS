@@ -171,7 +171,7 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
     return system, user, budget
 
 
-def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping) -> tuple[dict, list[str]]:
+def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping, allow_partial: bool = False) -> tuple[dict, list[str]]:
     warnings: list[str] = []
     unit_atoms = [str(node_id) for node_id in unit.get("atom_ids") or []]
     atom_set = set(unit_atoms)
@@ -204,7 +204,19 @@ def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping) -> tuple[dic
                 warnings.append(f"section {index} referenced an atom outside the unit")
         if not cleaned_ids:
             warnings.append(f"section {index} named no valid atom id")
-        covered.update(cleaned_ids)
+        for node_id in cleaned_ids:
+            index_in_unit = unit_atoms.index(node_id)
+            objectives = unit.get("learning_objectives") or []
+            objective = str(objectives[index_in_unit]) if index_in_unit < len(objectives) else ""
+            title = str((unit.get("atom_titles") or {}).get(node_id) or (unit.get("title") if len(unit_atoms) == 1 else "") or "")
+            normalized = lambda value: re.sub(r"[^\w]+", "", value.casefold())
+            remaining = normalized(content)
+            for metadata in sorted({normalized(objective), normalized(title)} - {""}, key=len, reverse=True):
+                remaining = remaining.replace(metadata, "")
+            if remaining:
+                covered.add(node_id)
+            else:
+                warnings.append(f"section {index} only repeats metadata for {node_id}")
         sections.append({
             "title": _line(section.get("title"), 200) or f"Section {index}",
             "atom_ids": cleaned_ids,
@@ -217,8 +229,10 @@ def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping) -> tuple[dic
     if not sections:
         raise LessonError("The lesson had no usable section content.")
     missing = [node_id for node_id in unit_atoms if node_id not in covered]
-    if missing:
+    if missing and not allow_partial:
         raise LessonError("The lesson does not teach every atom of this unit.")
+    if missing:
+        warnings.append("The lesson lacks substantive sections for: " + ", ".join(missing))
 
     sources: list[dict] = []
     for item in data.get("sources") or []:
@@ -245,11 +259,11 @@ def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping) -> tuple[dic
         "common_mistakes": _lines(data.get("common_mistakes"), max_text),
         "summary": _lines(data.get("summary"), max_text),
         "key_takeaways": _lines(data.get("key_takeaways"), max_text),
-        "covered_atom_ids": unit_atoms,
+        "covered_atom_ids": [node_id for node_id in unit_atoms if node_id in covered],
         "sources": sources,
         "limitations": _line(data.get("limitations"), 600),
         "format": "structured",
-        "validated": True,
+        "validated": not missing,
         "warnings": warnings,
     }
     if depth == "deep" and not lesson["worked_examples"]:
@@ -259,14 +273,74 @@ def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping) -> tuple[dic
     return lesson, warnings
 
 
-def parse_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> tuple[dict, list[str]]:
+def parse_lesson(raw: str, unit: Mapping, config: Mapping | None = None, *, allow_partial: bool = False) -> tuple[dict, list[str]]:
     """Parse and validate a structured lesson; raises :class:`LessonError`."""
     cfg = config or adaptive_config.CONFIG
     data = _json(raw)
     if not isinstance(data, Mapping):
         raise LessonError("The teaching agent did not return a lesson object.")
-    lesson, warnings = _validate_lesson(data, unit, cfg)
+    lesson, warnings = _validate_lesson(data, unit, cfg, allow_partial)
     return lesson, warnings
+
+
+def validate_grounded_coverage(lesson: dict, unit: Mapping, atom_sources: list[Mapping], complete) -> None:
+    candidates = list(lesson.get("covered_atom_ids") or [])
+    sources = {str(item.get("node_id")): item for item in atom_sources}
+    eligible = []
+    for node_id in candidates:
+        source = sources.get(node_id) or {}
+        pages = {str(page) for page in source.get("pages") or []}
+        sections = [section for section in lesson["sections"] if node_id in section.get("atom_ids", [])]
+        refs = [ref for section in sections for ref in section.get("source_refs", [])]
+        refs.extend(match for section in sections for match in re.findall(
+            r"\[(?:page|p\.|صفحه)\s*[\d]+\]", section.get("content", ""), flags=re.IGNORECASE))
+        for item in lesson.get("sources", []):
+            if item.get("atom_id") == node_id:
+                refs.extend(str(value) for value in (item.get("ref"), item.get("page")) if value)
+        page_refs = [re.findall(r"\d+", str(ref)) for ref in refs]
+        if (source.get("source") and pages and refs and
+                all(len(ref) == 1 and ref[0].translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")) in pages for ref in page_refs)):
+            eligible.append(node_id)
+    accepted = []
+    all_pages = {str(page) for source in atom_sources for page in source.get("pages") or []}
+    unscoped_refs = [str(value) for item in lesson.get("sources", []) if not item.get("atom_id")
+                     for value in (item.get("ref"), item.get("page")) if value]
+    for ref in unscoped_refs:
+        numbers = re.findall(r"\d+", ref)
+        if len(numbers) != 1 or numbers[0].translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")) not in all_pages:
+            lesson["warnings"].append("An unscoped source reference does not match the supplied passages.")
+            eligible = []
+            break
+    if eligible:
+        system = ("Lesson coverage verifier v1. Assess each atom independently using only its supplied source. "
+                  "Return JSON {assessments:[{atom_id:string, explains:boolean, grounded:boolean}]}. "
+                  "explains is true only when the sections actually explain the learning objective, not merely "
+                  "repeat the title, describe missing material, or assert coverage. grounded is true only if "
+                  "the source supports the explanation and citations. Do not award benefit of the doubt.")
+        payload = [{"atom_id": node_id, "title": sources[node_id].get("title"),
+                    "objective": sources[node_id].get("objective"), "source": sources[node_id].get("source"),
+                    "sections": [section for section in lesson["sections"] if node_id in section.get("atom_ids", [])]}
+                   for node_id in eligible]
+        try:
+            result = _json(complete(system, json.dumps({"atoms": payload}, ensure_ascii=False), 1200))
+            assessments = result.get("assessments") if isinstance(result, Mapping) else None
+            if not isinstance(assessments, list) or len(assessments) != len(eligible):
+                raise LessonError("Invalid coverage assessment.")
+            by_id = {}
+            for item in assessments:
+                if (not isinstance(item, Mapping) or item.get("atom_id") not in eligible or item["atom_id"] in by_id
+                        or not isinstance(item.get("explains"), bool) or not isinstance(item.get("grounded"), bool)):
+                    raise LessonError("Invalid coverage assessment.")
+                by_id[item["atom_id"]] = item
+            accepted = [node_id for node_id in eligible if by_id[node_id]["explains"] and by_id[node_id]["grounded"]]
+        except Exception:
+            lesson["warnings"].append("Substantive source-grounded coverage could not be verified.")
+    missing = [node_id for node_id in unit.get("atom_ids", []) if node_id not in accepted]
+    lesson["covered_atom_ids"] = accepted
+    lesson["validated"] = not missing
+    lesson["provenance"] = "source_grounded" if accepted else "unverified"
+    if missing:
+        lesson["warnings"].append("Teaching coverage is unverified for: " + ", ".join(missing))
 
 
 def plain_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> dict:

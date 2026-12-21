@@ -166,7 +166,7 @@ def _search_chunks(document_id: str, query: str, limit: int = 5) -> list[dict[st
     from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
 
     vector = embed(query)
-    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"], "provenance": row.get("provenance", "unknown")}
             for row in chunk_store.search(document_id, vector, limit)]
 
 
@@ -177,7 +177,7 @@ def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]
 
     from knowledge_graph import chunk_store
 
-    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+    return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"], "provenance": row.get("provenance", "unknown")}
             for row in chunk_store.fetch(document_id, ids)]
 
 
@@ -245,8 +245,10 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
         if chunk_ids is not None:
             if query is not None:
                 raise ValueError("Provide either query or chunk_ids, not both.")
-            return _fetch_chunks(authorized_document_id, chunk_ids)
+            chunks = _fetch_chunks(authorized_document_id, chunk_ids)
+            return [chunk for chunk in chunks if chunk.get("provenance") == "document" and chunk.get("page")]
         if isinstance(query, str):
-            return _search_chunks(authorized_document_id, query, arguments.get("limit", 5))
+            chunks = _search_chunks(authorized_document_id, query, arguments.get("limit", 5))
+            return [chunk for chunk in chunks if chunk.get("provenance") == "document" and chunk.get("page")]
         raise ValueError("Provide a query or one or more chunk IDs.")
     raise ValueError("Unknown agent tool.")

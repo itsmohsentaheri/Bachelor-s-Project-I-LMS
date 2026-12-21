@@ -27,7 +27,10 @@ def create(**kwargs):
     user = json.loads(kwargs["messages"][1]["content"])
     with open(os.environ["LMS_LANGUAGE_TEST_LOG"], "a", encoding="utf-8") as output:
         output.write(json.dumps({"system": system, "user": user}, ensure_ascii=False) + "\n")
-    if "curriculum analyst" in system:
+    if "Lesson coverage verifier" in system:
+        result = {"assessments": [{"atom_id": item["atom_id"], "explains": True, "grounded": True}
+                                  for item in user["atoms"]]}
+    elif "curriculum analyst" in system:
         result = {}
     elif "Interactive tutor prompt" in system:
         result = {"question": "چرا؟", "expected_reasoning": "Because", "misconceptions": [

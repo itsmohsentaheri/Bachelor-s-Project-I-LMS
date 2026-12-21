@@ -21,6 +21,7 @@ def _chunk(chunk_id, page, content, embedding=None):
         "content": content,
         "token_count": len(content.split()),
         "embedding": embedding,
+        "provenance": "document",
     }
 
 

@@ -318,7 +318,8 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
     recovered_legacy_lesson = False
     for unit_state in (state.get("teaching_units") or {}).values():
         lesson = unit_state.get("lesson") or {}
-        if (lesson.get("format") != "plain"
+        if ((lesson.get("provenance") and not teacher.contains_lesson_json(lesson.get("markdown")))
+                or lesson.get("format") != "plain"
                 or (not lesson.get("warnings") and lesson.get("markdown")
                     and not teacher.contains_lesson_json(lesson.get("markdown")))):
             continue
@@ -335,6 +336,11 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
         }
         try:
             unit_state["lesson"] = teacher.markdown_lesson(content, unit)
+            if lesson.get("provenance"):
+                unit_state["lesson"]["provenance"] = lesson["provenance"]
+                unit_state["lesson"]["warnings"] = lesson.get("warnings") or unit_state["lesson"]["warnings"]
+                if "raw_draft" in lesson:
+                    unit_state["lesson"]["raw_draft"] = lesson["raw_draft"]
             recovered_legacy_lesson = True
         except teacher.LessonError:
             _LOGGER.exception("Unable to recover cached plain lesson %s as Markdown.", unit.get("unit_id"))
@@ -493,7 +499,7 @@ def _recompute_unit_status(state: dict, unit: dict) -> None:
     if atoms and all(atom.get("status") == "complete" for atom in atoms):
         unit_state["status"] = "complete"
         unit_state["completed_at"] = unit_state.get("completed_at") or _now()
-    elif unit_state.get("lesson") or any(atom.get("status") not in (None, "not_started") for atom in atoms):
+    elif any(atom.get("status") not in (None, "not_started") for atom in atoms):
         unit_state["status"] = "in_progress"
     else:
         unit_state["status"] = "not_started"
@@ -829,10 +835,19 @@ def _chunk_refs(topic: dict) -> list[str]:
 
 def _source(document_id: str, topic: dict) -> str:
     refs = _chunk_refs(topic)
-    chunks = _fetch_chunks(document_id, refs[:8]) if refs else []
+    try:
+        chunks = _fetch_chunks(document_id, refs[:8]) if refs else []
+    except Exception:
+        _LOGGER.warning("Could not retrieve referenced chunks for atom %s", topic.get("node_id"))
+        chunks = []
     if not chunks:
-        chunks = _search_chunks(document_id, topic["title"], 5)
-    return "\n\n".join(f"[Page {chunk.get('page') or '?'}] {chunk['text']}" for chunk in chunks)[:22000]
+        try:
+            chunks = _search_chunks(document_id, topic["title"], 5)
+        except Exception:
+            _LOGGER.warning("Could not search for source material for atom %s", topic.get("node_id"))
+            chunks = []
+    return "\n\n".join(f"[Page {chunk['page']}] {chunk['text']}" for chunk in chunks
+                       if chunk.get("provenance") == "document" and chunk.get("page"))[:22000]
 
 
 def _chapter_source(document_id: str, chapter: dict) -> str:
@@ -849,7 +864,7 @@ def _chapter_source(document_id: str, chapter: dict) -> str:
             chunks = []
         for chunk in chunks:
             chunk_id = chunk.get("chunk_id")
-            if chunk_id and chunk_id not in seen:
+            if chunk_id and chunk_id not in seen and chunk.get("provenance") == "document" and chunk.get("page"):
                 seen.add(chunk_id)
                 parts.append(f"[Page {chunk.get('page') or '?'}] {chunk['text']}")
     try:
@@ -859,7 +874,7 @@ def _chapter_source(document_id: str, chapter: dict) -> str:
         extra = []
     for chunk in extra:
         chunk_id = chunk.get("chunk_id")
-        if chunk_id and chunk_id not in seen:
+        if chunk_id and chunk_id not in seen and chunk.get("provenance") == "document" and chunk.get("page"):
             seen.add(chunk_id)
             parts.append(f"[Page {chunk.get('page') or '?'}] {chunk['text']}")
     return "\n\n".join(parts)[:30000]
@@ -1019,10 +1034,10 @@ def _learner_evidence(state: dict, chapter: dict) -> dict:
 
 def _unit_sources(document_id: str, graph: dict, unit: dict) -> list[dict]:
     sources: list[dict] = []
-    seen: set[str] = set()
     for node_id in unit.get("atom_ids") or []:
         topic = _topic(graph, node_id)
         passages: list[str] = []
+        seen: set[str] = set()
         for passage in _source(document_id, topic).split("\n\n"):
             key = passage.strip()
             if not key or key in seen:
@@ -1078,7 +1093,7 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
         if unit_state.get("interactive"):
             return _public(state, graph)
         cached_lesson = unit_state.get("lesson") or {}
-        if (cached_lesson.get("format") == "plain"
+        if (not cached_lesson.get("provenance") and cached_lesson.get("format") == "plain"
                 and (cached_lesson.get("warnings") or not cached_lesson.get("markdown"))):
             old_sections = cached_lesson.get("sections") or []
             old_content = old_sections[0].get("content", "") if old_sections and isinstance(old_sections[0], dict) else ""
@@ -1096,28 +1111,67 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
 
         atom_sources = _unit_sources(document_id, graph, unit)
         if not any(item["source"].strip() for item in atom_sources):
-            raise ValueError("No source passages were found for this unit.")
+            message = ("منبع آموزشی قابل تأیید برای این بخش در دسترس نیست." if teaching_language() == "fa" else
+                       "No verified instructional source is available for this unit.")
+            lesson = teacher.markdown_lesson(message, unit)
+            lesson["provenance"] = "insufficient_source"
+            lesson["warnings"].append(message)
+            lesson["teaching_language"] = teaching_language() or "en"
+            lesson["generated_at"] = _now()
+            if interactive_only:
+                unit_state["interactive_lesson"] = lesson
+            else:
+                unit_state.update({"lesson": lesson, "structure_retry_attempted": True,
+                                   "attempts": unit_state.get("attempts", 0) + 1})
+                _recompute_unit_status(state, unit)
+            _save(document_id, chat_id, state)
+            return _public(state, graph)
         prerequisites = _prerequisite_context(graph, state, unit)
         unit["blueprint"] = interactive.blueprint(unit, atom_sources, prerequisites, teaching_language() or "en")
+        grounded_sources = [item for item in atom_sources if item["source"].strip()]
+        generation_unit = dict(unit)
+        generation_unit["atom_ids"] = [item["node_id"] for item in grounded_sources]
+        generation_unit["learning_objectives"] = [item["objective"] for item in grounded_sources]
+        generation_unit["blueprint"] = interactive.blueprint(generation_unit, grounded_sources, prerequisites, teaching_language() or "en")
+        validation_unit = {**unit, "atom_titles": {item["node_id"]: item["title"] for item in atom_sources}}
         system, user, limit = teacher.build_unit_prompt(
-            graph.get("course"), chapter["title"], unit, atom_sources,
+            graph.get("course"), chapter["title"], generation_unit, grounded_sources,
             prerequisites, _learner_evidence(state, chapter))
         raw = _complete_lesson(system, user, limit)
         try:
-            lesson, warnings = teacher.parse_lesson(raw, unit)
+            lesson, warnings = teacher.parse_lesson(raw, validation_unit, allow_partial=True)
         except Exception as first_error:
             repaired = ""
             try:
                 repaired = _repair_lesson(user, raw, unit, str(first_error), limit)
-                lesson, warnings = teacher.parse_lesson(repaired, unit)
+                lesson, warnings = teacher.parse_lesson(repaired, validation_unit, allow_partial=True)
             except Exception as repair_error:
                 _LOGGER.warning(
                     "Could not validate structured lesson for unit %s (%s); repair failed (%s). "
                     "Recovering the available response as Markdown.",
                     unit_id, first_error, repair_error)
-                lesson = teacher.markdown_lesson(repaired or raw, unit)
+                try:
+                    lesson = teacher.markdown_lesson(raw, unit)
+                except teacher.LessonError:
+                    lesson = teacher.markdown_lesson(repaired, unit)
+                lesson["raw_draft"] = raw
                 warnings = lesson["warnings"]
         lesson["warnings"] = warnings
+        if lesson.get("format") == "structured":
+            sent_passages = json.loads(user).get("source_passages") or ""
+            sent_sources = []
+            for index, item in enumerate(grounded_sources):
+                label = f"### Atom {item['node_id']}: {item['title']}"
+                start = sent_passages.find(label)
+                next_label = (f"### Atom {grounded_sources[index + 1]['node_id']}: {grounded_sources[index + 1]['title']}"
+                              if index + 1 < len(grounded_sources) else None)
+                end = sent_passages.find(next_label, start + len(label)) if start >= 0 and next_label else -1
+                block = sent_passages[start:end if end >= 0 else None] if start >= 0 else ""
+                sent_text = block.partition("\n")[2].strip()
+                sent_sources.append({**item, "source": sent_text, "pages": _pages_from_source(sent_text)})
+            teacher.validate_grounded_coverage(lesson, unit, sent_sources, _complete)
+        else:
+            lesson["provenance"] = "unverified"
         lesson["generated_at"] = _now()
         lesson["teaching_language"] = teaching_language() or "en"
 
@@ -1126,16 +1180,16 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             _save(document_id, chat_id, state)
             return _public(state, graph)
 
-        unit_state.update({"lesson": lesson, "status": "in_progress",
+        unit_state.update({"lesson": lesson,
                            "attempts": unit_state.get("attempts", 0) + 1,
                            "structure_retry_attempted": lesson.get("format") != "structured",
                            "started_at": unit_state.get("started_at") or _now()})
         for node_id in unit["atom_ids"]:
             item = state["atoms"][node_id]
             item["unit_id"] = unit_id
-            if item.get("status") in (None, "not_started"):
+            if node_id in lesson.get("covered_atom_ids", []) and item.get("status") in (None, "not_started"):
                 item["status"] = "taught"
-            item.setdefault("started_at", _now())
+                item.setdefault("started_at", _now())
         _recompute_unit_status(state, unit)
         _save(document_id, chat_id, state)
         return _public(state, graph)
@@ -1295,6 +1349,8 @@ def _interactive_action(document_id: str, chat_id: str, unit_id: str, action: st
             raise ValueError("The interactive session language cannot be changed; resume in its original language.")
         lesson_key = session.get("lesson_key", "lesson") if session else ("interactive_lesson" if action == "start" and regenerate else "lesson")
         lesson = unit_state.get(lesson_key) or {}
+        if action == "start" and not session and (not lesson.get("validated") or not lesson.get("sections")):
+            return _public(state, graph)
         if not lesson.get("validated") or not lesson.get("sections"):
             raise ValueError("A validated structured lesson is required; rework this unit first.")
         if session and session.get("lesson_version") != _lesson_version(lesson):
@@ -1419,7 +1475,25 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
             f"Course: {graph.get('course')}. Chapter: {chapter['title'] if chapter else ''}. "
             f"Atom: {topic['title']}. Objective: {topic.get('learning_objective')}.\n\n{source}", 3000)
         item = state["atoms"][node_id]
-        item.update({"lesson": lesson, "status": "taught", "test": None})
+        validation_unit = {"unit_id": node_id, "title": topic["title"], "atom_ids": [node_id],
+                           "atom_titles": {node_id: topic["title"]},
+                           "learning_objectives": [topic.get("learning_objective") or ""]}
+        try:
+            checked, _ = teacher.parse_lesson(json.dumps({
+                "sections": [{"title": topic["title"], "atom_ids": [node_id], "content": lesson}]
+            }), validation_unit, allow_partial=True)
+            teacher.validate_grounded_coverage(checked, validation_unit, [{
+                "node_id": node_id, "title": topic["title"], "objective": topic.get("learning_objective"),
+                "source": source, "pages": _pages_from_source(source),
+            }], _complete)
+            validated = checked["validated"]
+            warnings = checked["warnings"]
+        except teacher.LessonError as error:
+            validated, warnings = False, [str(error)]
+        item.update({"lesson": lesson, "lesson_validation": {"validated": validated, "warnings": warnings,
+                     "provenance": "source_grounded" if validated else "unverified"}})
+        if validated and item.get("status") in (None, "not_started"):
+            item["status"] = "taught"
         _save(document_id, chat_id, state)
         return _public(state, graph)
 
@@ -1485,7 +1559,7 @@ def test(document_id: str, chat_id: str, node_id: str, replace: bool = False) ->
         if chapter and not _chapter_unlocked(state, graph, chapter["index"]):
             raise ValueError("Finish the previous chapter's quiz before starting this chapter.")
         item = state["atoms"][node_id]
-        if not item.get("lesson") and not item.get("unit_id"):
+        if item.get("status") in (None, "not_started"):
             raise ValueError("Read this atom's explanation before taking its test.")
         if item.get("test"):
             if not replace:
@@ -1831,7 +1905,8 @@ def _onboarding_excerpts(graph: dict) -> list[dict]:
     if not chunk_ids:
         return []
     try:
-        return _fetch_chunks(graph.get("document_id") or "", chunk_ids)
+        return [chunk for chunk in _fetch_chunks(graph.get("document_id") or "", chunk_ids)
+                if chunk.get("provenance") == "document" and chunk.get("page")]
     except Exception:
         return []
 

@@ -164,7 +164,7 @@
       D -->|yes| E["teach(document_id, chat_id, node_id)"]
       E --> F["_source(atom)<br/>fetch up to 8 source chunks<br/>fallback vector search by title"]
       F --> G["LLM teaching agent<br/>explanation + worked example +<br/>recap + page citations<br/>no outside knowledge"]
-      G --> H["Save lesson<br/>status = taught<br/>clear old test"]
+      G --> H["Save draft; verify substantive<br/>source-grounded coverage before taught"]
       H --> I["Frontend auto-calls atom_test"]
       I --> J["test(document_id, chat_id, node_id)"]
       J --> K["_atom_questions()<br/>book-first question builder"]
@@ -300,10 +300,10 @@ courses remain independent.
       C --> D["Planner<br/>S_unit = 0.60·max + 0.40·weighted_mean,<br/>depth (brief/standard/deep), minutes,<br/>validate coverage + version"]
       D --> E["Persist teaching_plans[chapter]<br/>and teaching_units[unit_id]"]
       E --> F["teach_unit(unit_id)"]
-      F --> G["Retrieve sources for every unit atom<br/>dedupe passages, relabel pages"]
+      F --> G["Retrieve verified document passages<br/>for each unit atom"]
       G --> H["Depth-aware Teacher Agent<br/>structured JSON lesson<br/>covers every atom"]
-      H --> I["Validate lesson; invalid JSON →<br/>plain-text fallback (never blocks)"]
-      I --> J["Atoms → taught; unit → in_progress"]
+      H --> I["Validate structure, page references and<br/>per-atom substantive grounded coverage"]
+      I --> J["Only verified atoms → taught;<br/>preserve unverified drafts and warnings"]
       J --> K["atom_test per atom (independent)"]
       K --> L["submit → per-atom score/status"]
       L --> M{"all unit atoms complete?"}
@@ -312,6 +312,23 @@ courses remain independent.
       L --> P{"atom score < 80 or needs_review?"}
       P -->|yes| Q["expand_atom(atom)<br/>targeted extra explanation<br/>other atoms untouched"]
   ```
+
+  **Source provenance and teaching progress**
+
+  PDF extraction records document provenance and preserves real page numbers. Graph imports
+  retain their source references and create separate `graph_metadata` chunks without page
+  numbers; these chunks are not textbook passages. Legacy chunk IDs matching the original
+  PDF extraction pattern are recognized as document chunks, while graph-import IDs are
+  recognized as metadata and other unmarked records remain `unknown`. Unknown and metadata
+  records are excluded from instructional source retrieval, even if they contain a page
+  number. No stored graph or chunk data is migrated destructively.
+
+  Lessons use `source_grounded` provenance only when document passages and their cited page
+  numbers are present and an independently structured coverage assessment confirms the
+  atom's explanation and grounding. Invalid assessments fail closed. Partial lessons retain
+  their drafts and warnings and advance only atoms with verified coverage. When no verified
+  source is available, the stored lesson reports `insufficient_source`; knowledge-based
+  teaching is not currently supported. Older course progress is not retroactively changed.
 
   **Depth rules**
 
