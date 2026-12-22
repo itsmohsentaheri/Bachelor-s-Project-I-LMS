@@ -1,6 +1,109 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createFrontendDom, renderMarkdown } = require('./helpers');
+
+test('next topic is offered only after completion and skips completed topics', () => {
+  const { window, document } = createFrontendDom();
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat-and-uploads.js'), 'utf8');
+  const start = source.indexOf('function appendNextAtomButton(');
+  const end = source.indexOf('function renderAtomNavigator()', start);
+  assert.ok(start >= 0 && end > start);
+  window.eval(source.slice(start, end));
+  const first = { node_id: 'a1', title: 'First', status: 'needs_review', test_history: [{ score: 33 }] };
+  const second = { node_id: 'a2', title: 'Second', status: 'not_started', locked: true };
+  window.roadmap = { atoms: [first, second] };
+  window.courseButton = (label, action) => {
+    const button = document.createElement('button'); button.textContent = label; button.addEventListener('click', action); return button;
+  };
+  let selected;
+  window.selectAtom = id => { selected = id; };
+  const container = document.createElement('div');
+  window.appendNextAtomButton(container, first);
+  assert.equal(container.children.length, 0);
+  first.status = 'complete';
+  window.appendNextAtomButton(container, first);
+  assert.equal(container.children.length, 0);
+  second.locked = false;
+  window.appendNextAtomButton(container, first);
+  assert.equal(container.textContent, 'Next atom: Second');
+  container.querySelector('button').click();
+  assert.equal(selected, 'a2');
+});
+
+test('completed interactive lesson does not require a standard test', () => {
+  const { window, document } = createFrontendDom();
+  const atom = { node_id: 'a1', title: 'First', status: 'complete' };
+  const unit = { unit_id: 'u1', title: 'Unit', status: 'complete', teaching_depth: 'standard',
+    estimated_minutes: 8, atom_ids: ['a1'], lesson: {},
+    interactive: { status: 'completed', language: 'en', session_id: 'session', section_index: 0, section_count: 1 } };
+  const chapter = { index: 0, title: 'Chapter', units: [unit], quiz_required: false };
+  Object.assign(window, {
+    courseView: document.getElementById('course-view'), roadmap: { atoms: [atom], progress: {} },
+    selectedAtomId: 'a1', courseBusy: false, chapterResult: null,
+    courseButton: label => { const button = document.createElement('button'); button.textContent = window.t(label); return button; },
+    pendingInteractiveSubmission: () => null, appendCourseActionError: () => {},
+    renderAtomTestHistory: () => {}, appendNextAtomButton: () => {},
+  });
+  window.setUILanguage('en');
+  window.renderUnitCourse(atom, chapter, unit);
+  assert.match(document.querySelector('.course-lesson').textContent, /You can continue to the next topic/);
+  assert.ok(![...document.querySelectorAll('button')].some(button => /standard test/i.test(button.textContent)));
+});
+
+test('lesson metadata labels use the interface language', () => {
+  const { window, document } = createFrontendDom();
+  const lesson = {
+    teaching_language: 'en',
+    sections: [{ title: 'Introduction', atom_ids: ['n_420c9fe547842e0d31c11ec8'], content: 'Example.', source_refs: ['صفحه 4', 'صفحه 34'] }],
+    sources: [{ page: 3 }],
+  };
+  const card = document.createElement('div');
+  window.setUILanguage('fa');
+  window.renderLesson(card, lesson);
+  assert.equal(card.querySelector('.lesson-atoms').textContent, 'آموزش: n_420c9fe547842e0d31c11ec8');
+  assert.equal(card.querySelector('.lesson-atoms').dir, 'auto');
+  assert.deepEqual([...card.querySelectorAll('.lesson-sources')].map(node => node.textContent), ['منابع: صفحه 4, صفحه 34', 'منابع: صفحه 3']);
+  card.replaceChildren();
+  window.setUILanguage('en');
+  window.renderLesson(card, lesson);
+  assert.equal(card.querySelector('.lesson-atoms').textContent, 'Teaches: n_420c9fe547842e0d31c11ec8');
+  assert.deepEqual([...card.querySelectorAll('.lesson-sources')].map(node => node.textContent), ['Sources: صفحه 4, صفحه 34', 'Sources: Page 3']);
+});
+
+test('unit metadata and progress follow the interface language', () => {
+  const { window, document } = createFrontendDom();
+  const atom = { node_id: 'atom-1', title: 'Networking', status: 'not_started' };
+  const unit = {
+    unit_id: 'unit-1', title: 'Introduction', status: 'in_progress', teaching_depth: 'standard',
+    estimated_minutes: 8, atom_ids: ['atom-1'], optional_enrichment: true,
+  };
+  const chapter = { index: 0, title: 'Basics', units: [unit], plan: { stale: true } };
+  Object.assign(window, {
+    courseView: document.getElementById('course-view'),
+    roadmap: { atoms: [atom], progress: { units_complete: 0, units_total: 5, atoms_complete: 0, atoms_total: 21 } },
+    selectedAtomId: atom.node_id, courseBusy: false, chapterResult: null,
+    courseButton: label => { const button = document.createElement('button'); button.textContent = window.t(label); return button; },
+    appendCourseActionError: () => {}, renderAtomTestHistory: () => {}, appendNextAtomButton: () => {},
+  });
+  window.setUILanguage('fa');
+  window.renderUnitCourse(atom, chapter, unit);
+  let card = document.querySelector('.course-card');
+  assert.equal(card.querySelector('.depth-badge').textContent, 'استاندارد');
+  assert.match(card.querySelector('.unit-meta').textContent, /8 دقیقه/);
+  assert.match(card.querySelector('.unit-meta').textContent, /1 مفهوم/);
+  assert.equal(card.querySelector('.progress-dual').textContent, 'واحدهای آموزشی: 0 از 5 کامل شد · اتم‌های یادگیری: 0 از 21 فراگرفته شد');
+  assert.match(card.querySelector('.quiz-progress').textContent, /فصل 1 · واحد 1 از 1 · در جریان/);
+  assert.match(card.querySelector('.atom-chip').textContent, /شروع نشده/);
+  assert.equal(card.querySelector('select').getAttribute('aria-label'), 'زبان تدریس');
+  document.getElementById('course-view').replaceChildren();
+  window.setUILanguage('en');
+  window.renderUnitCourse(atom, chapter, unit);
+  card = document.querySelector('.course-card');
+  assert.match(card.querySelector('.unit-meta').textContent, /Standard8 min1 concept/);
+  assert.equal(card.querySelector('.progress-dual').textContent, 'Teaching units: 0/5 completed · Learning atoms: 0/21 mastered');
+});
 
 test('Persian paragraphs render RTL with Persian document language', () => {
   const { container } = renderMarkdown('این یک پاراگراف فارسی است.');

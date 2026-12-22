@@ -174,7 +174,7 @@ async function preloadRoadmap(chat, force = false) {
 
 function courseButton(label, action, primary = false) {
   const button = document.createElement('button');
-  button.type = 'button'; button.textContent = label;
+  button.type = 'button'; button.textContent = window.t(label);
   if (primary) button.className = 'primary';
   button.disabled = courseBusy;
   button.addEventListener('click', action);
@@ -251,25 +251,25 @@ function renderRoadmap() {
   if (roadmap.chapters?.length) {
     const current = roadmap.chapters.find(chapter => chapter.unlocked && !chapter.quiz_complete);
     const skipped = Array.isArray(onboardingState.skipped) ? onboardingState.skipped : [];
-    const skippedNote = skipped.length ? ` · ${skipped.length} skipped for your goals` : '';
+    const skippedNote = skipped.length ? window.t(' · {count} skipped for your goals', { count: skipped.length }) : '';
     roadmapCaption.textContent = current
-      ? `Chapter ${current.index + 1} of ${roadmap.chapters.length} · ${done}/${roadmap.atoms.length} atoms complete${skippedNote}`
-      : `All chapters complete · ${done}/${roadmap.atoms.length} atoms${skippedNote}`;
+      ? `${window.t('Chapter {index} of {count} · {done}/{total} atoms complete', { index: current.index + 1, count: roadmap.chapters.length, done, total: roadmap.atoms.length })}${skippedNote}`
+      : `${window.t('All chapters complete · {done}/{total} atoms', { done, total: roadmap.atoms.length })}${skippedNote}`;
     for (const chapter of roadmap.chapters) {
       const heading = document.createElement('div');
       heading.className = `roadmap-chapter${chapter.complete ? ' complete' : ''}${chapter.unlocked ? '' : ' locked'}`;
       const suffix = chapter.quiz_complete ? ' ✓'
-        : chapter.complete ? ' · chapter quiz due'
-          : chapter.unlocked ? '' : ' · locked';
-      heading.textContent = `Chapter ${chapter.index + 1} · ${chapter.title}${suffix}`;
+        : chapter.complete ? window.t(' · chapter quiz due')
+          : chapter.unlocked ? '' : window.t(' · locked');
+      heading.textContent = `${window.t('Chapter {index} · {title}', { index: chapter.index + 1, title: chapter.title })}${suffix}`;
       roadmapList.append(heading);
       if (roadmap.adaptive?.enabled && Array.isArray(chapter.units)) {
         for (const unit of chapter.units) {
           const block = document.createElement('div'); block.className = 'roadmap-unit';
           const head = document.createElement('button'); head.type = 'button';
           head.className = `roadmap-unit-head${unit.status === 'complete' ? ' complete' : ''}`;
-          head.textContent = `Unit ${unit.order} · ${unit.title}`;
-          head.disabled = courseBusy || !chapter.unlocked;
+          head.textContent = window.t('Unit {order} · {title}', { order: unit.order, title: unit.title });
+          head.disabled = courseBusy || !chapter.unlocked || unit.locked;
           head.addEventListener('click', () => {
             const first = unit.atom_ids.map(id => roadmap.atoms.find(item => item.node_id === id))
               .find(item => item && item.status !== 'complete')
@@ -280,8 +280,8 @@ function renderRoadmap() {
             window.lmsShell?.afterAtomNavigate?.();
           });
           const meta = document.createElement('div'); meta.className = 'unit-meta';
-          meta.textContent = `${depthLabel(unit.teaching_depth)} · ${unit.estimated_minutes} min · ${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}${unit.status === 'complete' ? ' · complete' : ''}`;
-          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = ' · plan may be stale'; meta.append(dot); }
+          meta.textContent = `${depthLabel(unit.teaching_depth)} · ${window.t('{minutes} min', { minutes: unit.estimated_minutes })} · ${window.t(unit.atom_ids.length === 1 ? '{count} concept' : '{count} concepts', { count: unit.atom_ids.length })}${unit.status === 'complete' ? window.t(' · complete') : ''}`;
+          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = window.t(' · plan may be stale'); meta.append(dot); }
           block.append(head, meta);
           const rows = document.createElement('div'); rows.className = 'unit-atoms';
           for (const atomId of unit.atom_ids) {

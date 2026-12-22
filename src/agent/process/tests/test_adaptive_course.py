@@ -294,8 +294,91 @@ class AdaptiveCourseTest(unittest.TestCase):
                    "revision": 1, "submission_id": "continue-request"}
         completed = course.interactive_action(document, chat, unit_id, "continue", **request)
         self.assertEqual(completed["chapters"][0]["units"][0]["interactive"]["status"], "completed")
+        self.assertEqual(completed["chapters"][0]["units"][0]["status"], "complete")
+        self.assertEqual(completed["atoms"][0]["status"], "complete")
+        self.assertFalse(completed["atoms"][1]["locked"])
+        self.assertEqual(course.read(document, chat)["atoms"][0]["status"], "complete")
         retried = course.interactive_action(document, chat, unit_id, "continue", **request)
         self.assertEqual(retried["chapters"][0]["units"][0]["interactive"]["revision"], 2)
+        legacy = course._state(document, chat, graph_one_chapter())
+        legacy["atoms"]["a1"]["status"] = "taught"
+        legacy["atoms"]["a1"].pop("completion_source", None)
+        legacy["teaching_units"][unit_id]["status"] = "in_progress"
+        course._save(document, chat, legacy)
+        restored = course.read(document, chat)
+        self.assertEqual(restored["atoms"][0]["status"], "complete")
+        self.assertEqual(restored["chapters"][0]["units"][0]["status"], "complete")
+        self.assertEqual(course._state(document, chat, graph_one_chapter())["atoms"]["a1"]["completion_source"], "interactive")
+
+    def test_failed_standard_test_keeps_next_unit_locked_until_retest_passes(self):
+        self.env(graph_one_chapter(), make_complete())
+        document, chat = "d" * 64, "chat-12345"
+        roadmap = course.teaching_plan(document, chat, "Chapter 1")
+        first, second = roadmap["chapters"][0]["units"][:2]
+        course.teach_unit(document, chat, first["unit_id"])
+        test = course.test(document, chat, "a1")["atoms"][0]["test"]
+        failed = course.submit(document, chat, "a1", test["id"], ["B"] * 3)
+        self.assertEqual(failed["atoms"][0]["status"], "needs_review")
+        self.assertTrue(failed["atoms"][1]["locked"])
+        with self.assertRaisesRegex(ValueError, "previous teaching unit"):
+            course.teach_unit(document, chat, second["unit_id"])
+        test = course.test(document, chat, "a1")["atoms"][0]["test"]
+        passed = course.submit(document, chat, "a1", test["id"], ["A"] * 3)
+        self.assertEqual(passed["atoms"][0]["status"], "complete")
+        self.assertFalse(passed["atoms"][1]["locked"])
+        course.teach_unit(document, chat, second["unit_id"])
+
+    def test_interactive_chapter_unlocks_next_chapter_without_quiz(self):
+        base = make_complete()
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                return json.dumps({"verdict": "correct", "confidence": 0.9, "misconception_id": None,
+                                   "feedback": "Good", "follow_up": ""})
+            return base(system, user, limit)
+        self.env(graph_two_chapters(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        roadmap = course.teaching_plan(document, chat, "Chapter 1")
+        for unit in roadmap["chapters"][0]["units"]:
+            unit_id = unit["unit_id"]
+            started = course.interactive_action(document, chat, unit_id, "start", "en")
+            session = next(item for item in started["chapters"][0]["units"] if item["unit_id"] == unit_id)["interactive"]
+            request = {"session_id": session["session_id"], "question_id": session["question_id"],
+                       "revision": session["revision"], "submission_id": "answer-request"}
+            answered = course.interactive_action(document, chat, unit_id, "answer", answer="Because", **request)
+            ready = next(item for item in answered["chapters"][0]["units"] if item["unit_id"] == unit_id)["interactive"]
+            request = {"session_id": ready["session_id"], "question_id": ready["question_id"],
+                       "revision": ready["revision"], "submission_id": "continue-request"}
+            roadmap = course.interactive_action(document, chat, unit_id, "continue", **request)
+        self.assertTrue(roadmap["chapters"][0]["complete"])
+        self.assertFalse(roadmap["chapters"][0]["quiz_required"])
+        self.assertFalse(roadmap["chapters"][0]["quiz_complete"])
+        self.assertTrue(roadmap["chapters"][1]["unlocked"])
+        self.assertTrue(course.read(document, chat)["chapters"][1]["unlocked"])
+
+    def test_interactive_completion_marks_all_atoms_in_grouped_unit(self):
+        base = make_complete(analysis={"groups": [{"atom_ids": ["a1", "a2"], "rationale": "related"}]})
+        def complete(system, user, limit):
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "Why?", "expected_reasoning": "Because", "misconceptions": []})
+            if "Interactive diagnosis prompt" in system:
+                return json.dumps({"verdict": "correct", "confidence": 0.9, "misconception_id": None,
+                                   "feedback": "Good", "follow_up": ""})
+            return base(system, user, limit)
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]
+        self.assertEqual(unit["atom_ids"], ["a1", "a2"])
+        session = course.interactive_action(document, chat, unit["unit_id"], "start", "en")["chapters"][0]["units"][0]["interactive"]
+        request = {"session_id": session["session_id"], "question_id": session["question_id"],
+                   "revision": session["revision"], "submission_id": "answer-request"}
+        ready = course.interactive_action(document, chat, unit["unit_id"], "answer", answer="Because", **request)["chapters"][0]["units"][0]["interactive"]
+        request = {"session_id": ready["session_id"], "question_id": ready["question_id"],
+                   "revision": ready["revision"], "submission_id": "continue-request"}
+        result = course.interactive_action(document, chat, unit["unit_id"], "continue", **request)
+        self.assertEqual([atom["status"] for atom in result["atoms"][:2]], ["complete", "complete"])
+        self.assertFalse(result["atoms"][2]["locked"])
 
     def test_answer_and_continue_race_across_processes(self):
         import multiprocessing
@@ -693,10 +776,10 @@ class AdaptiveCourseTest(unittest.TestCase):
         roadmap = course.teaching_plan("d" * 64, "chat-12345", "Chapter 1")
         for unit in roadmap["chapters"][0]["units"]:
             course.teach_unit("d" * 64, "chat-12345", unit["unit_id"])
-        for node_id in ("a1", "a2", "a3"):
-            test = next(atom for atom in course.test("d" * 64, "chat-12345", node_id)["atoms"]
-                        if atom["node_id"] == node_id)["test"]
-            course.submit("d" * 64, "chat-12345", node_id, test["id"], ["A"] * 3)
+            for node_id in unit["atom_ids"]:
+                test = next(atom for atom in course.test("d" * 64, "chat-12345", node_id)["atoms"]
+                            if atom["node_id"] == node_id)["test"]
+                course.submit("d" * 64, "chat-12345", node_id, test["id"], ["A"] * 3)
         roadmap = course.read("d" * 64, "chat-12345")
         self.assertTrue(roadmap["chapters"][0]["complete"])
         quiz = course.chapter_quiz("d" * 64, "chat-12345", "Chapter 1")["chapters"][0]["quiz"]
@@ -912,10 +995,10 @@ class AdaptiveCourseTest(unittest.TestCase):
         roadmap = course.teaching_plan("d" * 64, "chat-12345", "Chapter 1")
         for unit in roadmap["chapters"][0]["units"]:
             course.teach_unit("d" * 64, "chat-12345", unit["unit_id"])
-        for node_id in ("a1", "a2"):
-            test = next(atom for atom in course.test("d" * 64, "chat-12345", node_id)["atoms"]
-                        if atom["node_id"] == node_id)["test"]
-            course.submit("d" * 64, "chat-12345", node_id, test["id"], ["A"] * 3)
+            for node_id in unit["atom_ids"]:
+                test = next(atom for atom in course.test("d" * 64, "chat-12345", node_id)["atoms"]
+                            if atom["node_id"] == node_id)["test"]
+                course.submit("d" * 64, "chat-12345", node_id, test["id"], ["A"] * 3)
         quiz = course.chapter_quiz("d" * 64, "chat-12345", "Chapter 1")["chapters"][0]["quiz"]
         course.chapter_submit("d" * 64, "chat-12345", "Chapter 1", quiz["id"], ["A"] * len(quiz["questions"]))
         roadmap = course.teaching_plan("d" * 64, "chat-12345", "Chapter 2")

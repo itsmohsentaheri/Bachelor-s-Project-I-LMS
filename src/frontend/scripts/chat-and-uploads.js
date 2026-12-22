@@ -83,6 +83,7 @@ function selectAtom(nodeId) {
     errorNotification('Please complete onboarding before starting the course atoms.');
     return;
   }
+  if (roadmap?.atoms.find(item => item.node_id === nodeId)?.locked) return;
   selectedAtomId = nodeId;
   const atom = roadmap?.atoms.find(item => item.node_id === nodeId);
   selectedUnitId = atom?.unit_id || null;
@@ -145,10 +146,10 @@ function renderAtomTestHistory(parent, atom) {
 }
 
 function appendNextAtomButton(parent, atom) {
-  if (!(atom.test_history?.length || atomResult?.review) && atom.status !== 'complete') return;
+  if (atom.status !== 'complete') return;
   const index = roadmap?.atoms.findIndex(item => item.node_id === atom.node_id) ?? -1;
-  const next = index < 0 ? null : roadmap.atoms.slice(index + 1).find(item => !item.locked);
-  if (next) parent.append(courseButton(`Next atom: ${next.title}`, () => selectAtom(next.node_id), true));
+  const next = index < 0 ? null : roadmap.atoms.slice(index + 1).find(item => !item.locked && item.status !== 'complete');
+  if (next) parent.append(courseButton(window.t('Next atom: {title}', { title: next.title }), () => selectAtom(next.node_id), true));
 }
 
 function renderAtomNavigator() {
@@ -200,6 +201,7 @@ function renderAtomNavigator() {
       button.textContent = `${index + 1}. ${atom.title}`;
       button.title = atom.objective || atom.title;
       button.setAttribute('aria-current', 'false');
+      button.disabled = courseBusy || atom.locked;
       button.addEventListener('click', () => selectAtom(atom.node_id));
       atomStrip.append(button);
     });
@@ -218,7 +220,7 @@ function renderAtomNavigator() {
     button.textContent = `${index + 1}. ${atom.title}`;
     button.title = atom.objective || atom.title;
     button.setAttribute('aria-current', index === currentIndex ? 'step' : 'false');
-    button.disabled = courseBusy;
+    button.disabled = courseBusy || atom.locked;
     button.addEventListener('click', () => selectAtom(atom.node_id));
     atomStrip.append(button);
   }
@@ -279,7 +281,7 @@ function renderAtomFullList(atoms) {
     const open = document.createElement('button'); open.type = 'button';
     open.className = `open-atom${isComplete ? ' complete' : ''}`;
     open.textContent = atom.node_id === selectedAtomId ? 'Return to this atom' : 'Open this atom';
-    open.disabled = courseBusy;
+    open.disabled = courseBusy || atom.locked;
     open.addEventListener('click', () => { showAtomList = false; selectAtom(atom.node_id); });
     const actions = document.createElement('div'); actions.className = 'atom-list-actions';
     actions.append(detailsButton, open);

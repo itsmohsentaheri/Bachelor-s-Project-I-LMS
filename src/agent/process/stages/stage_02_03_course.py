@@ -254,13 +254,21 @@ def _chapter_unlocked(state: dict, graph: dict, index: int) -> bool:
     chapters = _chapters_for(state, graph)
     if index >= len(chapters):
         return False
-    previous = state["chapters"].get(chapters[index - 1]["title"], {})
-    return bool(previous.get("quiz_complete"))
+    previous_chapter = chapters[index - 1]
+    previous = state["chapters"].get(previous_chapter["title"], {})
+    return bool(previous.get("quiz_complete") or _interactive_chapter_complete(state, previous_chapter))
 
 
 def _chapter_complete(state: dict, chapter: dict) -> bool:
     return bool(chapter["atoms"]) and all(
         state["atoms"][topic["node_id"]]["status"] == "complete"
+        for topic in chapter["atoms"]
+    )
+
+
+def _interactive_chapter_complete(state: dict, chapter: dict) -> bool:
+    return _chapter_complete(state, chapter) and any(
+        state["atoms"][topic["node_id"]].get("completion_source") == "interactive"
         for topic in chapter["atoms"]
     )
 
@@ -315,6 +323,17 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             "index": chapter["index"], "quiz": None, "quiz_complete": False,
             "score": None, "attempts": 0,
         })
+    migrated_interactive = False
+    for plan in state["teaching_plans"].values():
+        for unit in plan.get("units") or []:
+            unit_state = state["teaching_units"].get(unit["unit_id"], {})
+            session = unit_state.get("interactive") or {}
+            lesson = unit_state.get(session.get("lesson_key", "lesson")) or {}
+            if session.get("status") == "completed" and lesson.get("validated") and any(
+                state["atoms"].get(node_id, {}).get("status") != "complete" for node_id in unit.get("atom_ids", [])
+            ):
+                _complete_interactive_unit(state, unit)
+                migrated_interactive = True
     recovered_legacy_lesson = False
     for unit_state in (state.get("teaching_units") or {}).values():
         lesson = unit_state.get("lesson") or {}
@@ -344,7 +363,7 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             recovered_legacy_lesson = True
         except teacher.LessonError:
             _LOGGER.exception("Unable to recover cached plain lesson %s as Markdown.", unit.get("unit_id"))
-    if recovered_legacy_lesson:
+    if recovered_legacy_lesson or migrated_interactive:
         _save(document_id, chat_id, state)
     return state
 
@@ -505,6 +524,25 @@ def _recompute_unit_status(state: dict, unit: dict) -> None:
         unit_state["status"] = "not_started"
 
 
+def _complete_interactive_unit(state: dict, unit: dict) -> None:
+    for node_id in unit.get("atom_ids") or []:
+        item = state["atoms"].get(node_id)
+        if item is not None and item.get("status") != "complete":
+            item.update({"status": "complete", "completion_source": "interactive", "test": None})
+    _recompute_unit_status(state, unit)
+
+
+def _unit_locked(state: dict, plan: dict | None, unit_id: str | None) -> bool:
+    if not plan or not unit_id:
+        return False
+    for unit in plan.get("units") or []:
+        if unit.get("unit_id") == unit_id:
+            return False
+        if (state.get("teaching_units", {}).get(unit.get("unit_id")) or {}).get("status") != "complete":
+            return True
+    return False
+
+
 def _public_plan(plan: dict | None) -> dict | None:
     if not plan:
         return None
@@ -528,6 +566,7 @@ def _public_units(state: dict, plan: dict | None) -> list[dict] | None:
         unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"), {})
         units.append({**unit,
                       "status": unit_state.get("status", "not_started"),
+                      "locked": _unit_locked(state, plan, unit.get("unit_id")),
                       "lesson": unit_state.get("lesson"),
                       "expanded": bool(unit_state.get("expanded")),
                       "expansions": unit_state.get("expansions", 0),
@@ -665,7 +704,8 @@ def _public(state: dict, graph: dict) -> dict:
             "why": chapter.get("why", ""),
             "complete": complete,
             "unlocked": unlocked,
-            "quiz_ready": complete and not cstate.get("quiz_complete"),
+            "quiz_ready": complete and not cstate.get("quiz_complete") and not _interactive_chapter_complete(state, chapter),
+            "quiz_required": not _interactive_chapter_complete(state, chapter),
             "quiz_complete": bool(cstate.get("quiz_complete")),
             "score": cstate.get("score"),
             "attempts": cstate.get("attempts", 0),
@@ -704,7 +744,7 @@ def _public(state: dict, graph: dict) -> dict:
                 "dependents": dependents.get(topic["node_id"], []),
                 "chapter": chapter["title"],
                 "chapter_index": chapter["index"],
-                "locked": chapters_mode and not unlocked,
+                "locked": chapters_mode and (not unlocked or _unit_locked(state, chapter_plan, unit_id)),
                 "status": item["status"],
                 "attempts": item.get("attempts", 0),
                 "lesson": lesson,
@@ -726,7 +766,7 @@ def _public(state: dict, graph: dict) -> dict:
         for topic in graph.get("topics", []) if topic["node_id"] in excluded_ids
     ]
     if chapters_mode:
-        ready = bool(chapters) and all(chapter["quiz_complete"] for chapter in chapters)
+        ready = bool(chapters) and all(chapter["quiz_complete"] or not chapter["quiz_required"] for chapter in chapters)
     else:
         ready = bool(atoms) and all(atom["status"] == "complete" for atom in atoms)
     plans = state.get("teaching_plans") or {}
@@ -1096,6 +1136,8 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
         unit = planner.unit_by_id(plan, unit_id) if plan else None
         if unit is None:
             raise ValueError("That teaching unit is not part of this chapter's plan.")
+        if _unit_locked(state, plan, unit_id):
+            raise ValueError("Complete the previous teaching unit before starting this unit.")
         chapter_ids = set(_chapter_atom_ids(chapter))
         known_topics = {topic["node_id"] for topic in graph.get("topics", [])}
         for node_id in unit.get("atom_ids") or []:
@@ -1398,6 +1440,7 @@ def _interactive_action(document_id: str, chat_id: str, unit_id: str, action: st
             if index >= len(lesson["sections"]):
                 session["status"] = "completed"
                 session["question"] = None
+                _complete_interactive_unit(state, unit)
             else:
                 section = lesson["sections"][index]
                 if action == "start":

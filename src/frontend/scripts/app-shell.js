@@ -970,8 +970,21 @@ function shellRefreshDynamicUI() {
   if (typeof renderFiles === 'function') renderFiles();
   if (typeof renderDocumentOptions === 'function') renderDocumentOptions();
   if (typeof renderAgentMessages === 'function') renderAgentMessages();
-  if (typeof renderCourse === 'function' && shellActiveChat()?.documentId) renderCourse();
-  if (typeof renderRoadmapPreview === 'function') renderRoadmapPreview();
+  if (typeof renderCourse === 'function' && shellActiveChat()?.documentId) {
+    const answer = document.querySelector('#course-view .interactive-answer');
+    const draft = answer?.value;
+    const focused = answer && document.activeElement === answer;
+    const start = focused ? answer.selectionStart : null;
+    const end = focused ? answer.selectionEnd : null;
+    renderCourse();
+    const restored = document.querySelector('#course-view .interactive-answer');
+    if (restored && draft !== undefined) {
+      restored.value = draft;
+      if (focused) { restored.focus(); restored.setSelectionRange(start, end); }
+    }
+  }
+  if (typeof roadmap !== 'undefined' && roadmap && typeof renderRoadmap === 'function') renderRoadmap();
+  else if (typeof renderRoadmapPreview === 'function') renderRoadmapPreview();
   if (typeof updateProcessButton === 'function') updateProcessButton();
   shellRenderCourseList();
   shellRenderDashboard();

@@ -371,7 +371,7 @@ function appendMarkdownInline(parent, text) {
 }
 
 function depthLabel(depth) {
-  return depth === 'brief' ? 'Brief' : depth === 'deep' ? 'Deep' : 'Standard';
+  return window.t(depth === 'brief' ? 'Brief' : depth === 'deep' ? 'Deep' : 'Standard');
 }
 
 function appendLines(parent, title, lines) {
@@ -382,8 +382,8 @@ function appendLines(parent, title, lines) {
       : [];
   if (!items.length) return;
   const heading = document.createElement('h4');
-  setTextDirection(heading, title);
-  heading.textContent = title;
+  heading.textContent = window.t(title);
+  setTextDirection(heading, heading.textContent);
   parent.append(heading);
   const list = document.createElement('ul');
   setTextDirection(list, items.join(' '));
@@ -525,15 +525,15 @@ function renderLesson(card, lesson) {
   const sections = Array.isArray(lesson.sections) ? lesson.sections : [];
   for (const section of sections) {
     const sec = document.createElement('section'); sec.className = 'lesson-section';
-    const title = document.createElement('h4'); appendMarkdownInline(title, section.title || 'Section'); sec.append(title);
+    const title = document.createElement('h4'); appendMarkdownInline(title, section.title || window.t('Section')); sec.append(title);
     if (Array.isArray(section.atom_ids) && section.atom_ids.length) {
-      const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.dir = 'ltr'; meta.textContent = `Teaches: ${section.atom_ids.join(', ')}`; sec.append(meta);
+      const meta = document.createElement('div'); meta.className = 'lesson-atoms'; meta.dir = 'auto'; meta.lang = window.uiLanguage; meta.textContent = window.t('Teaches: {atoms}', { atoms: section.atom_ids.join(', ') }); sec.append(meta);
     }
     appendMarkdown(sec, section.content || '');
     appendSectionFormulas(sec, section);
     appendLines(sec, 'Examples', section.examples);
     if (Array.isArray(section.source_refs) && section.source_refs.length) {
-      const src = document.createElement('div'); src.className = 'lesson-sources'; src.dir = 'auto'; src.textContent = `Sources: ${section.source_refs.join(', ')}`; sec.append(src);
+      const src = document.createElement('div'); src.className = 'lesson-sources'; src.dir = 'auto'; src.lang = window.uiLanguage; src.textContent = window.t('Sources: {refs}', { refs: section.source_refs.join(', ') }); sec.append(src);
     }
     box.append(sec);
   }
@@ -546,8 +546,8 @@ function renderLesson(card, lesson) {
   appendLines(box, 'Summary', lesson.summary);
   appendLines(box, 'Key takeaways', lesson.key_takeaways);
   if (Array.isArray(lesson.sources) && lesson.sources.length) {
-    const src = document.createElement('div'); src.className = 'lesson-sources'; src.dir = 'auto';
-    src.textContent = `Sources: ${lesson.sources.map(item => item.ref || `Page ${item.page}`).join(', ')}`;
+    const src = document.createElement('div'); src.className = 'lesson-sources'; src.dir = 'auto'; src.lang = window.uiLanguage;
+    src.textContent = window.t('Sources: {refs}', { refs: lesson.sources.map(item => item.ref || window.t('Page {page}', { page: item.page })).join(', ') });
     box.append(src);
   }
   card.append(box);
@@ -601,7 +601,7 @@ function appendChapterQuiz(card, chapter) {
     const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
     submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.quiz.questions.length;
     quiz.append(submit); card.append(quiz);
-  } else if (chapter.complete && !chapter.quiz_complete) {
+  } else if (chapter.complete && !chapter.quiz_complete && chapter.quiz_required !== false) {
     const quiz = document.createElement('div'); quiz.className = 'course-final';
     quiz.textContent = `Chapter ${chapter.index + 1} complete. Pass the chapter quiz to unlock the next chapter.`;
     quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
@@ -679,23 +679,29 @@ function renderUnitCourse(atom, chapter, unit) {
   const card = document.createElement('div'); card.className = 'course-card';
   const index = chapter.units.findIndex(item => item.unit_id === unit.unit_id);
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
-  heading.textContent = `Chapter ${chapter.index + 1} · Unit ${index + 1} of ${chapter.units.length} · ${unit.status.replace('_', ' ')}`;
+  heading.textContent = window.t('Chapter {chapter} · Unit {unit} of {count} · {status}', {
+    chapter: chapter.index + 1, unit: index + 1, count: chapter.units.length,
+    status: window.t(unit.status.replaceAll('_', ' ')),
+  });
   card.append(heading);
   const title = document.createElement('h3'); title.textContent = unit.title; card.append(title);
   const meta = document.createElement('div'); meta.className = 'unit-meta';
   const depth = document.createElement('span'); depth.className = `depth-badge ${unit.teaching_depth}`; depth.textContent = depthLabel(unit.teaching_depth);
-  const minutes = document.createElement('span'); minutes.textContent = `${unit.estimated_minutes} min`;
-  const concepts = document.createElement('span'); concepts.textContent = `${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}`;
+  const minutes = document.createElement('span'); minutes.textContent = window.t('{minutes} min', { minutes: unit.estimated_minutes });
+  const concepts = document.createElement('span'); concepts.textContent = window.t(unit.atom_ids.length === 1 ? '{count} concept' : '{count} concepts', { count: unit.atom_ids.length });
   meta.append(depth, minutes, concepts);
-  if (unit.optional_enrichment) { const optional = document.createElement('span'); optional.textContent = 'Optional enrichment'; meta.append(optional); }
+  if (unit.optional_enrichment) { const optional = document.createElement('span'); optional.textContent = window.t('Optional enrichment'); meta.append(optional); }
   card.append(meta);
-  if (chapter.plan?.stale) { const warn = document.createElement('p'); warn.className = 'lesson-warning'; warn.textContent = 'This teaching plan may be out of date; your progress is preserved.'; card.append(warn); }
+  if (chapter.plan?.stale) { const warn = document.createElement('p'); warn.className = 'lesson-warning'; warn.textContent = window.t('This teaching plan may be out of date; your progress is preserved.'); card.append(warn); }
   const progress = roadmap.progress || {};
   const dual = document.createElement('p'); dual.className = 'progress-dual';
-  dual.textContent = `Teaching units: ${progress.units_complete ?? 0}/${progress.units_total ?? chapter.units.length} completed · Learning atoms: ${progress.atoms_complete ?? 0}/${progress.atoms_total ?? roadmap.atoms.length} mastered`;
+  dual.textContent = window.t('Teaching units: {units}/{total} completed · Learning atoms: {atoms}/{atomTotal} mastered', {
+    units: progress.units_complete ?? 0, total: progress.units_total ?? chapter.units.length,
+    atoms: progress.atoms_complete ?? 0, atomTotal: progress.atoms_total ?? roadmap.atoms.length,
+  });
   card.append(dual);
   const list = document.createElement('div'); list.className = 'concept-list';
-  const listTitle = document.createElement('h4'); listTitle.textContent = 'Concepts in this unit'; list.append(listTitle);
+  const listTitle = document.createElement('h4'); listTitle.textContent = window.t('Concepts in this unit'); list.append(listTitle);
   const chips = document.createElement('div'); chips.className = 'atom-chips';
   for (const atomId of unit.atom_ids) {
     const item = roadmap.atoms.find(candidate => candidate.node_id === atomId);
@@ -703,7 +709,7 @@ function renderUnitCourse(atom, chapter, unit) {
     const chip = document.createElement('button'); chip.type = 'button';
     chip.className = `atom-chip${item.node_id === selectedAtomId ? ' selected' : ''}${item.status === 'complete' ? ' complete' : ''}`;
     const score = item.score != null ? ` · ${item.score}%` : '';
-    chip.textContent = `${item.title} · ${item.status.replace('_', ' ')}${score}`;
+    chip.textContent = `${item.title} · ${window.t(item.status.replaceAll('_', ' '))}${score}`;
     chip.disabled = courseBusy || item.locked;
     chip.addEventListener('click', () => {
       selectedAtomId = item.node_id; selectedUnitId = unit.unit_id;
@@ -750,7 +756,7 @@ function renderUnitCourse(atom, chapter, unit) {
     } else if (interactive.status === 'ready_to_continue') {
       tutor.append(courseButton(fa ? 'ادامه' : 'Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
     } else if (interactive.status === 'completed') {
-      const done = document.createElement('p'); done.textContent = fa ? 'درس تعاملی پایان یافت. آزمون موضوع را انجام دهید.' : 'Interactive lesson complete. Take the concept test next.'; tutor.append(done);
+      const done = document.createElement('p'); done.textContent = window.t('Interactive lesson complete. You can continue to the next topic.'); tutor.append(done);
     }
     appendCourseActionError(tutor, ['interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify']);
     card.append(tutor);
@@ -759,7 +765,7 @@ function renderUnitCourse(atom, chapter, unit) {
     const language = document.createElement('select');
     for (const [value, label] of [['en', 'English'], ['fa', 'فارسی']]) { const option = document.createElement('option'); option.value = value; option.textContent = label; language.append(option); }
     if (['fa', 'en'].includes(unit.lesson?.teaching_language)) language.value = unit.lesson.teaching_language;
-    language.setAttribute('aria-label', 'Teaching language'); card.append(language);
+    language.setAttribute('aria-label', window.t('Teaching language')); card.append(language);
     card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: language.value }), true));
     appendCourseActionError(card, ['interactive_start']);
   }
@@ -768,7 +774,7 @@ function renderUnitCourse(atom, chapter, unit) {
     controls.append(courseButton('Teach this unit', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title }), true));
   } else {
     controls.append(courseButton('Rework · explain again', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
-    if (!atom.test) {
+    if (!atom.test && interactive?.status !== 'completed') {
       controls.append(courseButton(atom.status === 'complete' ? 'Retake standard test' : 'Standard test', () => courseAction('atom_test')));
       if (atom.socratic_eligible) controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
     }
@@ -913,6 +919,14 @@ function renderCourseContent() {
   if (blockedAtom) { selectedAtomId = blockedId; atom = blockedAtom; }
   if (chapter && renderPlacement(chapter)) return;
   if (chapter && roadmap.adaptive?.enabled && chapter.plan === null && chapter.unlocked && !chapter.complete && !blockedAtom) ensureChapterPlan(chapter);
+  if (atom.locked) {
+    const locked = document.createElement('p'); locked.className = 'course-error';
+    locked.textContent = window.t(chapter?.unlocked
+      ? 'Complete the previous teaching unit before starting this unit.'
+      : 'Finish the previous chapter’s quiz to unlock this chapter.');
+    courseView.append(locked);
+    return;
+  }
   const adaptiveUnit = !blockedAtom && chapter && Array.isArray(chapter.units) && atom.unit_id
     ? chapter.units.find(unit => unit.unit_id === atom.unit_id) : null;
   if (adaptiveUnit) { renderUnitCourse(atom, chapter, adaptiveUnit); return; }
@@ -950,11 +964,6 @@ function renderCourseContent() {
   if (chapter?.why) {
     const why = document.createElement('p'); why.className = 'quiz-origin';
     why.textContent = chapter.why; card.append(why);
-  }
-  if (atom.locked) {
-    const locked = document.createElement('p'); locked.className = 'course-error';
-    locked.textContent = 'Finish the previous chapter’s quiz to unlock this chapter.';
-    card.append(locked); courseView.append(card); return;
   }
   if (atom.lesson) renderLesson(card, atom.lesson);
   const controls = document.createElement('div'); controls.className = 'course-controls';
@@ -1012,7 +1021,7 @@ function renderCourseContent() {
       const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
       submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.quiz.questions.length;
       quiz.append(submit); card.append(quiz);
-    } else if (chapter.complete && !chapter.quiz_complete) {
+    } else if (chapter.complete && !chapter.quiz_complete && chapter.quiz_required !== false) {
       const quiz = document.createElement('div'); quiz.className = 'course-final';
       quiz.textContent = `Chapter ${chapter.index + 1} complete. Pass the chapter quiz to unlock the next chapter.`;
       quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));

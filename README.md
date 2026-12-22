@@ -9,8 +9,8 @@ CSV files. Each upload produces one of two outputs:
 - **Linear reading path** — the same topics and atoms walked in the book's
   table-of-contents order, exported as CSV/JSON for sequential reading.
 
-Both outputs feed an agent-led tutor: it teaches units of related atoms, tests
-each atom, and gates the next chapter behind a quiz.
+Both outputs feed an agent-led tutor that teaches units of related atoms through
+standard lessons and tests or interactive lessons.
 
 Project documents, including the presentation and engineer onboarding guide,
 are available in [docs/documents](docs/documents/).
@@ -38,7 +38,7 @@ upload's chunks.
 
 Both modes use the same chapter loop. Adaptive teaching (on by default) plans
 **Teaching Units** — one or more related atoms — and writes one depth-aware
-lesson per unit, while every atom keeps its own assessment:
+lesson per unit, with the following progression rules:
 
 1. Plan the chapter: score atoms, group related ones, and choose brief,
    standard, or deep depth. Plans are saved and reused; roadmap reads never
@@ -47,13 +47,16 @@ lesson per unit, while every atom keeps its own assessment:
    explanations and page citations. Referenced chunks are filtered for document
    provenance and valid pages; if none qualify, retrieval searches for other
    eligible passages. Imported graph metadata is not treated as textbook text.
-3. Test each atom independently with three questions. A score of 80% or more
-   completes it; the learner can rework, retest, or request extra help for weak
-   atoms only.
-4. A unit completes when all of its atoms pass. When every atom in a chapter is
-   complete, take the chapter quiz (five
-   questions). Passing it unlocks the next chapter.
-5. After the last chapter quiz, the final quiz becomes available.
+3. In standard teaching, test each atom independently with three questions.
+   A score of 80% or more completes it; a failed test must be retaken. A unit
+   completes when all of its atoms pass, unlocking the next unit.
+4. Completing an interactive lesson completes its unit without a separate
+   atom test. After a chapter containing interactive completion is finished,
+   the next chapter unlocks without requiring its chapter quiz. For chapters
+   completed entirely through standard tests, passing the chapter quiz still
+   unlocks the next chapter.
+5. Once all chapters meet their progression requirements, the final quiz
+   becomes available.
 
 Set `ADAPTIVE_TEACHING_ENABLED=0` to restore the original one-atom lesson path.
 
@@ -137,6 +140,9 @@ alongside the chat metadata in localStorage. IndexedDB remains a local fallback
 for files saved by older versions of the app. Chat history still belongs to the
 current browser profile and is removed if that site's browser data is cleared;
 the server does not automatically delete the stored file bytes when a chat is closed.
+Use **Clear conversation** to clear a chat's messages, or **Delete PDF** in the
+library to remove an uploaded original from browser and server storage while
+keeping the course and generated resources.
 
 After the page finishes loading or a document finishes processing, a lightweight
 outline request saves only topic and chapter names for that chat. The Graph and
@@ -188,6 +194,8 @@ generated chunks, outline, tree, and atoms.
 Copy `.env.example` to `.env`, fill in the database credentials and the API credentials for your selected provider, then install Python dependencies from the repository root with `uv sync`. Set `SOURCE=gapgpt` or `SOURCE=cloudflare` to choose the tutor and graph-generation API. Set `EMBEDDING_SOURCE` separately to `local`, `gapgpt`, or `cloudflare`; with `local`, `EMBEDDING_MODEL_NAME` points at a sentence-transformers model directory such as `models/bge-large-en-v1.5`. Every embedding model must produce 1,024 dimensions for the chunk store. Switching embedding models requires regenerating stored chunk embeddings. Keep real credentials in `.env`; do not add them to `.env.example`.
 
 For the web server, follow `src/backend/server/README.md`. Its Node package and start script live in `src/backend/server/`.
+After installing its dependencies, run `npm start` from `src/backend/server/`
+and open `http://localhost:3000`.
 
 ### Local Neo4j
 
