@@ -81,8 +81,8 @@ function envValue(name) {
   if (process.env[name]) return String(process.env[name]).trim();
   try {
     const contents = fsSync.readFileSync(path.join(project, '.env'), 'utf8');
-    const match = contents.match(new RegExp(`^\s*${name}\s*=\s*(.*?)\s*$`, 'm'));
-    return (match?.[1]?.replace(/^[']|[']$/g, '').trim()) || '';
+    const match = contents.match(new RegExp(`^\\s*${name}\\s*=\\s*(.*?)\\s*$`, 'm'));
+    return (match?.[1]?.replace(/^['\"]|['\"]$/g, '').trim()) || '';
   } catch { return ''; }
 }
 function configured(name) {
