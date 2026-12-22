@@ -193,7 +193,7 @@ const PERSIAN_UI_STRINGS = {
   "Could not start the course: {message}": "شروع دوره ممکن نشد: {message}",
   "Please complete onboarding before starting the course atoms.": "پیش از شروع اتم‌های دوره، آشناسازی را کامل کنید.",
 
-  // ── Onboarding ────────────────────────────────────────────────────────
+  // ── Onboarding ────────────────────────────────────────────────────────────
   "Onboarding · shape your course": "آشناسازی · دوره‌تان را شکل دهید",
   "Answer up to four questions to shape your roadmap, or finish whenever you are ready.": "برای شکل دادن نقشه راه، حداکثر به چهار پرسش پاسخ دهید؛ هر وقت آماده بودید، آن را پایان دهید.",
   "Preparing the first question…": "در حال آماده‌سازی نخستین پرسش…",
@@ -285,7 +285,7 @@ const PERSIAN_UI_STRINGS = {
   "Teaching language": "زبان تدریس",
   "Next atom: {title}": "اتم بعدی: {title}",
 
-  // ── Placement ────────────────────────────────────────────────────────
+  // ── Placement ────────────────────────────────────────────────────────────
   "Check what you already know": "بررسی دانسته‌های پیشین",
   "Placement is available for material you said you already know during onboarding.": "برای مطالبی که در آشناسازی گفته‌اید از قبل می‌دانید، آزمون تعیین سطح در دسترس است.",
   "Chapter test: {score}%. Check each topic to find what to study.": "آزمون فصل: {score}%. هر موضوع را بررسی کنید تا معلوم شود چه چیزی باید بخوانید.",
@@ -402,7 +402,7 @@ const PERSIAN_UI_STRINGS = {
   "Saved document · available to agent": "سند ذخیره‌شده · در دسترس ایجنت",
   "Imported graph · available to agent": "گراف درون‌ریزی‌شده · در دسترس ایجنت",
 
-  // ── Errors ───────────────────────────────────────────────────────────────
+  // ── Errors ────────────────────────────────────────────────────────────────
   "Something needs your attention": "چیزی نیاز به توجه شما دارد",
   "Dismiss notification": "بستن اعلان",
   "No document selected yet. Upload a PDF or choose a processed document to start your course.": "هنوز سندی انتخاب نشده است. برای شروع دوره، یک PDF بارگذاری کنید یا یک سند پردازش‌شده انتخاب کنید.",
