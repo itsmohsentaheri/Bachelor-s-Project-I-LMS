@@ -183,14 +183,23 @@ function runAgentRequest(payload) {
     const child = spawn(python, [path.join(root, 'agent_chat.py')], { cwd: project, env, windowsHide: true });
     let stdout = '';
     let stderr = '';
+    let outputTooLarge = false;
     const timer = setTimeout(() => child.kill(), 3 * 60 * 1000);
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', data => { stdout = (stdout + data).slice(-128 * 1024); });
+    child.stdout.on('data', data => {
+      if (stdout.length + data.length > 32 * 1024 * 1024) {
+        outputTooLarge = true;
+        child.kill();
+        return;
+      }
+      stdout += data;
+    });
     child.stderr.on('data', data => { stderr = (stderr + data).slice(-4000); });
     child.on('error', error => { clearTimeout(timer); reject(error); });
     child.on('close', code => {
       clearTimeout(timer);
+      if (outputTooLarge) return reject(new Error('The agent response was too large to process.'));
       let result;
       const outputLines = stdout.trim().split(/\r?\n/).reverse();
       for (const line of outputLines) {

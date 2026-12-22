@@ -72,6 +72,19 @@ test('lesson metadata labels use the interface language', () => {
   assert.deepEqual([...card.querySelectorAll('.lesson-sources')].map(node => node.textContent), ['Sources: صفحه 4, صفحه 34', 'Sources: Page 3']);
 });
 
+test('saved coverage warnings follow the interface language', () => {
+  const { window, document } = createFrontendDom();
+  const card = document.createElement('div');
+  const lesson = { warnings: ['Teaching coverage is unverified for: n_822807e0458ec7398fd74c4a', 'Other warning'], sections: [] };
+  window.setUILanguage('fa');
+  window.renderLesson(card, lesson);
+  assert.equal(card.querySelector('.lesson-warning').textContent, 'پوشش آموزشی برای این موارد تأیید نشده است: n_822807e0458ec7398fd74c4a Other warning');
+  card.replaceChildren();
+  window.setUILanguage('en');
+  window.renderLesson(card, lesson);
+  assert.equal(card.querySelector('.lesson-warning').textContent, 'Teaching coverage is unverified for: n_822807e0458ec7398fd74c4a Other warning');
+});
+
 test('unit metadata and progress follow the interface language', () => {
   const { window, document } = createFrontendDom();
   const atom = { node_id: 'atom-1', title: 'Networking', status: 'not_started' };

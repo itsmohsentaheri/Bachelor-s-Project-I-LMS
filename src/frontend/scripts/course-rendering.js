@@ -515,7 +515,11 @@ function renderLesson(card, lesson) {
     appendMarkdown(box, lessonMarkdown(lesson, 'Lesson')); card.append(box); return;
   }
   if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
-    const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.dir = 'auto'; warn.textContent = lesson.warnings.join(' '); box.append(warn);
+    const warnings = lesson.warnings.map(warning => {
+      const match = String(warning).match(/^Teaching coverage is unverified for: (.*)$/s);
+      return match ? window.t('Teaching coverage is unverified for: {atoms}', { atoms: match[1] }) : String(warning);
+    });
+    const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.dir = 'auto'; warn.textContent = warnings.join(' '); box.append(warn);
   }
   if (lesson.format === 'plain' || lesson.format === 'markdown') {
     const content = lesson.markdown || lesson.content || lesson.sections?.[0]?.content || '';

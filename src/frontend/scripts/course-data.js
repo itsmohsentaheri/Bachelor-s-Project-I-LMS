@@ -156,10 +156,10 @@ async function preloadRoadmap(chat, force = false) {
   } catch (error) {
     if (chat.documentId === documentId) chat.outlineError = error.message;
     if (activeChatId === chat.id && chat.documentId === documentId && !activeQuiz) {
-      errorNotification(`The atom list could not be preloaded: ${error.message}`);
+      errorNotification(window.t('The atom list could not be preloaded: {message}', { message: error.message }));
       courseView.replaceChildren();
       const message = document.createElement('span');
-      message.textContent = `The atom list could not be preloaded: ${error.message}`;
+      message.textContent = window.t('The atom list could not be preloaded: {message}', { message: error.message });
       const status = loadingState('');
       status.classList.add('inline-loading-error');
       status.replaceChildren(message, courseButton('Retry loading atoms', () => preloadRoadmap(chat, true)));

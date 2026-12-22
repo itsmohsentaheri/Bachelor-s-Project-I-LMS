@@ -238,6 +238,7 @@ const PERSIAN_UI_STRINGS = {
   "Score at least 80% to complete this atom. Review the explanation and retest.": "برای کامل شدن این اتم دست‌کم ۸۰٪ بگیرید. توضیح را مرور کنید و دوباره آزمون بدهید.",
   "Start chapter {index}: {title}": "شروع فصل {index}: {title}",
   "Atom test · {count} questions": "آزمون اتم · {count} پرسش",
+  "Teaching coverage is unverified for: {atoms}": "پوشش آموزشی برای این موارد تأیید نشده است: {atoms}",
   "Submit test": "ثبت آزمون",
   "Submit topic answer": "ثبت پاسخ موضوع",
   "Submit placement test": "ثبت آزمون تعیین سطح",
