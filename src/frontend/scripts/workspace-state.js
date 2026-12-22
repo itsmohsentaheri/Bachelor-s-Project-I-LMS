@@ -213,6 +213,7 @@ async function setupCourseWindow(chat) {
           : 'Course window is ready. Answer the onboarding questions to build your goal-based roadmap.')
         : 'Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.';
     }
+    window.lmsShell?.onActiveChatChanged?.();
   } catch (error) {
     if (activeChatId === chat.id && chat.documentId === documentId) {
       errorNotification(`Course setup could not finish: ${error.message}`);
@@ -262,6 +263,19 @@ async function restoreFile(key) {
   } finally { database.close(); }
 }
 
+async function deleteStoredFile(key) {
+  const database = await openFileStore();
+  try {
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction('files', 'readwrite');
+      transaction.objectStore('files').delete(key);
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally { database.close(); }
+}
+
 function saveChatView() {
   const chat = activeChat();
   if (!chat) return;
@@ -272,8 +286,8 @@ function saveChatView() {
   chat.selectedAtomId = selectedAtomId;
   chat.selectedUnitId = selectedUnitId;
   chat.quiz = activeQuiz?.loading ? null : activeQuiz;
-  chat.openPanel = !filesPanel.hidden ? 'files' : !graphPanel.hidden ? 'graph' : !roadmapPanel.hidden ? 'roadmap' : '';
-  chat.helpOpen = !agentMessages.hidden;
+  chat.openPanel = window.lmsShell?.getView?.() || '';
+  chat.helpOpen = true;
   saveWorkspace();
 }
 
@@ -283,7 +297,7 @@ function saveWorkspace() {
       uploads: uploads.map(item => ({ id: item.id, chatId: item.chatId, state: item.state,
         file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
         result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
-        sourceUrl: item.sourceUrl, graphLogUrl: item.graphLogUrl, quizReport: item.quizReport })) }));
+        sourceUrl: item.sourceUrl, sourceDeleted: item.sourceDeleted, sourceUnavailable: item.sourceUnavailable, graphLogUrl: item.graphLogUrl, quizReport: item.quizReport })) }));
   } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; errorNotification(notice.textContent); }
 }
 

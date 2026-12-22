@@ -27,6 +27,8 @@ def main():
                 filename, contents = row
                 sys.stdout.buffer.write(f"{filename.encode('utf-8').hex()}\n".encode("ascii"))
                 sys.stdout.buffer.write(contents)
+            elif action == "delete":
+                connection.execute("DELETE FROM chat_files WHERE file_id = ? AND kind = ?", (file_id, kind))
         return
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=10) as connection:
         if action == "put":
@@ -53,6 +55,9 @@ def main():
             filename, contents = row
             sys.stdout.buffer.write(f"{filename.encode('utf-8').hex()}\n".encode("ascii"))
             sys.stdout.buffer.write(contents)
+        elif action == "delete":
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM chat_files WHERE file_id = %s AND kind = %s", (file_id, kind))
 
 
 if __name__ == "__main__":

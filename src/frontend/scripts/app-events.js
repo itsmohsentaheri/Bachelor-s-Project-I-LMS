@@ -4,12 +4,13 @@
   renderSelectedFileName();
   courseName.value = '';
   processButton.disabled = true;
+  window.lmsShell?.setView?.('chat', { focus: 'agent-input' });
 });
 
-agentDocument.addEventListener('change', () => {
+function selectDocumentForActiveChat(value) {
   const chat = activeChat();
   if (!chat) return;
-  chat.documentId = agentDocument.value;
+  chat.documentId = value || '';
   const doc = savedDocs.find(entry => entry.id === chat.documentId);
   chat.courseMode = doc?.mode || null;
   if (doc && (!chat.title || chat.title === 'New chat')) chat.title = doc.name;
@@ -26,6 +27,22 @@ agentDocument.addEventListener('change', () => {
   renderGraphPreview();
   renderRoadmapPreview();
   void setupCourseWindow(chat);
+  window.lmsShell?.onActiveChatChanged?.();
+}
+window.selectDocumentForActiveChat = selectDocumentForActiveChat;
+agentDocument.addEventListener('change', () => selectDocumentForActiveChat(agentDocument.value));
+
+document.getElementById('chat-clear').addEventListener('click', () => {
+  const chat = activeChat();
+  if (!chat || pendingChats.has(chat.id) || !chat.messages?.length) return;
+  if (!window.confirm(window.t('Clear this conversation’s messages? Course progress will be kept.'))) return;
+  chat.messages = [];
+  chat.draft = '';
+  agentInput.value = '';
+  saveWorkspace();
+  renderChats();
+  renderAgentMessages();
+  window.lmsShell?.onActiveChatChanged?.();
 });
 
 agentForm.addEventListener('submit', async event => {
@@ -68,7 +85,7 @@ agentForm.addEventListener('submit', async event => {
       courseNotification(`Learning scope updated: ${scoped.atoms.length} atoms included; ${scoped.excluded_atoms?.length || 0} marked outside your scope.`);
       if (activeChatId === chat.id) {
         renderCourse(); renderRoadmap(); renderRoadmapPreview();
-        if (!graphPanel.hidden) loadGraph(true);
+        if (window.lmsShell?.getView?.() === 'graph') loadGraph(true);
         else renderGraphPreview();
       }
     }
@@ -79,6 +96,7 @@ agentForm.addEventListener('submit', async event => {
     pendingChats.delete(chat.id);
     saveWorkspace();
     if (activeChatId === chat.id) renderAgentMessages();
+    window.lmsShell?.onActiveChatChanged?.();
   }
 });
 
@@ -160,8 +178,7 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       if (!excludedById.has(selectedTopic.node_id)) {
         list.append(courseButton('Open this atom in the course', () => {
           selectAtom(selectedTopic.node_id);
-          graphPanel.hidden = true;
-          document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
+          window.lmsShell?.setView?.('course');
           saveChatView();
         }, true));
       }
@@ -170,6 +187,19 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
       const row = document.createElement('article');
       const exclusion = excludedById.get(topic.node_id);
       row.className = `graph-topic${exclusion ? ' excluded' : ''}`;
+      if (!selectedTopic) {
+        row.classList.add('graph-topic-selectable');
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        row.setAttribute('aria-label', topic.title || 'Untitled topic');
+        const openTopic = () => loadGraph(true, topic.node_id);
+        row.addEventListener('click', openTopic);
+        row.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          openTopic();
+        });
+      }
       const title = document.createElement('strong');
       title.textContent = topic.title || 'Untitled topic';
       const objective = document.createElement('p');
@@ -206,46 +236,19 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
 }
 
 document.getElementById('files-toggle').addEventListener('click', event => {
-  const open = filesPanel.hidden;
-  filesPanel.hidden = !open;
-  graphPanel.hidden = true;
-  roadmapPanel.hidden = true;
-  event.currentTarget.setAttribute('aria-expanded', String(open));
-  document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
-  document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
-  saveChatView();
+  event.currentTarget.setAttribute('aria-expanded', 'true');
+  window.lmsShell?.openLibrary?.();
 });
 document.getElementById('graph-toggle').addEventListener('click', event => {
-  const open = graphPanel.hidden;
-  graphPanel.hidden = !open;
-  roadmapPanel.hidden = true;
-  document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
-  event.currentTarget.setAttribute('aria-expanded', String(open));
-  saveChatView();
-  if (open) loadGraph(true);
+  event.currentTarget.setAttribute('aria-expanded', 'true');
+  if (activeChat()?.documentId) loadGraph(true);
+  window.lmsShell?.openGraph?.();
 });
 document.getElementById('roadmap-toggle').addEventListener('click', event => {
-  const open = roadmapPanel.hidden;
-  roadmapPanel.hidden = !open;
-  graphPanel.hidden = true;
-  document.getElementById('graph-toggle').setAttribute('aria-expanded', 'false');
-  event.currentTarget.setAttribute('aria-expanded', String(open));
-  saveChatView();
-  if (open) {
-    if (roadmap) renderRoadmap();
-    else renderRoadmapPreview();
-    scheduleOutline(activeChat());
-  }
-});
-document.querySelectorAll('[data-close-panel]').forEach(button => {
-  button.addEventListener('click', () => {
-    const name = button.dataset.closePanel;
-    const panel = document.getElementById(`${name}-panel`);
-    const toggle = document.getElementById(`${name}-toggle`);
-    if (!panel || !toggle) return;
-    panel.hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
-    saveChatView();
-    toggle.focus();
-  });
+  event.currentTarget.setAttribute('aria-expanded', 'true');
+  if (roadmap) renderRoadmap();
+  else renderRoadmapPreview();
+  scheduleOutline(activeChat());
+  if (window.lmsShell?.getView?.() !== 'course') window.lmsShell?.setView?.('course');
+  window.lmsShell?.toggleContext?.();
 });

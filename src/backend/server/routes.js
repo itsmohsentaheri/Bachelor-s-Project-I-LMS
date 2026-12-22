@@ -12,6 +12,12 @@ function createRequestHandler(dependencies) {
       const id = url.searchParams.get('id') || '';
       const kind = url.searchParams.get('kind') || '';
       if (!validFileId(id) || !['source', 'result', 'graph_source', 'graph_result'].includes(kind)) return json(res, 400, { error: 'Invalid file request.' });
+      if (req.method === 'DELETE' && kind === 'source') {
+        try {
+          await storedFile(id, kind, undefined, undefined, 'delete');
+          return json(res, 200, { ok: true });
+        } catch (error) { return json(res, error.status || 503, { error: error.message }); }
+      }
       if (req.method === 'POST' && kind === 'source') {
         if (!/^application\/pdf(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Upload a PDF file.' });
         const chunks = []; let size = 0;

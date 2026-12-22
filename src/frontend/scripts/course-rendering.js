@@ -877,7 +877,7 @@ function renderPlacement(chapter) {
   quiz.append(submit); card.append(quiz); courseView.append(card); return true;
 }
 
-function renderCourse() {
+function renderCourseContent() {
   courseView.replaceChildren();
   const chat = activeChat();
   renderLearningStart();
@@ -1041,5 +1041,16 @@ function renderCourse() {
     card.append(final);
   }
   courseView.append(card);
+}
+
+function renderCourse() {
+  renderCourseContent();
+  // Lesson content carries its own lang/dir, but the document direction must
+  // follow the interface language so a Persian lesson never flips an English UI
+  // (or vice versa).
+  if (typeof window !== 'undefined' && window.uiLanguage && typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = window.uiLanguage;
+    document.documentElement.dir = window.uiLanguage === 'fa' ? 'rtl' : 'ltr';
+  }
 }
 

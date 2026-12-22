@@ -68,8 +68,7 @@ function renderRoadmapPreview() {
         selectedAtomId = atomId;
         await loadRoadmap();
         if (activeChatId === chat.id && roadmap) {
-          roadmapPanel.hidden = true;
-          document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+          window.lmsShell?.afterAtomNavigate?.();
           saveChatView();
         }
       });
@@ -106,6 +105,7 @@ function rememberRoadmap(chat, result) {
   if (!chat?.documentId || !result) return;
   roadmapCache.set(roadmapKey(chat), result);
   if (activeChatId === chat.id && activeChat()?.documentId === chat.documentId) roadmap = result;
+  window.lmsShell?.refreshCourseChrome?.();
 }
 
 async function preloadRoadmap(chat, force = false) {
@@ -149,8 +149,8 @@ async function preloadRoadmap(chat, force = false) {
       selectedUnitId = result.atoms.find(atom => atom.node_id === selectedAtomId)?.unit_id || null;
       renderRoadmap();
       renderCourse();
-      if (!graphPanel.hidden) loadGraph(false);
-      if (!roadmapPanel.hidden) renderRoadmapPreview();
+      if (window.lmsShell?.getView?.() === 'graph') loadGraph(false);
+      renderRoadmapPreview();
       maybeStartOnboarding();
     }
   } catch (error) {
@@ -164,8 +164,8 @@ async function preloadRoadmap(chat, force = false) {
       status.classList.add('inline-loading-error');
       status.replaceChildren(message, courseButton('Retry loading atoms', () => preloadRoadmap(chat, true)));
       courseView.append(status);
-      if (!graphPanel.hidden) renderGraphPreview();
-      if (!roadmapPanel.hidden) renderRoadmapPreview();
+      if (window.lmsShell?.getView?.() === 'graph') renderGraphPreview();
+      renderRoadmapPreview();
     }
   } finally {
     roadmapLoads.delete(key);
@@ -277,7 +277,7 @@ function renderRoadmap() {
             selectedUnitId = unit.unit_id; selectedAtomId = first?.node_id || null;
             atomResult = null; atomAnswers = []; chapterResult = null; chapterAnswers = [];
             renderRoadmap(); renderCourse();
-            roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+            window.lmsShell?.afterAtomNavigate?.();
           });
           const meta = document.createElement('div'); meta.className = 'unit-meta';
           meta.textContent = `${depthLabel(unit.teaching_depth)} · ${unit.estimated_minutes} min · ${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}${unit.status === 'complete' ? ' · complete' : ''}`;
@@ -291,7 +291,7 @@ function renderRoadmap() {
               selectedAtomId = atom.node_id; selectedUnitId = unit.unit_id;
               atomResult = null; atomAnswers = []; chapterResult = null; chapterAnswers = [];
               renderRoadmap(); renderCourse();
-              roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+              window.lmsShell?.afterAtomNavigate?.();
             });
             row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
             row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
@@ -309,7 +309,7 @@ function renderRoadmap() {
         const row = courseButton(atom.title, () => {
           selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; chapterResult = null; chapterAnswers = [];
           renderRoadmap(); renderCourse();
-          roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+          window.lmsShell?.afterAtomNavigate?.();
         });
         row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
         row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
@@ -323,7 +323,7 @@ function renderRoadmap() {
   roadmap.atoms.forEach((atom, index) => {
     const row = courseButton(`${index + 1}. ${atom.title}`, () => {
       selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; renderRoadmap(); renderCourse();
-      roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
+      window.lmsShell?.afterAtomNavigate?.();
     });
     row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}`;
     row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
@@ -452,7 +452,7 @@ async function onboardingAction(action, extra = {}) {
       saveWorkspace();
     }
     renderRoadmap();
-    if (result.onboarding?.status === 'complete' && !graphPanel.hidden) loadGraph(false);
+    if (result.onboarding?.status === 'complete' && window.lmsShell?.getView?.() === 'graph') loadGraph(false);
   } catch (error) { onboardingError = error.message; errorNotification(error.message); }
   finally { courseBusy = false; renderCourse(); }
 }

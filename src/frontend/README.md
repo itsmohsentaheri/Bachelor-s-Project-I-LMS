@@ -13,8 +13,26 @@ The frontend is a static browser application served by `src/backend/server`. It 
 - `scripts/course-rendering.js` renders lessons, units, chapters, and course navigation.
 - `scripts/assessments.js` renders and submits opening, atom, chapter, and final assessments.
 - `scripts/app-events.js` wires workspace controls, graph import/view behavior, and startup actions.
+- `scripts/app-shell.js` owns the application shell: global sidebar, routed views, contextual right panel, dashboard, library filters, chat search, settings dialog, and the `window.lmsShell` API used by the other scripts. It loads last so it can call the learning-engine functions declared earlier.
 
 The scripts are regular browser scripts rather than ES modules. They execute in the listed order and share top-level declarations, so keep `index.html` ordering intact when changing or adding a script (`i18n.js` must stay first so `t()` exists for every later script). DOM event handlers are registered by the later scripts after shared state and functions have been declared.
+
+## Application shell and views
+
+The page is a single shell with a collapsible global sidebar, a routed main canvas, and a collapsible contextual right panel. Views are `<section class="app-view" data-view="…">` elements inside `#app-canvas`; `app-shell.js` switches them with `window.lmsShell.setView(view)` and persists the active view in `lms-active-view`.
+
+| View | Purpose | Context panel |
+| --- | --- | --- |
+| `dashboard` | Home: continue learning, courses, progress, recent activity, quick actions | Hidden |
+| `course` | Course workspace: lesson content, atom navigator, interactive teaching, assessments | Course outline, atoms, progress, sources |
+| `chat` | AI assistant workspace with conversation history and markdown/math rendering | Selected document and context |
+| `create` | Course creation and upload flow, graph import, processing progress, result card | Hidden |
+| `library` | Uploaded PDFs, processed courses, generated resources, search and filters | Hidden |
+| `graph` | Dedicated knowledge-graph explorer with topic selection and roadmap integration | Selected document |
+
+Sidebar state is stored in `lms-sidebar-collapsed`; the contextual panel state is stored in `lms-context-open`. On narrow screens the sidebar becomes an off-canvas drawer and the context panel becomes a drawer that opens on demand (its mobile open state is not persisted). The `window.lmsShell` API exposes `setView`, `getView`, `openDashboard`, `openMyLearning`, `openCourseForDocument`, `openChat`, `openCreate`, `openLibrary`, `openGraph`, `toggleSidebar`, `toggleContext`, `closeContext`, `onActiveChatChanged`, `refreshCourseChrome`, `onCourseCreated`, `hideCreationResult`, `applyChatSearch`, `applyLibraryFilter`, `afterAtomNavigate`, `refreshDynamicUI`, and `openSettings`.
+
+The learning engine still renders into its original DOM hooks (`#course-view`, `#atom-strip`, `#agent-messages`, `#file-list`, `#graph-content`, `#roadmap-list`, `#upload-panel`, `#processing-progress`, and the quiz/lesson containers), so the existing event listeners, session persistence, and refresh-safe interactive submissions continue to work without a rewrite. The old panel toggles are retained as hooks but the shell now decides which view and contextual panel are visible.
 
 ## Interface language and theme
 
@@ -28,7 +46,7 @@ The UI calls the backend for PDF processing, graph import, status and progress, 
 
 ## Local development
 
-Start the Node server from `src/backend/server` with `npm start`, then open `http://localhost:3000`. The server serves `index.html`, `styles.css`, and each script through an explicit static-file allowlist in `routes.js`. Add new static assets to that allowlist before referencing them from the page.
+Start the Node server from `src/backend/server` with `npm start`, then open `http://localhost:3000`. The server serves `index.html`, `styles.css`, and each script through an explicit static-file allowlist (`publicFiles` in `src/backend/server/index.js`). Add new static assets to that allowlist before referencing them from the page.
 
 There is no dedicated frontend test runner configured beyond `node --test`:
 

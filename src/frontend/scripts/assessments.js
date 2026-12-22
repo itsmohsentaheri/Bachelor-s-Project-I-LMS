@@ -162,6 +162,7 @@ graphFileInput.addEventListener('change', async () => {
     showAtomList = false;
     saveWorkspace(); renderChats(); renderDocumentOptions(); renderAgentMessages(); renderCourse(); renderFiles();
     renderGraphPreview(); renderRoadmapPreview(); void setupCourseWindow(chat);
+    window.lmsShell?.onCourseCreated?.(chat);
     const cycleNote = body.removed_cycle_edges ? ` Removed ${body.removed_cycle_edges} cycle-forming link${body.removed_cycle_edges === 1 ? '' : 's'}.` : '';
     notice.textContent = `Imported ${body.nodes} nodes and ${body.edges} edges.${cycleNote} The graph is ready in the agent, quiz, and graph view.`;
   } catch (error) { notice.textContent = error.message; errorNotification(error.message); }
@@ -178,6 +179,7 @@ for (const eventName of ['dragleave', 'drop']) uploadBox.addEventListener(eventN
 uploadBox.addEventListener('drop', event => addFiles(Array.from(event.dataTransfer.files || [])));
 processButton.addEventListener('click', async () => {
   if (!selected || selected.sourceUnavailable || processButton.disabled) return;
+  window.lmsShell?.hideCreationResult?.();
   const item = selected;
   const processingChatId = activeChatId;
   const name = courseName.value.trim();
@@ -294,6 +296,7 @@ processButton.addEventListener('click', async () => {
     }
     renderFiles();
     void setupCourseWindow(processingChat);
+    window.lmsShell?.onCourseCreated?.(processingChat);
   } catch (error) {
     item.state = 'Failed';
     errorNotification(error.message);

@@ -40,7 +40,8 @@ const publicFiles = new Map([
   ['/scripts/course-data.js', path.join(frontend, 'scripts', 'course-data.js')],
   ['/scripts/course-rendering.js', path.join(frontend, 'scripts', 'course-rendering.js')],
   ['/scripts/assessments.js', path.join(frontend, 'scripts', 'assessments.js')],
-  ['/scripts/app-events.js', path.join(frontend, 'scripts', 'app-events.js')]
+  ['/scripts/app-events.js', path.join(frontend, 'scripts', 'app-events.js')],
+  ['/scripts/app-shell.js', path.join(frontend, 'scripts', 'app-shell.js')]
 ]);
 const jobs = new Map();
 const maxJobHistory = 30;
@@ -134,9 +135,9 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function storedFile(id, kind, filename, contents) {
+function storedFile(id, kind, filename, contents, action) {
   return new Promise((resolve, reject) => {
-    const args = [path.join(root, 'stored_files.py'), contents ? 'put' : 'get', id, kind];
+    const args = [path.join(root, 'stored_files.py'), action || (contents ? 'put' : 'get'), id, kind];
     if (contents) args.push(filename);
     const child = spawn(findPython(), args, { cwd: project,
       env: { ...process.env, BACHELOR_PROJECT_DIR: project }, windowsHide: true });

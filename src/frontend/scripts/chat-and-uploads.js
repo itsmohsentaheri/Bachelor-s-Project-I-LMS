@@ -6,11 +6,27 @@ function renderChats() {
     const button = document.createElement('button');
     button.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
     button.type = 'button';
-    button.textContent = chat.title || 'New chat';
-    button.title = chat.title || 'New chat';
-    button.addEventListener('click', () => activateChat(chat.id));
+    const title = chat.title || (window.t ? window.t('New chat') : 'New chat');
+    button.dataset.title = title;
+    button.title = title;
+    const titleNode = document.createElement('span');
+    titleNode.className = 'chat-item-title';
+    titleNode.textContent = title;
+    const messages = Array.isArray(chat.messages) ? chat.messages.length : 0;
+    const meta = document.createElement('span');
+    meta.className = 'chat-item-meta';
+    meta.textContent = messages
+      ? (window.t ? window.t('{count} messages', { count: messages }) : `${messages} messages`)
+      : (chat.documentId ? (window.t ? window.t('Course') : 'Course') : '');
+    meta.hidden = !meta.textContent;
+    button.append(titleNode, meta);
+    button.addEventListener('click', () => {
+      activateChat(chat.id);
+      window.lmsShell?.setView?.('chat');
+    });
     chatList.append(button);
   }
+  window.lmsShell?.applyChatSearch?.();
 }
 
 function renderAgentMessages() {
@@ -47,6 +63,7 @@ function renderAgentMessages() {
   }
   agentDocument.value = chat?.documentId || '';
   agentSend.disabled = !chat?.documentId || pendingChats.has(chat.id);
+  document.getElementById('chat-clear').disabled = !chat?.messages?.length || pendingChats.has(chat.id);
   renderLearningStart();
 }
 
@@ -343,17 +360,8 @@ function activateChat(id, initial = false) {
   outputMode.value = chat.outputMode || 'knowledge_graph';
   documentKind.value = chat.documentKind || 'textbook';
   agentInput.value = chat.draft || '';
-  const panel = chat.openPanel ?? 'files';
-  filesPanel.hidden = panel !== 'files';
-  graphPanel.hidden = panel !== 'graph';
-  roadmapPanel.hidden = panel !== 'roadmap';
-  for (const name of ['files', 'graph', 'roadmap']) {
-    document.getElementById(`${name}-toggle`).setAttribute('aria-expanded', String(panel === name));
-  }
-  agentMessages.hidden = !chat.helpOpen;
-  agentForm.hidden = !chat.helpOpen;
-  helpToggle.textContent = chat.helpOpen ? 'Close chat' : 'Need help? Open chat';
-  helpToggle.setAttribute('aria-expanded', String(!!chat.helpOpen));
+  agentMessages.hidden = false;
+  agentForm.hidden = false;
   updateProcessButton();
   processButton.disabled = !selected || selected.sourceUnavailable || selected.state === 'Processing' || !selected.file.name.toLowerCase().endsWith('.pdf');
   if (chat.progress) { resetProgressLog(); showProgress(chat.progress); }
@@ -363,11 +371,12 @@ function activateChat(id, initial = false) {
   renderAgentMessages();
   renderCourse();
   renderFiles();
-  if (!graphPanel.hidden) renderGraphPreview();
-  if (!roadmapPanel.hidden) renderRoadmapPreview();
-  if (!graphPanel.hidden) loadGraph(true);
+  renderGraphPreview();
+  renderRoadmapPreview();
+  if (window.lmsShell?.getView?.() === 'graph') loadGraph(true);
   scheduleOutline(chat);
   maybeStartOnboarding();
+  window.lmsShell?.onActiveChatChanged?.();
 }
 
 function createChat(title, documentId = '') {
@@ -384,16 +393,8 @@ function createChat(title, documentId = '') {
   selectedAtomId = null;
   roadmap = null;
   progressBox.hidden = true;
-  filesPanel.hidden = false;
-  graphPanel.hidden = true;
-  roadmapPanel.hidden = true;
-  agentMessages.hidden = true;
-  agentForm.hidden = true;
-  helpToggle.textContent = 'Need help? Open chat';
-  helpToggle.setAttribute('aria-expanded', 'false');
-  for (const name of ['files', 'graph', 'roadmap']) {
-    document.getElementById(`${name}-toggle`).setAttribute('aria-expanded', String(name === 'files'));
-  }
+  agentMessages.hidden = false;
+  agentForm.hidden = false;
   renderSelectedFileName();
   updateProcessButton();
   processButton.disabled = true;
@@ -402,6 +403,7 @@ function createChat(title, documentId = '') {
   renderAgentMessages();
   renderCourse();
   renderFiles();
+  window.lmsShell?.onActiveChatChanged?.();
   return chats[0];
 }
 
@@ -415,11 +417,16 @@ function renderDocumentOptions() {
   agentDocument.replaceChildren(new Option('Choose a document', ''));
   for (const doc of savedDocs) agentDocument.add(new Option(doc.name, doc.id));
   agentDocument.value = current;
+  const graphSelect = document.getElementById('graph-document');
+  if (graphSelect) {
+    graphSelect.replaceChildren(new Option('Choose a document', ''));
+    for (const doc of savedDocs) graphSelect.add(new Option(doc.name, doc.id));
+    graphSelect.value = current;
+  }
   agentSend.disabled = !current || pendingChats.has(activeChat()?.id);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-agentForm.hidden = true;
 renderChats();
 renderDocumentOptions();
 renderAgentMessages();
@@ -432,12 +439,7 @@ for (const item of uploads) {
 if (activeChatId) activateChat(activeChatId, true);
 });
 helpToggle.addEventListener('click', () => {
-  const open = agentMessages.hidden;
-  agentMessages.hidden = !open;
-  agentForm.hidden = !open;
-  helpToggle.textContent = open ? 'Close chat' : 'Need help? Open chat';
-  helpToggle.setAttribute('aria-expanded', String(open));
-  saveChatView();
+  window.lmsShell?.openChat?.();
 });
 
 function modeLabel() {
@@ -522,6 +524,7 @@ function formatSize(bytes) {
 }
 
 function addFiles(files) {
+  window.lmsShell?.hideCreationResult?.();
   for (const file of files) {
     if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024) {
       notice.textContent = 'Choose a PDF file smaller than 20 MB.';
@@ -553,142 +556,266 @@ function addFiles(files) {
   renderFiles();
 }
 
-function renderFiles() {
-  const chat = activeChat();
-  const chatUploads = uploads.filter(item => item.chatId === chat?.id);
-  const archivedDocs = savedDocs.filter(doc => doc.id === chat?.documentId && !chatUploads.some(item => item.result?.documentId === doc.id));
-  const totalFiles = chatUploads.length + archivedDocs.length + chatUploads.filter(item => item.quizReport).length + (chat?.finalQuizReport ? 1 : 0);
-  count.textContent = `${totalFiles} ${totalFiles === 1 ? 'file' : 'files'}`;
-  fileList.replaceChildren();
-  if (!chatUploads.length && !archivedDocs.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'Files you upload will appear here.';
-    fileList.append(empty);
-    return;
+function libraryLabel(key, fallback) {
+  return window.t ? window.t(key) : fallback;
+}
+
+function libraryDownloadLink(label, href, downloadName) {
+  const link = document.createElement('a');
+  link.className = 'download';
+  link.href = href || '#';
+  link.download = downloadName || '';
+  link.textContent = label;
+  return link;
+}
+
+function libraryOpenCourseButton(docId, chatId) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'download';
+  button.textContent = libraryLabel('Open course', 'Open course');
+  button.addEventListener('click', () => window.lmsShell?.openCourseForDocument?.(docId, chatId));
+  return button;
+}
+
+function librarySourceAction(item) {
+  if (!item.sourceUrl && !item.id) return null;
+  const link = libraryDownloadLink(libraryLabel('Download original', 'Download original'), item.sourceUrl || '#', item.file?.name || '');
+  if (!item.sourceUrl) {
+    link.addEventListener('click', async event => {
+      event.preventDefault();
+      try {
+        const source = await restoreFile(`${item.id}:source`);
+        if (!source) throw new Error(libraryLabel('The saved original is missing from this browser.', 'The saved original is missing from this browser.'));
+        const temporary = URL.createObjectURL(source);
+        const tempLink = document.createElement('a');
+        tempLink.href = temporary;
+        tempLink.download = item.file?.name || 'document.pdf';
+        tempLink.click();
+        setTimeout(() => URL.revokeObjectURL(temporary), 60000);
+      } catch (error) { notice.textContent = error.message; errorNotification(error.message); }
+    });
   }
-  for (const item of chatUploads) {
-    const row = document.createElement('div');
-    row.className = 'file-row';
-    const icon = document.createElement('span');
-    icon.className = 'file-icon';
-    icon.textContent = item.result ? 'CSV' : 'PDF';
-    const info = document.createElement('div');
-    info.className = 'file-info';
-    const name = document.createElement('div');
-    name.className = 'file-name';
-    name.textContent = item.result?.name || item.file.name;
-    const meta = document.createElement('div');
-    meta.className = 'file-meta';
-    meta.textContent = `${formatSize(item.result?.size ?? item.file.size)} · ${item.result ? (item.result.mode === 'linear' ? 'Reading path CSV' : 'Graph stored in Neo4j + CSV') : 'Source PDF'}`;
-    info.append(name, meta);
-    const state = document.createElement('span');
-    state.className = 'file-state';
-    state.textContent = item.resultUnavailable ? 'Result file unavailable'
-      : item.sourceUnavailable && !item.result ? 'Source file unavailable' : item.state;
-    row.append(icon, info, state);
-    if (item.sourceUrl || item.id) {
-      const sourceLink = document.createElement('a');
-      sourceLink.className = 'download'; sourceLink.href = item.sourceUrl || '#';
-      sourceLink.download = item.file.name; sourceLink.textContent = 'Download original';
-      if (!item.sourceUrl) sourceLink.addEventListener('click', async event => {
-        event.preventDefault();
-        try {
-          const source = await restoreFile(`${item.id}:source`);
-          if (!source) throw new Error('The saved original is missing from this browser.');
-          const temporary = URL.createObjectURL(source);
-          const link = document.createElement('a'); link.href = temporary; link.download = item.file.name;
-          link.click(); setTimeout(() => URL.revokeObjectURL(temporary), 60000);
-        } catch (error) { notice.textContent = error.message; errorNotification(error.message); }
-      });
-      row.append(sourceLink);
+  return link;
+}
+
+function libraryDeletePdfAction(item) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'download';
+  button.textContent = libraryLabel('Delete PDF', 'Delete PDF');
+  button.disabled = item.state === 'Processing';
+  button.addEventListener('click', async () => {
+    if (!window.confirm(libraryLabel('Delete this original PDF? The course and generated resources will be kept.', 'Delete this original PDF? The course and generated resources will be kept.'))) return;
+    button.disabled = true;
+    try {
+      if (item.uploadPromise) await item.uploadPromise;
+      await deleteStoredFile(`${item.id}:source`);
+      const response = await fetch(`/api/file?id=${encodeURIComponent(item.id)}&kind=source`, { method: 'DELETE' });
+      if (!response.ok) throw new Error((await response.json()).error || libraryLabel('Could not delete the PDF.', 'Could not delete the PDF.'));
+      const sourceUrl = item.sourceUrl;
+      item.sourceUrl = '';
+      item.sourceDeleted = true;
+      item.sourceUnavailable = true;
+      item.file = { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified };
+      for (const doc of savedDocs) {
+        if (sourceUrl && doc.sourceUrl === sourceUrl) doc.sourceUrl = '';
+      }
+      if (selected === item) {
+        updateProcessButton();
+        processButton.disabled = true;
+      }
+      saveWorkspace();
+      renderFiles();
+      window.lmsShell?.onActiveChatChanged?.();
+    } catch (error) {
+      button.disabled = false;
+      renderFiles();
+      window.lmsShell?.onActiveChatChanged?.();
+      errorNotification(error.message || libraryLabel('Could not delete the PDF.', 'Could not delete the PDF.'));
+    }
+  });
+  return button;
+}
+
+function libraryResultAction(item) {
+  if (!item.result) return null;
+  const link = libraryDownloadLink(libraryLabel('Download', 'Download'), item.result.url || '#', item.result.name);
+  if (!item.result.url) {
+    const downloadSavedResult = async event => {
+      event.preventDefault();
+      try {
+        const result = item.id && await restoreFile(`${item.id}:result`);
+        if (!result) throw new Error(libraryLabel('The saved CSV is missing. Process the source file again.', 'The saved CSV is missing. Process the source file again.'));
+        item.result.url = URL.createObjectURL(result);
+        link.href = item.result.url;
+        link.removeEventListener('click', downloadSavedResult);
+        link.click();
+      } catch (error) {
+        item.resultUnavailable = true;
+        notice.textContent = error.message;
+        errorNotification(error.message);
+        renderFiles();
+      }
+    };
+    link.addEventListener('click', downloadSavedResult);
+  }
+  return link;
+}
+
+function libraryLogAction(url) {
+  if (!url) return null;
+  return libraryDownloadLink(libraryLabel('Download process log', 'Download process log'), url, 'graph-generation.txt');
+}
+
+function libraryRow({ name, iconText, meta, state, category, actions, search }) {
+  const row = document.createElement('div');
+  row.className = 'file-row library-item';
+  row.dataset.category = category;
+  row.dataset.search = search || `${name} ${meta} ${state || ''}`;
+  const icon = document.createElement('span');
+  icon.className = 'file-icon';
+  icon.textContent = iconText;
+  const info = document.createElement('div');
+  info.className = 'file-info';
+  const nameNode = document.createElement('div');
+  nameNode.className = 'file-name';
+  nameNode.textContent = name;
+  const metaNode = document.createElement('div');
+  metaNode.className = 'file-meta';
+  metaNode.textContent = meta;
+  info.append(nameNode, metaNode);
+  row.append(icon, info);
+  if (state) {
+    const stateNode = document.createElement('span');
+    stateNode.className = 'file-state';
+    stateNode.textContent = state;
+    row.append(stateNode);
+  }
+  const actionWrap = document.createElement('div');
+  actionWrap.className = 'file-actions';
+  for (const action of actions) if (action) actionWrap.append(action);
+  row.append(actionWrap);
+  return row;
+}
+
+function renderFiles() {
+  const uploadsList = Array.isArray(uploads) ? uploads : [];
+  const docsList = Array.isArray(savedDocs) ? savedDocs : [];
+  const chatsList = Array.isArray(chats) ? chats : [];
+  const representedDocs = new Set();
+  const addedReports = new Set();
+  const groups = {
+    pdf: { label: libraryLabel('Uploaded PDFs', 'Uploaded PDFs'), rows: [] },
+    processed: { label: libraryLabel('Processed courses', 'Processed courses'), rows: [] },
+    generated: { label: libraryLabel('Generated resources', 'Generated resources'), rows: [] },
+  };
+  const addReport = (url, meta) => {
+    if (!url || addedReports.has(url)) return;
+    addedReports.add(url);
+    groups.generated.rows.push(libraryRow({
+      name: 'quiz.md',
+      iconText: 'MD',
+      meta,
+      category: 'generated',
+      actions: [libraryDownloadLink(libraryLabel('Download', 'Download'), url, 'quiz.md')],
+    }));
+  };
+  for (const item of uploadsList) {
+    const chat = chatsList.find(entry => entry.id === item.chatId) || null;
+    if (item.result?.documentId) representedDocs.add(item.result.documentId);
+    if (chat?.documentId) representedDocs.add(chat.documentId);
+    if (item.file && !item.sourceDeleted && item.file.name?.toLowerCase().endsWith('.pdf')) {
+      const name = item.file.name || libraryLabel('Document', 'Document');
+      const meta = `${formatSize(item.file.size || 0)} · ${libraryLabel('Source PDF', 'Source PDF')}`;
+      const state = item.sourceUnavailable
+        ? libraryLabel('Source file unavailable', 'Source file unavailable')
+        : (item.state || '');
+      groups.pdf.rows.push(libraryRow({
+        name,
+        iconText: 'PDF',
+        meta,
+        state,
+        category: 'pdf',
+        actions: [librarySourceAction(item), libraryLogAction(item.graphLogUrl), libraryOpenCourseButton(item.result?.documentId || chat?.documentId || '', item.chatId), libraryDeletePdfAction(item)],
+      }));
     }
     if (item.result) {
-      const link = document.createElement('a');
-      link.className = 'download';
-      link.href = item.result.url || '#';
-      link.download = item.result.name;
-      link.textContent = 'Download';
-      if (!item.result.url) {
-        const downloadSavedResult = async event => {
-          event.preventDefault();
-          try {
-            const result = item.id && await restoreFile(`${item.id}:result`);
-            if (!result) throw new Error('The saved CSV is missing. Process the source file again.');
-            item.result.url = URL.createObjectURL(result);
-            link.href = item.result.url;
-            link.removeEventListener('click', downloadSavedResult);
-            link.click();
-          } catch (error) {
-            item.resultUnavailable = true;
-            notice.textContent = error.message;
-            errorNotification(error.message);
-            renderFiles();
-          }
-        };
-        link.addEventListener('click', downloadSavedResult);
-      }
-      row.append(link);
+      const meta = `${formatSize(item.result.size || 0)} · ${item.result.mode === 'linear'
+        ? libraryLabel('Reading path CSV', 'Reading path CSV')
+        : libraryLabel('Graph stored in Neo4j + CSV', 'Graph stored in Neo4j + CSV')}`;
+      const state = item.resultUnavailable
+        ? libraryLabel('Result file unavailable', 'Result file unavailable')
+        : (item.state || '');
+      groups.processed.rows.push(libraryRow({
+        name: item.result.name || libraryLabel('Document', 'Document'),
+        iconText: 'CSV',
+        meta,
+        state,
+        category: 'processed',
+        actions: [libraryResultAction(item), libraryLogAction(item.graphLogUrl), libraryOpenCourseButton(item.result.documentId || chat?.documentId || '', item.chatId)],
+      }));
     }
-    if (item.graphLogUrl) {
-      const logLink = document.createElement('a');
-      logLink.className = 'download'; logLink.href = item.graphLogUrl;
-      logLink.download = 'graph-generation.txt'; logLink.textContent = 'Download process log';
-      row.append(logLink);
-    }
-    fileList.append(row);
-    if (item.quizReport) {
-      const reportRow = document.createElement('div'); reportRow.className = 'file-row';
-      const reportIcon = document.createElement('span'); reportIcon.className = 'file-icon'; reportIcon.textContent = 'MD';
-      const reportInfo = document.createElement('div'); reportInfo.className = 'file-info';
-      const reportName = document.createElement('div'); reportName.className = 'file-name'; reportName.textContent = 'quiz.md';
-      const reportMeta = document.createElement('div'); reportMeta.className = 'file-meta'; reportMeta.textContent = 'Learner assessment · quiz report';
-      reportInfo.append(reportName, reportMeta);
-      const reportLink = document.createElement('a'); reportLink.className = 'download'; reportLink.href = item.quizReport; reportLink.download = 'quiz.md'; reportLink.textContent = 'Download';
-      reportRow.append(reportIcon, reportInfo, reportLink); fileList.append(reportRow);
-    }
+    addReport(item.quizReport, libraryLabel('Learner assessment · quiz report', 'Learner assessment · quiz report'));
   }
-  for (const doc of archivedDocs) {
-    const row = document.createElement('div');
-    row.className = 'file-row';
-    const icon = document.createElement('span');
-    icon.className = 'file-icon';
-    icon.textContent = doc.quizReport ? 'MD' : doc.graphDownloadUrl ? 'CSV' : 'PDF';
-    const info = document.createElement('div');
-    info.className = 'file-info';
-    const name = document.createElement('div');
-    name.className = 'file-name';
-    name.textContent = doc.quizReport ? 'quiz.md' : doc.name;
-    const meta = document.createElement('div');
-    meta.className = 'file-meta';
-    meta.textContent = doc.quizReport ? 'Learner assessment · quiz report' : doc.graphDownloadUrl ? 'Imported graph · available to agent' : 'Saved document · available to agent';
-    info.append(name, meta);
-    row.append(icon, info);
-    if (doc.sourceUrl) {
-      const sourceLink = document.createElement('a'); sourceLink.className = 'download';
-      sourceLink.href = doc.sourceUrl; sourceLink.download = doc.name;
-      sourceLink.textContent = 'Download original'; row.append(sourceLink);
+  for (const doc of docsList) {
+    if (!representedDocs.has(doc.id)) {
+      const isGraph = Boolean(doc.graphDownloadUrl);
+      const meta = isGraph
+        ? libraryLabel('Imported graph · available to agent', 'Imported graph · available to agent')
+        : libraryLabel('Saved document · available to agent', 'Saved document · available to agent');
+      const actions = [
+        doc.sourceUrl ? libraryDownloadLink(libraryLabel('Download original', 'Download original'), doc.sourceUrl, doc.name) : null,
+        doc.graphDownloadUrl ? libraryDownloadLink(libraryLabel('Download', 'Download'), doc.graphDownloadUrl, 'imported-graph.csv') : null,
+        libraryLogAction(doc.graphLogUrl),
+        libraryOpenCourseButton(doc.id, ''),
+      ];
+      groups.processed.rows.push(libraryRow({
+        name: doc.name || libraryLabel('Document', 'Document'),
+        iconText: isGraph ? 'CSV' : 'PDF',
+        meta,
+        category: 'processed',
+        actions,
+      }));
+      representedDocs.add(doc.id);
     }
-    if (doc.quizReport) {
-      const link = document.createElement('a'); link.className = 'download'; link.href = doc.quizReport; link.download = 'quiz.md'; link.textContent = 'Download'; row.append(link);
-    } else if (doc.graphDownloadUrl) {
-      const link = document.createElement('a'); link.className = 'download'; link.href = doc.graphDownloadUrl; link.download = 'imported-graph.csv'; link.textContent = 'Download'; row.append(link);
-    }
-    if (doc.graphLogUrl) {
-      const link = document.createElement('a'); link.className = 'download'; link.href = doc.graphLogUrl; link.download = 'graph-generation.txt'; link.textContent = 'Download process log'; row.append(link);
-    }
-    fileList.append(row);
+    addReport(doc.quizReport, libraryLabel('Learner assessment · quiz report', 'Learner assessment · quiz report'));
   }
-  const finalUrl = activeChat()?.finalQuizReport;
-  if (finalUrl) {
-    const row = document.createElement('div'); row.className = 'file-row';
-    const icon = document.createElement('span'); icon.className = 'file-icon'; icon.textContent = 'MD';
-    const info = document.createElement('div'); info.className = 'file-info';
-    const name = document.createElement('div'); name.className = 'file-name'; name.textContent = 'final-quiz.md';
-    const meta = document.createElement('div'); meta.className = 'file-meta'; meta.textContent = 'Final course assessment';
-    info.append(name, meta);
-    const link = document.createElement('a'); link.className = 'download'; link.href = finalUrl; link.download = 'final-quiz.md'; link.textContent = 'Download';
-    row.append(icon, info, link); fileList.append(row);
+  for (const chat of chatsList) {
+    addReport(chat.quizReport, libraryLabel('Learner assessment · quiz report', 'Learner assessment · quiz report'));
+    addReport(chat.finalQuizReport, libraryLabel('Final course assessment', 'Final course assessment'));
   }
+  const total = Object.values(groups).reduce((sum, group) => sum + group.rows.length, 0);
+  count.textContent = window.t ? window.t('{count} files', { count: total }) : `${total} ${total === 1 ? 'file' : 'files'}`;
+  fileList.replaceChildren();
+  if (!total) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state library-empty';
+    const title = document.createElement('strong');
+    title.textContent = libraryLabel('Your library is empty', 'Your library is empty');
+    const description = document.createElement('p');
+    description.textContent = libraryLabel('Create a course to add documents and generated resources.', 'Create a course to add documents and generated resources.');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn primary';
+    button.textContent = libraryLabel('Create course', 'Create course');
+    button.addEventListener('click', () => window.lmsShell?.openCreate?.());
+    empty.append(title, description, button);
+    fileList.append(empty);
+    window.lmsShell?.applyLibraryFilter?.();
+    return;
+  }
+  for (const [category, group] of Object.entries(groups)) {
+    if (!group.rows.length) continue;
+    const section = document.createElement('section');
+    section.className = 'library-group';
+    section.dataset.libraryGroup = category;
+    const heading = document.createElement('h3');
+    heading.className = 'library-group-title';
+    heading.textContent = group.label;
+    section.append(heading, ...group.rows);
+    fileList.append(section);
+  }
+  window.lmsShell?.applyLibraryFilter?.();
 }
 

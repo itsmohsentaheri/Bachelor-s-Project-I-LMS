@@ -19,6 +19,9 @@ def test_local_files_and_events_round_trip(tmp_path, monkeypatch):
     name, contents = result.split(b"\n", 1)
     assert bytes.fromhex(name.decode()).decode() == "شبکه.pdf"
     assert contents == original
+    subprocess.run([sys.executable, str(script), "delete", "test-id", "source"], env=environment, check=True)
+    missing = subprocess.run([sys.executable, str(script), "get", "test-id", "source"], env=environment, capture_output=True)
+    assert missing.returncode == 2
     event_id = log_event("test", {"text": "فارسی"})
     with local_storage.connect() as connection:
         assert connection.execute("SELECT type, payload FROM events WHERE event_id = ?", (event_id,)).fetchone()[0] == "test"
