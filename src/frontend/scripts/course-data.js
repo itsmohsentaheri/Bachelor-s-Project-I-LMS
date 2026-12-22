@@ -1,31 +1,31 @@
-﻿function renderGraphPreview() {
+function renderGraphPreview() {
   const chat = activeChat();
   const outline = cachedOutline(chat);
   const content = document.getElementById('graph-content');
   const caption = document.getElementById('graph-caption');
   content.replaceChildren();
   if (!chat?.documentId || !outline) {
-    caption.textContent = chat?.documentId ? 'Preparing topic names…' : 'Select a processed document to inspect its topics.';
+    caption.textContent = chat?.documentId ? t('Preparing topic names…') : t('Select a processed document to inspect its topics.');
     if (chat?.outlineError) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
       empty.textContent = chat.outlineError;
       content.append(empty);
-    } else if (chat?.documentId) content.append(loadingState('Loading graph topics…'));
+    } else if (chat?.documentId) content.append(loadingState(t('Loading graph topics…')));
     else {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = 'Choose a processed document first.';
+      empty.textContent = t('Choose a processed document first.');
       content.append(empty);
     }
-    if (chat?.outlineError) content.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
+    if (chat?.outlineError) content.append(courseButton(t('Retry'), () => preloadRoadmap(chat, true)));
     return;
   }
   const visibleRoadmap = roadmap?.document_id === chat.documentId ? roadmap : null;
   const previewTopics = visibleRoadmap?.onboarding?.status === 'complete'
     ? graphFromRoadmap(visibleRoadmap).topics : outline.topics;
   const excludedById = new Map((visibleRoadmap?.excluded_atoms || []).map(atom => [atom.node_id, atom]));
-  caption.textContent = `${outline.course || 'Course'} · ${previewTopics.length} topics · Select a topic for full details`;
+  caption.textContent = t('{course} · {topicCount} topics · Select a topic for full details', { course: outline.course || t('Course'), topicCount: previewTopics.length });
   const list = document.createElement('div');
   list.className = 'graph-topic-list';
   for (const topic of previewTopics) {
@@ -35,7 +35,7 @@
     const title = document.createElement('span'); title.textContent = topic.title; button.append(title);
     if (exclusion) {
       const badge = document.createElement('span'); badge.className = 'scope-badge';
-      badge.textContent = 'This atom is not needed'; badge.title = exclusion.reason || '';
+      badge.textContent = t('This atom is not needed'); badge.title = exclusion.reason || '';
       button.append(badge);
     }
     button.addEventListener('click', () => loadGraph(true, topic.node_id));
@@ -49,13 +49,13 @@ function renderRoadmapPreview() {
   const outline = cachedOutline(chat);
   roadmapList.replaceChildren();
   if (!chat?.documentId || !outline) {
-    roadmapCaption.textContent = chat?.outlineError || (chat?.documentId ? 'Loading topic names in the background…' : 'Choose a processed document to see its atoms.');
-    if (chat?.outlineError) roadmapList.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
-    else if (chat?.documentId) roadmapList.append(loadingState('Loading atom names…'));
+    roadmapCaption.textContent = chat?.outlineError || (chat?.documentId ? t('Loading topic names in the background…') : t('Choose a processed document to see its atoms.'));
+    if (chat?.outlineError) roadmapList.append(courseButton(t('Retry'), () => preloadRoadmap(chat, true)));
+    else if (chat?.documentId) roadmapList.append(loadingState(t('Loading atom names…')));
     return;
   }
-  roadmapCaption.textContent = `${outline.topics.length} topics · Select a topic to load lessons and progress`;
-  roadmapList.append(courseButton('Open full course', () => loadRoadmap()));
+  roadmapCaption.textContent = t('{count} topics · Select a topic to load lessons and progress', { count: outline.topics.length });
+  roadmapList.append(courseButton(t('Open full course'), () => loadRoadmap()));
   const topics = new Map(outline.topics.map(topic => [topic.node_id, topic]));
   for (const chapter of outline.chapters) {
     const heading = document.createElement('div');
@@ -90,7 +90,7 @@ async function quizRequest(action, extra = {}) {
   const response = await fetch('/api/agent/quiz', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...(language ? { language } : {}), ...extra }) });
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || 'The quiz request failed.');
+  if (!response.ok) throw new Error(body.error || t('The quiz request failed.'));
   return body;
 }
 
@@ -98,7 +98,7 @@ async function roadmapRequest(action, extra = {}, chat = activeChat()) {
   const response = await fetch('/api/agent/roadmap', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...extra }) });
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || 'The roadmap request failed.');
+  if (!response.ok) throw new Error(body.error || t('The roadmap request failed.'));
   return body;
 }
 
@@ -115,7 +115,7 @@ async function preloadRoadmap(chat, force = false) {
   roadmapCache.delete(key);
   roadmapLoads.add(key);
   if (activeChatId === chat.id && !activeQuiz) {
-    courseView.replaceChildren(loadingState('Preparing the atom list…'));
+    courseView.replaceChildren(loadingState(t('Preparing the atom list…')));
     courseView.hidden = false;
   }
   try {
@@ -156,13 +156,13 @@ async function preloadRoadmap(chat, force = false) {
   } catch (error) {
     if (chat.documentId === documentId) chat.outlineError = error.message;
     if (activeChatId === chat.id && chat.documentId === documentId && !activeQuiz) {
-      errorNotification(`The atom list could not be preloaded: ${error.message}`);
+      errorNotification(t('The atom list could not be preloaded: {message}', { message: error.message }));
       courseView.replaceChildren();
       const message = document.createElement('span');
-      message.textContent = `The atom list could not be preloaded: ${error.message}`;
+      message.textContent = t('The atom list could not be preloaded: {message}', { message: error.message });
       const status = loadingState('');
       status.classList.add('inline-loading-error');
-      status.replaceChildren(message, courseButton('Retry loading atoms', () => preloadRoadmap(chat, true)));
+      status.replaceChildren(message, courseButton(t('Retry loading atoms'), () => preloadRoadmap(chat, true)));
       courseView.append(status);
       if (!graphPanel.hidden) renderGraphPreview();
       if (!roadmapPanel.hidden) renderRoadmapPreview();
@@ -198,8 +198,8 @@ async function loadRoadmap() {
   }
   if (roadmapLoads.has(key)) return;
   roadmapLoads.add(key);
-  roadmapCaption.textContent = 'Loading full course…';
-  courseView.replaceChildren(loadingState('Loading your course atoms…'));
+  roadmapCaption.textContent = t('Loading full course…');
+  courseView.replaceChildren(loadingState(t('Loading your course atoms…')));
   courseView.hidden = false;
   try {
     const result = await roadmapRequest('roadmap');
@@ -240,35 +240,35 @@ function renderRoadmap() {
     saveWorkspace();
   }
   roadmapList.replaceChildren();
-  if (!roadmap) { roadmapCaption.textContent = 'Choose a processed document to see its atoms.'; return; }
+  if (!roadmap) { roadmapCaption.textContent = t('Choose a processed document to see its atoms.'); return; }
   const done = roadmap.atoms.filter(atom => atom.status === 'complete').length;
   const onboardingState = roadmap.onboarding || {};
   const chaptersMode = roadmap.mode === 'linear' || onboardingState.status === 'complete';
   if (!chaptersMode) {
-    roadmapCaption.textContent = 'Tell the agent about your goals to build a personalized roadmap.';
+    roadmapCaption.textContent = t('Tell the agent about your goals to build a personalized roadmap.');
     return;
   }
   if (roadmap.chapters?.length) {
     const current = roadmap.chapters.find(chapter => chapter.unlocked && !chapter.quiz_complete);
     const skipped = Array.isArray(onboardingState.skipped) ? onboardingState.skipped : [];
-    const skippedNote = skipped.length ? ` · ${skipped.length} skipped for your goals` : '';
+    const skippedNote = skipped.length ? t(' · {count} skipped for your goals', { count: skipped.length }) : '';
     roadmapCaption.textContent = current
-      ? `Chapter ${current.index + 1} of ${roadmap.chapters.length} · ${done}/${roadmap.atoms.length} atoms complete${skippedNote}`
-      : `All chapters complete · ${done}/${roadmap.atoms.length} atoms${skippedNote}`;
+      ? t('Chapter {index} of {count} · {done}/{total} atoms complete', { index: current.index + 1, count: roadmap.chapters.length, done, total: roadmap.atoms.length }) + skippedNote
+      : t('All chapters complete · {done}/{total} atoms', { done, total: roadmap.atoms.length }) + skippedNote;
     for (const chapter of roadmap.chapters) {
       const heading = document.createElement('div');
       heading.className = `roadmap-chapter${chapter.complete ? ' complete' : ''}${chapter.unlocked ? '' : ' locked'}`;
       const suffix = chapter.quiz_complete ? ' ✓'
-        : chapter.complete ? ' · chapter quiz due'
-          : chapter.unlocked ? '' : ' · locked';
-      heading.textContent = `Chapter ${chapter.index + 1} · ${chapter.title}${suffix}`;
+        : chapter.complete ? t(' · chapter quiz due')
+          : chapter.unlocked ? '' : t(' · locked');
+      heading.textContent = t('Chapter {index} · {title}', { index: chapter.index + 1, title: chapter.title }) + suffix;
       roadmapList.append(heading);
       if (roadmap.adaptive?.enabled && Array.isArray(chapter.units)) {
         for (const unit of chapter.units) {
           const block = document.createElement('div'); block.className = 'roadmap-unit';
           const head = document.createElement('button'); head.type = 'button';
           head.className = `roadmap-unit-head${unit.status === 'complete' ? ' complete' : ''}`;
-          head.textContent = `Unit ${unit.order} · ${unit.title}`;
+          head.textContent = t('Unit {order} · {title}', { order: unit.order, title: unit.title });
           head.disabled = courseBusy || !chapter.unlocked;
           head.addEventListener('click', () => {
             const first = unit.atom_ids.map(id => roadmap.atoms.find(item => item.node_id === id))
@@ -280,8 +280,9 @@ function renderRoadmap() {
             roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
           });
           const meta = document.createElement('div'); meta.className = 'unit-meta';
-          meta.textContent = `${depthLabel(unit.teaching_depth)} · ${unit.estimated_minutes} min · ${unit.atom_ids.length} concept${unit.atom_ids.length === 1 ? '' : 's'}${unit.status === 'complete' ? ' · complete' : ''}`;
-          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = ' · plan may be stale'; meta.append(dot); }
+          const conceptCount = unit.atom_ids.length;
+          meta.textContent = `${depthLabel(unit.teaching_depth)} · ${t('{minutes} min', { minutes: unit.estimated_minutes })} · ${conceptCount === 1 ? t('{count} concept', { count: conceptCount }) : t('{count} concepts', { count: conceptCount })}${unit.status === 'complete' ? t(' · complete') : ''}`;
+          if (chapter.plan?.stale) { const dot = document.createElement('span'); dot.className = 'lesson-warning'; dot.textContent = t(' · plan may be stale'); meta.append(dot); }
           block.append(head, meta);
           const rows = document.createElement('div'); rows.className = 'unit-atoms';
           for (const atomId of unit.atom_ids) {
@@ -294,7 +295,7 @@ function renderRoadmap() {
               roadmapPanel.hidden = true; document.getElementById('roadmap-toggle').setAttribute('aria-expanded', 'false');
             });
             row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
-            row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+            row.setAttribute('aria-label', `${atom.title}, ${t(atom.status.replace('_', ' '))}`);
             row.disabled = courseBusy || atom.locked;
             rows.append(row);
           }
@@ -319,7 +320,7 @@ function renderRoadmap() {
     }
     return;
   }
-  roadmapCaption.textContent = `${done}/${roadmap.atoms.length} atoms complete`;
+  roadmapCaption.textContent = t('{done}/{total} atoms complete', { done, total: roadmap.atoms.length });
   roadmap.atoms.forEach((atom, index) => {
     const row = courseButton(`${index + 1}. ${atom.title}`, () => {
       selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; renderRoadmap(); renderCourse();
@@ -359,12 +360,12 @@ async function prepareInteractiveSubmission(chatId, documentId, unitId, session,
     let pending = raw ? JSON.parse(raw) : null;
     if (pending) {
       if (!retryPending && (pending.action !== action || pending.answer !== answer)) {
-        throw new Error('A previous submission is pending. Retry it or explicitly discard it before starting another.');
+        throw new Error(t('A previous submission is pending. Retry it or explicitly discard it before starting another.'));
       }
       return pending;
     }
-    if (retryPending) throw new Error('The pending submission is no longer available. Reload the lesson.');
-    if (!session.question_id || !Number.isInteger(session.revision)) throw new Error('Reload the lesson before continuing.');
+    if (retryPending) throw new Error(t('The pending submission is no longer available. Reload the lesson.'));
+    if (!session.question_id || !Number.isInteger(session.revision)) throw new Error(t('Reload the lesson before continuing.'));
     pending = { action, answer, unit_id: unitId, session_id: session.session_id,
       question_id: session.question_id, revision: session.revision, language: session.language,
       submission_id: crypto.randomUUID() };
@@ -372,7 +373,7 @@ async function prepareInteractiveSubmission(chatId, documentId, unitId, session,
     return pending;
   };
   if (typeof navigator === 'undefined' || !navigator.locks) {
-    throw new Error('Interactive submissions require browser Web Locks for safe retry across tabs.');
+    throw new Error(t('Interactive submissions require browser Web Locks for safe retry across tabs.'));
   }
   return navigator.locks.request(key, prepare);
 }
@@ -394,7 +395,7 @@ async function courseAction(action, extra = {}) {
     if (['interactive_answer', 'interactive_clarify', 'interactive_continue'].includes(action)) {
       const session = (roadmap?.chapters || []).flatMap(chapter => chapter.units || [])
         .find(unit => unit.unit_id === extra.unit_id)?.interactive;
-      if (!session?.session_id) throw new Error('Reload the lesson before continuing.');
+      if (!session?.session_id) throw new Error(t('Reload the lesson before continuing.'));
       pending = await prepareInteractiveSubmission(chatId, documentId, extra.unit_id, session, action, extra.answer || '', extra.retry_pending);
       pendingKey = interactivePendingKey(chatId, documentId, extra.unit_id, session.session_id);
       action = pending.action;
@@ -419,7 +420,7 @@ async function chapterAction(action, chapter, extra = {}) {
     const language = selectedTeachingLanguage();
     const result = await roadmapRequest(action, { chapter, ...(language ? { language } : {}), ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
-    rememberRoadmap(activeChat(), result);
+    rememberRoadmap(chat, result);
     if (action.startsWith('placement_')) {
       placementResult = result.result ? { ...result.result, chapter } : null;
       const activeChapter = result.chapters?.find(item => item.title === chapter);
@@ -475,15 +476,15 @@ function renderOnboarding() {
   const onboardingState = roadmap.onboarding || {};
   const card = document.createElement('div'); card.className = 'course-card onboarding-card';
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
-  heading.textContent = 'Onboarding · shape your course';
+  heading.textContent = t('Onboarding · shape your course');
   const intro = document.createElement('p');
-  intro.textContent = 'Answer up to four questions to shape your roadmap, or finish whenever you are ready.';
+  intro.textContent = t('Answer up to four questions to shape your roadmap, or finish whenever you are ready.');
   card.append(heading, intro);
   const log = document.createElement('div'); log.className = 'onboarding-messages';
   const messages = onboardingState.messages || [];
   if (!messages.length) {
     const empty = document.createElement('p');
-    empty.textContent = courseBusy ? 'Preparing the first question…' : 'Starting onboarding…';
+    empty.textContent = courseBusy ? t('Preparing the first question…') : t('Starting onboarding…');
     log.append(empty);
   }
   for (const message of messages) {
@@ -498,14 +499,14 @@ function renderOnboarding() {
     const error = document.createElement('p'); error.className = 'course-error';
     error.textContent = onboardingError; card.append(error);
     if (onboardingState.status === 'not_started') {
-      card.append(courseButton('Retry onboarding', () => onboardingAction('onboarding_start'), true));
+      card.append(courseButton(t('Retry onboarding'), () => onboardingAction('onboarding_start'), true));
     }
   }
   if (onboardingState.status !== 'complete') {
     const form = document.createElement('div'); form.className = 'onboarding-form';
     const input = document.createElement('textarea');
-    input.rows = 2; input.maxLength = 2000; input.dir = 'auto'; input.placeholder = 'Type your answer…'; input.disabled = courseBusy;
-    const send = courseButton('Send answer', () => {
+    input.rows = 2; input.maxLength = 2000; input.dir = 'auto'; input.placeholder = t('Type your answer…'); input.disabled = courseBusy;
+    const send = courseButton(t('Send answer'), () => {
       const text = input.value.trim();
       if (text) onboardingAction('onboarding_reply', { message: text });
     }, true);
@@ -515,7 +516,7 @@ function renderOnboarding() {
     });
     form.append(input, send); card.append(form);
     if (onboardingState.status === 'in_progress') {
-      const finish = courseButton('Finish and build my roadmap', () => onboardingAction('onboarding_build'));
+      const finish = courseButton(t('Finish and build my roadmap'), () => onboardingAction('onboarding_build'));
       finish.disabled = courseBusy; card.append(finish);
     }
   }
