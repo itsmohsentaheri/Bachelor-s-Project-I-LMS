@@ -420,7 +420,7 @@ async function chapterAction(action, chapter, extra = {}) {
     const language = selectedTeachingLanguage();
     const result = await roadmapRequest(action, { chapter, ...(language ? { language } : {}), ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
-    rememberRoadmap(chat, result);
+    rememberRoadmap(activeChat(), result);
     if (action.startsWith('placement_')) {
       placementResult = result.result ? { ...result.result, chapter } : null;
       const activeChapter = result.chapters?.find(item => item.title === chapter);
