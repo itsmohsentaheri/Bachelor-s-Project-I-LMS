@@ -402,7 +402,7 @@ const PERSIAN_UI_STRINGS = {
   "Saved document · available to agent": "سند ذخیره‌شده · در دسترس ایجنت",
   "Imported graph · available to agent": "گراف درون‌ریزی‌شده · در دسترس ایجنت",
 
-  // ── Errors ────────────────────────────────────────────────────────────────
+  // ── Errors ───────────────────────────────────────────────────────────────
   "Something needs your attention": "چیزی نیاز به توجه شما دارد",
   "Dismiss notification": "بستن اعلان",
   "No document selected yet. Upload a PDF or choose a processed document to start your course.": "هنوز سندی انتخاب نشده است. برای شروع دوره، یک PDF بارگذاری کنید یا یک سند پردازش‌شده انتخاب کنید.",
