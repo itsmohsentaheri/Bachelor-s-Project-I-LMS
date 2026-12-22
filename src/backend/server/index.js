@@ -1,4 +1,4 @@
-﻿const http = require('node:http');
+const http = require('node:http');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
@@ -34,6 +34,7 @@ const publicFiles = new Map([
   ['/', path.join(frontend, 'index.html')],
   ['/index.html', path.join(frontend, 'index.html')],
   ['/styles.css', path.join(frontend, 'styles.css')],
+  ['/scripts/i18n.js', path.join(frontend, 'scripts', 'i18n.js')],
   ['/scripts/workspace-state.js', path.join(frontend, 'scripts', 'workspace-state.js')],
   ['/scripts/chat-and-uploads.js', path.join(frontend, 'scripts', 'chat-and-uploads.js')],
   ['/scripts/course-data.js', path.join(frontend, 'scripts', 'course-data.js')],
@@ -80,8 +81,8 @@ function envValue(name) {
   if (process.env[name]) return String(process.env[name]).trim();
   try {
     const contents = fsSync.readFileSync(path.join(project, '.env'), 'utf8');
-    const match = contents.match(new RegExp(`^\\s*${name}\\s*=\\s*(.*?)\\s*$`, 'm'));
-    return (match?.[1]?.replace(/^['\"]|['\"]$/g, '').trim()) || '';
+    const match = contents.match(new RegExp(`^\s*${name}\s*=\s*(.*?)\s*$`, 'm'));
+    return (match?.[1]?.replace(/^[']|[']$/g, '').trim()) || '';
   } catch { return ''; }
 }
 function configured(name) {
