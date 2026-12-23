@@ -68,7 +68,7 @@ const graphCache = new Map();
 const planBootstraps = new Set();
 
 function cachedOutline(chat) {
-  return chat?.outline?.document_id === chat.documentId ? chat.outline : null;
+  return chat && chat.outline?.document_id === chat.documentId ? chat.outline : null;
 }
 
 function loadingState(label) {
@@ -79,7 +79,7 @@ function loadingState(label) {
   spinner.className = 'message-spinner';
   spinner.setAttribute('aria-hidden', 'true');
   const text = document.createElement('span');
-  text.textContent = label;
+  text.textContent = window.t ? window.t(label) : label;
   status.append(spinner, text);
   return status;
 }
@@ -101,7 +101,7 @@ function errorNotification(message) {
     container.setAttribute('aria-live', 'assertive');
     document.body.append(container);
   }
-  const text = String(message);
+  const text = window.t ? window.t(String(message)) : String(message);
   const existing = Array.from(container.children).find(item => item.dataset.message === text && !item.classList.contains('leaving'));
   if (existing) {
     existing.refreshTimeout();
@@ -121,14 +121,14 @@ function errorNotification(message) {
   const content = document.createElement('div');
   content.className = 'error-notification-content';
   const heading = document.createElement('strong');
-  heading.textContent = 'Something needs your attention';
+  heading.textContent = window.t ? window.t('Something needs your attention') : 'Something needs your attention';
   const description = document.createElement('p');
   description.textContent = text;
   content.append(heading, description);
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'error-notification-close';
-  close.setAttribute('aria-label', 'Dismiss notification');
+  close.setAttribute('aria-label', window.t ? window.t('Dismiss notification') : 'Dismiss notification');
   close.textContent = '×';
   item.append(icon, content, close);
   container.append(item);
@@ -176,15 +176,15 @@ function errorNotification(message) {
   timer = setTimeout(dismiss, remaining);
 }
 
-window.addEventListener('error', event => errorNotification(event.message || 'An unexpected error occurred.'));
-window.addEventListener('unhandledrejection', event => errorNotification(event.reason?.message || String(event.reason || 'An unexpected error occurred.')));
+window.addEventListener('error', event => errorNotification(event.message || window.t('An unexpected error occurred.')));
+window.addEventListener('unhandledrejection', event => errorNotification(event.reason?.message || String(event.reason || window.t('An unexpected error occurred.'))));
 
 async function setupCourseWindow(chat) {
   const documentId = chat?.documentId;
   if (!documentId) return;
   courseNotifications?.replaceChildren();
   graphCache.delete(documentId);
-  courseNotification(`Course window is ready for ${chat.courseName || chat.title || 'your course'}.`);
+  courseNotification(window.t('Course window is ready for {name}.', { name: chat.courseName || chat.title || window.t('your course') }));
   try {
     let graph = graphCache.get(documentId);
     if (!graph) {
@@ -196,27 +196,27 @@ async function setupCourseWindow(chat) {
       graphCache.set(documentId, graph);
     }
     if (chat.documentId !== documentId) return;
-    courseNotification(`Full graph list is ready (${graph.topics.length} topics).`);
+    courseNotification(window.t('Full graph list is ready ({count} topics).', { count: graph.topics.length }));
     await preloadRoadmap(chat, true);
     const key = roadmapKey(chat);
     while (roadmapLoads.has(key)) await new Promise(resolve => setTimeout(resolve, 50));
     if (!roadmapCache.has(key)) await preloadRoadmap(chat, true);
     if (chat.documentId !== documentId) return;
     if (!roadmapCache.has(key)) throw new Error(chat.outlineError || 'The roadmap could not be loaded.');
-    courseNotification(`Roadmap is ready (${roadmapCache.get(key).atoms.length} atoms).`);
+    courseNotification(window.t('Roadmap is ready ({count} atoms).', { count: roadmapCache.get(key).atoms.length }));
     if (activeChatId === chat.id) {
       renderLearningStart(); renderCourse(); renderGraphPreview(); renderRoadmapPreview();
       const loaded = roadmapCache.get(key);
       notice.textContent = loaded?.mode === 'knowledge_graph'
         ? (loaded.onboarding?.status === 'complete'
-          ? 'Course window is ready. Your goal-based roadmap is built from your onboarding answers.'
-          : 'Course window is ready. Answer the onboarding questions to build your goal-based roadmap.')
-        : 'Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.';
+          ? window.t('Course window is ready. Your goal-based roadmap is built from your onboarding answers.')
+          : window.t('Course window is ready. Answer the onboarding questions to build your goal-based roadmap.'))
+        : window.t('Course window, graph list, and roadmap are ready. Choose whether you know some of this material to begin.');
     }
     window.lmsShell?.onActiveChatChanged?.();
   } catch (error) {
     if (activeChatId === chat.id && chat.documentId === documentId) {
-      errorNotification(`Course setup could not finish: ${error.message}`);
+      errorNotification(window.t('Course setup could not finish: {message}', { message: error.message }));
     }
   }
 }
@@ -298,6 +298,6 @@ function saveWorkspace() {
         file: { name: item.file.name, size: item.file.size, type: item.file.type, lastModified: item.file.lastModified },
         result: item.result ? { ...item.result, url: item.result.url?.startsWith('blob:') ? '' : item.result.url } : null,
         sourceUrl: item.sourceUrl, sourceDeleted: item.sourceDeleted, sourceUnavailable: item.sourceUnavailable, graphLogUrl: item.graphLogUrl, quizReport: item.quizReport })) }));
-  } catch (error) { notice.textContent = `Could not save chat history: ${error.message}`; errorNotification(notice.textContent); }
+  } catch (error) { notice.textContent = window.t('Could not save chat history: {message}', { message: error.message }); errorNotification(notice.textContent); }
 }
 

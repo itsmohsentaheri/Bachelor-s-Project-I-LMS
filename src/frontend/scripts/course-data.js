@@ -5,17 +5,17 @@
   const caption = document.getElementById('graph-caption');
   content.replaceChildren();
   if (!chat?.documentId || !outline) {
-    caption.textContent = chat?.documentId ? 'Preparing topic names…' : 'Select a processed document to inspect its topics.';
+    caption.textContent = chat?.documentId ? window.t('Preparing topic names…') : window.t('Select a processed document to inspect its topics.');
     if (chat?.outlineError) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = chat.outlineError;
+      empty.textContent = window.t(chat.outlineError);
       content.append(empty);
     } else if (chat?.documentId) content.append(loadingState('Loading graph topics…'));
     else {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = 'Choose a processed document first.';
+      empty.textContent = window.t('Choose a processed document first.');
       content.append(empty);
     }
     if (chat?.outlineError) content.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
@@ -25,7 +25,7 @@
   const previewTopics = visibleRoadmap?.onboarding?.status === 'complete'
     ? graphFromRoadmap(visibleRoadmap).topics : outline.topics;
   const excludedById = new Map((visibleRoadmap?.excluded_atoms || []).map(atom => [atom.node_id, atom]));
-  caption.textContent = `${outline.course || 'Course'} · ${previewTopics.length} topics · Select a topic for full details`;
+  caption.textContent = window.t('{course} · {topicCount} topics · Select a topic for full details', { course: outline.course || window.t('Course'), topicCount: previewTopics.length });
   const list = document.createElement('div');
   list.className = 'graph-topic-list';
   for (const topic of previewTopics) {
@@ -35,7 +35,7 @@
     const title = document.createElement('span'); title.textContent = topic.title; button.append(title);
     if (exclusion) {
       const badge = document.createElement('span'); badge.className = 'scope-badge';
-      badge.textContent = 'This atom is not needed'; badge.title = exclusion.reason || '';
+      badge.textContent = window.t('This atom is not needed'); badge.title = exclusion.reason || '';
       button.append(badge);
     }
     button.addEventListener('click', () => loadGraph(true, topic.node_id));
@@ -49,12 +49,12 @@ function renderRoadmapPreview() {
   const outline = cachedOutline(chat);
   roadmapList.replaceChildren();
   if (!chat?.documentId || !outline) {
-    roadmapCaption.textContent = chat?.outlineError || (chat?.documentId ? 'Loading topic names in the background…' : 'Choose a processed document to see its atoms.');
+    roadmapCaption.textContent = chat?.outlineError ? window.t(chat.outlineError) : (chat?.documentId ? window.t('Loading topic names in the background…') : window.t('Choose a processed document to see its atoms.'));
     if (chat?.outlineError) roadmapList.append(courseButton('Retry', () => preloadRoadmap(chat, true)));
     else if (chat?.documentId) roadmapList.append(loadingState('Loading atom names…'));
     return;
   }
-  roadmapCaption.textContent = `${outline.topics.length} topics · Select a topic to load lessons and progress`;
+  roadmapCaption.textContent = window.t('{count} topics · Select a topic to load lessons and progress', { count: outline.topics.length });
   roadmapList.append(courseButton('Open full course', () => loadRoadmap()));
   const topics = new Map(outline.topics.map(topic => [topic.node_id, topic]));
   for (const chapter of outline.chapters) {
@@ -198,7 +198,7 @@ async function loadRoadmap() {
   }
   if (roadmapLoads.has(key)) return;
   roadmapLoads.add(key);
-  roadmapCaption.textContent = 'Loading full course…';
+  roadmapCaption.textContent = window.t('Loading full course…');
   courseView.replaceChildren(loadingState('Loading your course atoms…'));
   courseView.hidden = false;
   try {
@@ -221,13 +221,13 @@ async function loadRoadmap() {
     errorNotification(error.message);
     if (cachedOutline(chat)) {
       renderRoadmapPreview();
-      roadmapCaption.textContent = error.message;
+      roadmapCaption.textContent = window.t(error.message);
       return;
     }
-    roadmapCaption.textContent = error.message;
+    roadmapCaption.textContent = window.t(error.message);
     roadmapList.replaceChildren();
     if (activeQuiz) return;
-    courseView.textContent = error.message;
+    courseView.textContent = window.t(error.message);
     courseView.hidden = false;
   } finally {
     roadmapLoads.delete(key);
@@ -240,12 +240,12 @@ function renderRoadmap() {
     saveWorkspace();
   }
   roadmapList.replaceChildren();
-  if (!roadmap) { roadmapCaption.textContent = 'Choose a processed document to see its atoms.'; return; }
+  if (!roadmap) { roadmapCaption.textContent = window.t('Choose a processed document to see its atoms.'); return; }
   const done = roadmap.atoms.filter(atom => atom.status === 'complete').length;
   const onboardingState = roadmap.onboarding || {};
   const chaptersMode = roadmap.mode === 'linear' || onboardingState.status === 'complete';
   if (!chaptersMode) {
-    roadmapCaption.textContent = 'Tell the agent about your goals to build a personalized roadmap.';
+    roadmapCaption.textContent = window.t('Tell the agent about your goals to build a personalized roadmap.');
     return;
   }
   if (roadmap.chapters?.length) {
@@ -294,7 +294,7 @@ function renderRoadmap() {
               window.lmsShell?.afterAtomNavigate?.();
             });
             row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
-            row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+            row.setAttribute('aria-label', `${atom.title}, ${window.t(atom.status.replace('_', ' '))}`);
             row.disabled = courseBusy || atom.locked;
             rows.append(row);
           }
@@ -312,21 +312,21 @@ function renderRoadmap() {
           window.lmsShell?.afterAtomNavigate?.();
         });
         row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}${atom.locked ? ' locked' : ''}`;
-        row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+        row.setAttribute('aria-label', `${atom.title}, ${window.t(atom.status.replace('_', ' '))}`);
         row.disabled = courseBusy || atom.locked;
         roadmapList.append(row);
       }
     }
     return;
   }
-  roadmapCaption.textContent = `${done}/${roadmap.atoms.length} atoms complete`;
+  roadmapCaption.textContent = window.t('{done}/{total} atoms complete', { done, total: roadmap.atoms.length });
   roadmap.atoms.forEach((atom, index) => {
     const row = courseButton(`${index + 1}. ${atom.title}`, () => {
       selectedAtomId = atom.node_id; atomResult = null; atomAnswers = []; renderRoadmap(); renderCourse();
       window.lmsShell?.afterAtomNavigate?.();
     });
     row.className = `roadmap-atom${atom.status === 'complete' ? ' complete' : ''}${atom.node_id === selectedAtomId ? ' selected' : ''}`;
-    row.setAttribute('aria-label', `${atom.title}, ${atom.status.replace('_', ' ')}`);
+    row.setAttribute('aria-label', `${atom.title}, ${window.t(atom.status.replace('_', ' '))}`);
     roadmapList.append(row);
   });
 }
@@ -475,15 +475,15 @@ function renderOnboarding() {
   const onboardingState = roadmap.onboarding || {};
   const card = document.createElement('div'); card.className = 'course-card onboarding-card';
   const heading = document.createElement('div'); heading.className = 'quiz-progress';
-  heading.textContent = 'Onboarding · shape your course';
+  heading.textContent = window.t('Onboarding · shape your course');
   const intro = document.createElement('p');
-  intro.textContent = 'Answer up to four questions to shape your roadmap, or finish whenever you are ready.';
+  intro.textContent = window.t('Answer up to four questions to shape your roadmap, or finish whenever you are ready.');
   card.append(heading, intro);
   const log = document.createElement('div'); log.className = 'onboarding-messages';
   const messages = onboardingState.messages || [];
   if (!messages.length) {
     const empty = document.createElement('p');
-    empty.textContent = courseBusy ? 'Preparing the first question…' : 'Starting onboarding…';
+    empty.textContent = courseBusy ? window.t('Preparing the first question…') : window.t('Starting onboarding…');
     log.append(empty);
   }
   for (const message of messages) {
@@ -496,7 +496,7 @@ function renderOnboarding() {
   card.append(log);
   if (onboardingError) {
     const error = document.createElement('p'); error.className = 'course-error';
-    error.textContent = onboardingError; card.append(error);
+    error.textContent = window.t(onboardingError); card.append(error);
     if (onboardingState.status === 'not_started') {
       card.append(courseButton('Retry onboarding', () => onboardingAction('onboarding_start'), true));
     }
@@ -504,7 +504,7 @@ function renderOnboarding() {
   if (onboardingState.status !== 'complete') {
     const form = document.createElement('div'); form.className = 'onboarding-form';
     const input = document.createElement('textarea');
-    input.rows = 2; input.maxLength = 2000; input.dir = 'auto'; input.placeholder = 'Type your answer…'; input.disabled = courseBusy;
+    input.rows = 2; input.maxLength = 2000; input.dir = 'auto'; input.placeholder = window.t('Type your answer…'); input.disabled = courseBusy;
     const send = courseButton('Send answer', () => {
       const text = input.value.trim();
       if (text) onboardingAction('onboarding_reply', { message: text });
