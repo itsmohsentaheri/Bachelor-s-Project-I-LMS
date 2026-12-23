@@ -264,6 +264,313 @@ def test_semantic_verifier_accepts_evidence_objects():
     assert verdict["components"][0]["evidence"] == ["defined using the covariance matrix"]
 
 
+# ----------------------------- controlled semantic upgrade -----------------------------
+
+UNVERIFIED_ATOM = {
+    "title": "Mahalanobis distance",
+    "summary": "Euclidean distance formula in transformed space",
+    "learning_objective": "The learner can compare Euclidean and Mahalanobis distances",
+    "type": "concept",
+}
+UNVERIFIED_TEXT = "Mahalanobis distance uses covariance; Euclidean distance appears here."
+
+VERIFIED_ATOM = {
+    "title": "Euclidean and Mahalanobis distance",
+    "summary": "Euclidean distance and Mahalanobis distance formulas",
+    "learning_objective": "The learner can compare Euclidean distance and Mahalanobis distance",
+    "type": "concept",
+}
+VERIFIED_TEXT = "Euclidean distance and Mahalanobis distance formulas using covariance."
+
+
+def _component_verdicts(components, chunk_ids, quotes, *, include=None, extra=None):
+    verdicts = []
+    for index, component in enumerate(components):
+        if include is not None and component["component_id"] not in include:
+            continue
+        verdicts.append({
+            "component_id": component["component_id"],
+            "component": component["component"],
+            "status": "supported",
+            "supporting_chunk_ids": list(chunk_ids),
+            "evidence": [quotes[index % len(quotes)]],
+        })
+    if extra:
+        verdicts.extend(extra)
+    return {"components": verdicts, "notes": "ok"}
+
+
+def _unverified_passage():
+    return passages(chunk("doc_p85_c1", 85, UNVERIFIED_TEXT))
+
+
+def _verified_passage():
+    return passages(chunk("doc_p85_c1", 85, VERIFIED_TEXT))
+
+
+def test_unverified_plus_complete_semantic_confirmation_is_semantically_verified():
+    p = _unverified_passage()
+    deterministic = assess_objective_support(UNVERIFIED_ATOM, p)
+    assert deterministic["deterministic_status"] == "unverified"
+    assert deterministic["theoretical_coverage"] < 0.4
+
+    def verifier(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Mahalanobis distance uses covariance", "Euclidean distance appears here"],
+        )
+
+    verdict = assess_objective_support(UNVERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert verdict["status"] == "semantically_verified"
+    assert verdict["deterministic_status"] == "unverified"
+    assert verdict["semantic_status"] == "supported"
+    assert verdict["semantic_upgrade"] is True
+    assert verdict["semantic"]["complete"] is True
+
+
+def test_unrelated_rejected_toc_chunk_does_not_block_semantic_upgrade():
+    p = passages(
+        chunk("doc_p2_c1", 2, "Mahalanobis distance .... 85\nEuclidean distance .... 86"),
+        chunk("doc_p85_c1", 85, UNVERIFIED_TEXT),
+    )
+
+    def verifier(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Mahalanobis distance uses covariance", "Euclidean distance appears here"],
+        )
+
+    verdict = assess_objective_support(UNVERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert any(item["reason"] == "toc_entry" for item in verdict["rejected"])
+    assert "doc_p2_c1" not in verdict["accepted_chunk_ids"]
+    assert verdict["status"] == "semantically_verified"
+
+
+def test_unverified_plus_incomplete_semantic_confirmation_stays_unverified():
+    p = _unverified_passage()
+
+    def verifier(atom_, accepted, components):
+        # Omit the second component entirely.
+        return _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Mahalanobis distance uses covariance"],
+            include={"c1"},
+        )
+
+    verdict = assess_objective_support(UNVERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert verdict["status"] == "unverified"
+    assert verdict["semantic_status"] == "partial"
+    assert verdict["semantic_upgrade"] is False
+    assert verdict["semantic"]["complete"] is False
+    assert "c2" in verdict["semantic"]["missing_component_ids"]
+
+
+def test_unverified_plus_fabricated_chunk_id_is_insufficient():
+    p = _unverified_passage()
+
+    def verifier(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["invented_chunk"],
+            ["Mahalanobis distance uses covariance", "Euclidean distance appears here"],
+        )
+
+    verdict = assess_objective_support(UNVERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert verdict["status"] == "insufficient"
+    assert verdict["semantic_status"] == "insufficient"
+    assert verdict["semantic_upgrade"] is False
+    assert "invented_chunk" in verdict["semantic"]["fabricated_chunk_ids"]
+
+
+def test_insufficient_relevance_is_never_upgraded_by_semantic_verifier():
+    a = atom()
+    p = passages(chunk("doc_p90_c1", 90, "Naive Bayes classification with independent features."))
+    called = {"n": 0}
+
+    def verifier(atom_, accepted, components):
+        called["n"] += 1
+        return _component_verdicts(
+            components, ["doc_p90_c1"], ["Naive Bayes classification"]
+        )
+
+    verdict = assess_objective_support(a, p, semantic_verifier=verifier)
+    assert verdict["status"] == "insufficient"
+    assert verdict["deterministic_status"] == "insufficient"
+    assert verdict["semantic_status"] == "not_run"
+    assert verdict["support_method"] == "deterministic"
+    assert called["n"] == 0
+
+
+def test_verified_plus_semantic_timeout_fails_closed():
+    p = _verified_passage()
+
+    def timeout(atom_, accepted, components):
+        raise TimeoutError("verifier timed out")
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=timeout)
+    assert verdict["status"] == "unverified"
+    assert verdict["deterministic_status"] == "verified"
+    assert verdict["semantic_status"] == "unavailable"
+
+
+def test_verified_plus_unsupported_quote_downgrades():
+    p = _verified_passage()
+
+    def verifier(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["doc_p85_c1"], ["a quote that is nowhere in the passage"],
+        )
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert verdict["status"] == "unverified"
+    assert verdict["semantic_status"] == "partial"
+    assert all(component["evidence"] == [] for component in verdict["components"])
+
+
+def test_verified_plus_missing_component_is_never_verified():
+    p = _verified_passage()
+
+    def verifier(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Euclidean distance and Mahalanobis distance formulas"],
+            include={"c1"},
+        )
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert verdict["status"] == "unverified"
+    assert verdict["semantic_status"] == "partial"
+    assert verdict["semantic"]["complete"] is False
+    assert verdict["semantic"]["missing_component_ids"] == ["c2"]
+
+
+def test_verified_plus_all_components_supported_stays_verified():
+    p = _verified_passage()
+
+    def verifier(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Euclidean distance and Mahalanobis distance formulas"],
+        )
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=verifier)
+    assert verdict["status"] == "verified"
+    assert verdict["semantic_status"] == "supported"
+    assert verdict["semantic"]["complete"] is True
+    assert verdict["semantic_upgrade"] is False
+
+
+def test_failed_extraction_with_positive_semantic_response_stays_insufficient():
+    a = atom()
+    p = passages(chunk(
+        "doc_p85_c1", 85,
+        "Mahalanobis distance is defined using the covariance matrix.",
+        quality="failed",
+    ))
+    called = {"n": 0}
+
+    def verifier(atom_, accepted, components):
+        called["n"] += 1
+        return _component_verdicts(
+            components, ["doc_p85_c1"], ["Mahalanobis distance is defined"]
+        )
+
+    verdict = assess_objective_support(a, p, semantic_verifier=verifier)
+    assert verdict["status"] == "insufficient"
+    assert verdict["accepted_chunk_ids"] == []
+    assert verdict["semantic_status"] == "not_run"
+    assert called["n"] == 0
+    assert any(item["reason"] == "extraction_failed" for item in verdict["rejected"])
+
+
+def test_duplicate_unknown_and_malformed_components_cannot_produce_verified():
+    p = _verified_passage()
+
+    def duplicate(atom_, accepted, components):
+        first = _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Euclidean distance and Mahalanobis distance formulas"],
+            include={"c1"},
+        )["components"][0]
+        return {"components": [first, dict(first)], "notes": "dup"}
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=duplicate)
+    assert verdict["status"] != "verified"
+    assert verdict["semantic"]["complete"] is False
+    assert "c1" in verdict["semantic"]["duplicate_component_ids"]
+
+    def unknown(atom_, accepted, components):
+        return _component_verdicts(
+            components, ["doc_p85_c1"],
+            ["Euclidean distance and Mahalanobis distance formulas"],
+            extra=[{
+                "component_id": "c9",
+                "component": "invented component",
+                "status": "supported",
+                "supporting_chunk_ids": ["doc_p85_c1"],
+                "evidence": ["Euclidean distance and Mahalanobis distance formulas"],
+            }],
+        )
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=unknown)
+    assert verdict["status"] != "verified"
+    assert verdict["semantic"]["complete"] is False
+    assert "c9" in verdict["semantic"]["unknown_component_ids"]
+
+    def malformed(atom_, accepted, components):
+        return {"components": ["not-an-object"], "notes": "bad"}
+
+    verdict = assess_objective_support(VERIFIED_ATOM, p, semantic_verifier=malformed)
+    assert verdict["semantic"]["status"] == "unavailable"
+    assert verdict["status"] == "unverified"
+
+
+def test_fabricated_evidence_chunk_id_is_not_remapped_to_a_real_passage():
+    a = atom()
+    text = "Mahalanobis distance is defined using the covariance matrix. Euclidean distance formula uses identity covariance."
+    p = passages(chunk("doc_p85_c1", 85, text))
+
+    def verifier(atom_, accepted, components):
+        return {"components": [{
+            "component_id": components[0]["component_id"],
+            "component": components[0]["component"],
+            "status": "supported",
+            "supporting_chunk_ids": ["doc_p85_c1"],
+            "evidence": [{"chunk_id": "invented_chunk",
+                          "quote": "defined using the covariance matrix"}],
+        }]}
+
+    verdict = assess_objective_support(a, p, semantic_verifier=verifier)
+    assert verdict["components"][0]["evidence"] == []
+    assert verdict["components"][0]["status"] == "partial"
+    assert verdict["status"] == "unverified"
+    assert "invented_chunk" in verdict["semantic"]["fabricated_chunk_ids"]
+
+
+def test_semantic_verification_cannot_rely_solely_on_exercise_passages():
+    a = atom()
+    p = passages(
+        chunk("doc_p85_c1", 85,
+              "Mahalanobis distance is defined using the covariance matrix. "
+              "Euclidean distance formula uses identity covariance."),
+        chunk("doc_p96_c1", 96,
+              "Exercise: Mahalanobis distance and Euclidean distance problems."),
+    )
+
+    def verifier(atom_, accepted, components):
+        return {"components": [{
+            "component_id": components[0]["component_id"],
+            "component": components[0]["component"],
+            "status": "supported",
+            "supporting_chunk_ids": ["doc_p96_c1"],
+            "evidence": ["Mahalanobis distance and Euclidean distance problems"],
+        }]}
+
+    verdict = assess_objective_support(a, p, semantic_verifier=verifier)
+    assert verdict["status"] == "unverified"
+    assert verdict["semantic_status"] == "supported"
+    assert any("no theoretical passage" in reason for reason in verdict["reasons"])
+
+
 # ----------------------------- real Persian document regression -----------------------------
 
 PERSIAN_DOC_ID = "7c8ce74fa0d62eaf58c3e5e854720fcb110996820e30a156155e0f7e57afe74b"

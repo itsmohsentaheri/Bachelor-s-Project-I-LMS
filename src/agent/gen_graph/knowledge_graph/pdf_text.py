@@ -20,7 +20,9 @@ import warnings
 from pathlib import Path
 
 from knowledge_graph.atom_sources import (
+    NUL_CHAR_DEGRADED_THRESHOLD,
     UNMAPPED_GLYPH_DEGRADED_THRESHOLD,
+    effective_unmapped_glyph_ratio,
     extraction_metadata,
     parse_page_number,
 )
@@ -86,6 +88,17 @@ def _tesseract_version() -> str:
 def _glyph_coverage(page, reader) -> dict | None:
     """Count drawn glyphs whose code has no Unicode mapping (ToUnicode coverage).
 
+    All ratios use *drawn glyphs* as the denominator:
+
+    * ``unmapped_glyph_ratio`` — aggregate across every font.
+    * ``type0_unmapped_glyph_ratio`` — composite (Type0/Identity-H) fonts only.
+    * ``simple_unmapped_glyph_ratio`` — simple (Type1/TrueType) fonts only.
+
+    Simple fonts map every byte through their encoding (e.g. WinAnsi), so their
+    glyphs are almost always "mapped"; mixing them into the aggregate dilutes
+    the Type0 signal that actually corrupts Persian text. Both views are kept
+    so callers can pick the right one.
+
     Returns ``None`` when the content stream cannot be analysed, so callers can
     record ``unknown`` instead of inventing a clean verdict.
     """
@@ -126,6 +139,10 @@ def _glyph_coverage(page, reader) -> dict | None:
 
     total = 0
     unmapped = 0
+    type0_total = 0
+    type0_unmapped = 0
+    simple_total = 0
+    simple_unmapped = 0
     current_font = None
 
     def _bytes(value) -> bytes:
@@ -136,7 +153,7 @@ def _glyph_coverage(page, reader) -> dict | None:
         return bytes(value)
 
     def _count(data: bytes) -> None:
-        nonlocal total, unmapped
+        nonlocal total, unmapped, type0_total, type0_unmapped, simple_total, simple_unmapped
         info = font_maps.get(current_font)
         if not info:
             return
@@ -145,13 +162,17 @@ def _glyph_coverage(page, reader) -> dict | None:
             for index in range(0, len(data) - 1, 2):
                 code = (data[index] << 8) | data[index + 1]
                 total += 1
+                type0_total += 1
                 if chr(code) not in mapped:
                     unmapped += 1
+                    type0_unmapped += 1
         else:
             for byte in data:
                 total += 1
+                simple_total += 1
                 if chr(byte) not in mapped:
                     unmapped += 1
+                    simple_unmapped += 1
 
     try:
         for operands, operator in stream.operations:
@@ -169,10 +190,20 @@ def _glyph_coverage(page, reader) -> dict | None:
 
     if total == 0:
         return None
+
+    def _ratio(numerator: int, denominator: int) -> float | None:
+        return numerator / denominator if denominator else None
+
     return {
         "total_glyphs": total,
         "unmapped_glyphs": unmapped,
-        "unmapped_glyph_ratio": unmapped / total,
+        "unmapped_glyph_ratio": _ratio(unmapped, total),
+        "type0_total_glyphs": type0_total,
+        "type0_unmapped_glyphs": type0_unmapped,
+        "type0_unmapped_glyph_ratio": _ratio(type0_unmapped, type0_total),
+        "simple_total_glyphs": simple_total,
+        "simple_unmapped_glyphs": simple_unmapped,
+        "simple_unmapped_glyph_ratio": _ratio(simple_unmapped, simple_total),
     }
 
 
@@ -214,9 +245,14 @@ def _needs_ocr(metadata: dict) -> bool:
     if metadata.get("quality_status") == "failed":
         return True
     if metadata.get("quality_status") == "degraded":
+        unmapped = effective_unmapped_glyph_ratio(
+            metadata.get("unmapped_glyph_ratio"),
+            metadata.get("type0_unmapped_glyph_ratio"),
+        )
         return (
             (metadata.get("invalid_char_ratio") or 0) > 0
-            or (metadata.get("unmapped_glyph_ratio") or 0) >= UNMAPPED_GLYPH_DEGRADED_THRESHOLD
+            or (unmapped or 0) >= UNMAPPED_GLYPH_DEGRADED_THRESHOLD
+            or (metadata.get("nul_char_ratio") or 0) >= NUL_CHAR_DEGRADED_THRESHOLD
         )
     return False
 
@@ -235,25 +271,26 @@ def extract_page(page, pdf_path: Path, page_index: int, *, reader=None) -> tuple
     if mode not in {"off", "auto", "always"}:
         raise ValueError("GRAPH_PDF_OCR must be off, auto, or always")
 
-    raw_text = ""
+    native_text = ""
     if mode != "always":
-        raw_text = (_poppler_text(pdf_path, page_index) if extractor == "poppler"
-                    else (page.extract_text() or ""))
-    raw_text = _normalize_presentation_forms(raw_text)
+        native_text = (_poppler_text(pdf_path, page_index) if extractor == "poppler"
+                       else (page.extract_text() or ""))
+    # Keep the original (pre-normalization) text so presentation-form statistics
+    # reflect the PDF extraction rather than the normalized downstream text.
+    original_text = native_text
+    normalized_native = _normalize_presentation_forms(native_text)
 
-    unmapped_ratio = None
+    coverage = None
     if extractor == "pypdf" and mode != "always" and reader is not None:
         coverage = _glyph_coverage(page, reader)
-        if coverage is not None:
-            unmapped_ratio = coverage["unmapped_glyph_ratio"]
 
-    text = raw_text
-    text_origin = "native" if raw_text.strip() else "none"
+    text = normalized_native
+    text_origin = "native" if native_text.strip() else "none"
     ocr_info = None
 
     preliminary = extraction_metadata(
-        raw_text, extractor=extractor, unmapped_glyph_ratio=unmapped_ratio,
-        page_index=page_index + 1,
+        normalized_native, extractor=extractor, coverage=coverage,
+        raw_text=original_text, page_index=page_index + 1,
     )
     needs_ocr = mode == "always" or (mode == "auto" and _needs_ocr(preliminary))
     if needs_ocr:
@@ -269,31 +306,33 @@ def extract_page(page, pdf_path: Path, page_index: int, *, reader=None) -> tuple
             ocr_text, ocr_meta = "", None
         if ocr_text.strip():
             text = _normalize_presentation_forms(ocr_text)
+            original_text = ocr_text
             ocr_info = ocr_meta
             text_origin = "ocr"
             # OCR text has no PDF glyph mapping, so the ToUnicode signal does
             # not apply; quality is judged from the OCR text itself.
-            unmapped_ratio = None
-        elif mode == "auto" and raw_text.strip():
+            coverage = None
+        elif mode == "auto" and native_text.strip():
             warnings.warn(
                 f"PDF page {page_index + 1}: OCR produced no usable text; retaining the original text layer.",
                 stacklevel=2,
             )
 
     metadata = extraction_metadata(
-        text, extractor=extractor, unmapped_glyph_ratio=unmapped_ratio,
+        text, extractor=extractor, coverage=coverage,
         page_index=page_index + 1,
         printed_page_number=detect_printed_page_number(text),
         ocr=ocr_info,
-        raw_text=raw_text if text_origin == "native" else None,
+        raw_text=original_text,
     )
     metadata["text_origin"] = text_origin
-    metadata["native_text_available"] = bool(raw_text.strip())
+    metadata["native_text_available"] = bool(native_text.strip())
     metadata["extractor_version"] = _extractor_version(extractor)
     if metadata["quality_status"] in {"degraded", "failed"} and text.strip():
         warnings.warn(
             f"PDF page {page_index + 1}: extraction quality {metadata['quality_status']} "
-            f"(unmapped_glyph_ratio={metadata['unmapped_glyph_ratio']}); inspect the text "
+            f"(unmapped_glyph_ratio={metadata['unmapped_glyph_ratio']}, "
+            f"type0_unmapped_glyph_ratio={metadata['type0_unmapped_glyph_ratio']}); inspect the text "
             "or try GRAPH_PDF_OCR=auto.",
             stacklevel=2,
         )

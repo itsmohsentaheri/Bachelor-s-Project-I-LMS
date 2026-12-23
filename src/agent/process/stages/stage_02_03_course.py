@@ -882,7 +882,9 @@ def _has_embedded_sources(topic: dict) -> bool:
     """
     if topic.get("source_passages"):
         return True
-    return topic.get("source_coverage") in ("verified", "unverified", "insufficient")
+    return topic.get("source_coverage") in (
+        "verified", "semantically_verified", "unverified", "insufficient"
+    )
 
 
 def _embedded_source_chunks(topic: dict) -> list[dict]:

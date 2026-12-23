@@ -1,6 +1,7 @@
 import json
 
 from knowledge_graph.atom_sources import (
+    SOURCE_COVERAGE_STATUSES,
     build_source_passage,
     build_source_passages,
     classify_source_type,
@@ -96,6 +97,31 @@ def test_extraction_metadata_distinguishes_ok_degraded_failed_unknown():
     assert extraction_metadata("good text " * 20, unmapped_glyph_ratio=0.2)["quality_status"] == "degraded"
     # Replacement characters are a hard failure.
     assert extraction_metadata("\ufffd" * 10 + "text")["quality_status"] == "failed"
+
+
+def test_legacy_extraction_metadata_without_new_fields_still_validates():
+    passage = build_source_passage(
+        {"chunk_id": "doc_p5_c1", "page_number": 5, "content": "clean text",
+         "provenance": "document",
+         "extraction_metadata": {"quality_status": "ok", "extractor": "pypdf"}},
+        "doc",
+    )
+    assert passage["extraction_metadata"] == {"quality_status": "ok", "extractor": "pypdf"}
+    assert validate_passage(passage) == []
+
+
+def test_semantically_verified_is_a_supported_coverage_status():
+    assert "semantically_verified" in SOURCE_COVERAGE_STATUSES
+    a = atom("Mahalanobis distance", summary="Euclidean distance")
+    passages = build_source_passages([
+        chunk("doc_p85_c1", 85, "Mahalanobis distance and covariance context."),
+    ], "doc")
+    # A custom verifier may downgrade but never promote above deterministic.
+    verdict = verify_source_relevance(
+        a, passages,
+        verify_fn=lambda atom_, ps: {"status": "semantically_verified"},
+    )
+    assert verdict["status"] == "verified"
 
 
 def test_source_type_classification_is_evidence_based():

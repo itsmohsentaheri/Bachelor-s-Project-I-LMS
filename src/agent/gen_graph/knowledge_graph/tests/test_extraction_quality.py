@@ -84,6 +84,100 @@ def test_persian_pdf_incomplete_tounicode_is_degraded():
         assert metadata["extractor_version"]
 
 
+def test_persian_pdf_raw_metrics_for_investigated_pages():
+    """Regression expectations for Ehsan-revised-Pattern-Book.pdf (pypdf).
+
+    These counts are the *raw* measurements for this exact document and must be
+    re-audited if the extractor changes. They are test expectations only; the
+    production code never hardcodes page numbers.
+    """
+    pdf = _persian_pdf()
+    if pdf is None:
+        pytest.skip("investigated Persian PDF is not present")
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf))
+    expected = {
+        78: {"total": 399, "unmapped": 9, "type0_total": 357, "type0_unmapped": 9},
+        85: {"total": 1096, "unmapped": 35, "type0_total": 1007, "type0_unmapped": 35},
+        86: {"total": 963, "unmapped": 25, "type0_total": 720, "type0_unmapped": 25},
+        90: {"total": 1097, "unmapped": 35, "type0_total": 1059, "type0_unmapped": 35},
+        96: {"total": 968, "unmapped": 17, "type0_total": 928, "type0_unmapped": 17},
+    }
+    for page_number, counts in expected.items():
+        _, metadata = pdf_text.extract_page(
+            reader.pages[page_number - 1], pdf, page_number - 1, reader=reader
+        )
+        assert metadata["total_glyphs"] == counts["total"]
+        assert metadata["unmapped_glyphs"] == counts["unmapped"]
+        assert metadata["type0_total_glyphs"] == counts["type0_total"]
+        assert metadata["type0_unmapped_glyphs"] == counts["type0_unmapped"]
+        # Presentation forms are measured on the original extraction, not after
+        # normalisation (which would report ~0).
+        assert metadata["presentation_form_ratio"] > 0.4
+        assert metadata["normalized_presentation_form_ratio"] == 0.0
+        assert metadata["nul_char_ratio"] > 0
+        assert metadata["quality_status"] == "degraded"
+
+
+def test_presentation_forms_are_measured_before_normalization():
+    raw = "\ufb50\ufb51\ufb52\ufb53\ufb54\ufb55 abc"
+    normalized = pdf_text._normalize_presentation_forms(raw)
+    assert "\ufb50" not in normalized
+    metadata = extraction_metadata(normalized, unmapped_glyph_ratio=0.0, raw_text=raw)
+    assert metadata["presentation_form_ratio"] > 0.5
+    assert metadata["normalized_presentation_form_ratio"] == 0.0
+    # Presentation forms are valid Unicode, not corruption.
+    assert metadata["quality_status"] == "ok"
+
+
+def test_extract_page_keeps_normalized_text_but_measures_original(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPH_PDF_EXTRACTOR", "pypdf")
+    monkeypatch.setenv("GRAPH_PDF_OCR", "off")
+
+    class _FakePage:
+        def extract_text(self):
+            return "\ufb50\ufb51\ufb52\ufb53\ufb54\ufb55 abc"
+
+    text, metadata = pdf_text.extract_page(_FakePage(), tmp_path / "x.pdf", 0, reader=None)
+    assert "\ufb50" not in text
+    assert metadata["presentation_form_ratio"] > 0.5
+    assert metadata["normalized_presentation_form_ratio"] == 0.0
+
+
+def test_nul_characters_are_measured_separately_from_invalid_characters():
+    text = "abc\x00def\x00ghi\x00jkl"
+    metadata = extraction_metadata(text, unmapped_glyph_ratio=0.0)
+    assert metadata["nul_char_ratio"] > 0
+    assert metadata["invalid_char_ratio"] == 0.0
+    # NULs still flag degraded quality even when the invalid-char ratio is 0.
+    assert metadata["quality_status"] == "degraded"
+
+
+def test_type0_ratio_is_not_diluted_by_simple_font_glyphs():
+    coverage = {
+        "total_glyphs": 1000, "unmapped_glyphs": 5, "unmapped_glyph_ratio": 0.005,
+        "type0_total_glyphs": 50, "type0_unmapped_glyphs": 5,
+        "type0_unmapped_glyph_ratio": 0.10,
+        "simple_total_glyphs": 950, "simple_unmapped_glyphs": 0,
+        "simple_unmapped_glyph_ratio": 0.0,
+    }
+    metadata = extraction_metadata("clean enough text", coverage=coverage)
+    assert metadata["unmapped_glyph_ratio"] == 0.005
+    assert metadata["type0_unmapped_glyph_ratio"] == 0.1
+    assert metadata["quality_status"] == "degraded"
+
+
+def test_aggregate_ratio_is_used_when_no_type0_glyphs():
+    coverage = {
+        "total_glyphs": 100, "unmapped_glyphs": 5, "unmapped_glyph_ratio": 0.05,
+        "type0_total_glyphs": 0, "type0_unmapped_glyphs": 0,
+        "type0_unmapped_glyph_ratio": None,
+    }
+    metadata = extraction_metadata("clean enough text", coverage=coverage)
+    assert metadata["quality_status"] == "degraded"
+
+
 def test_valid_persian_text_is_not_falsely_rejected():
     clean = "فاصله‌ی ماهالونبیس با ماتریس کوواریانس محاسبه می‌شود."
     metadata = extraction_metadata(clean, unmapped_glyph_ratio=0.0)

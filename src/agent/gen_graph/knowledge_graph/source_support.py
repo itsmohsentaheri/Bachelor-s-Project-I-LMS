@@ -30,7 +30,8 @@ SUPPORT_SYSTEM = (
 
 
 class ComponentSupportVerdict(BaseModel):
-    component: str = Field(min_length=1)
+    component_id: str | None = None
+    component: str = ""
     status: str = Field(pattern="^(supported|partial|unsupported)$")
     supporting_chunk_ids: list[str] = Field(default_factory=list)
     # The model may return evidence quotes as plain strings or as
@@ -52,7 +53,8 @@ def build_support_messages(atom: Mapping[str, Any], passages: list[Mapping[str, 
         text = str(passage.get("text") or "")
         passage_blocks.append(f"[chunk_id={chunk_id} | page={page}]\n{text[:1200]}")
     component_lines = "\n".join(
-        f"- {component.get('component')}" for component in components
+        f"- [{component.get('component_id')}] {component.get('component')}"
+        for component in components
     )
     user = (
         f"ATOM TITLE: {atom.get('title') or ''}\n"
@@ -60,10 +62,11 @@ def build_support_messages(atom: Mapping[str, Any], passages: list[Mapping[str, 
         f"DECOMPOSITION SUMMARY: {atom.get('summary') or ''}\n\n"
         f"OBJECTIVE COMPONENTS TO VERIFY:\n{component_lines}\n\n"
         "PASSAGES:\n" + "\n\n".join(passage_blocks) +
-        "\n\nFor each component decide supported/partial/unsupported. Put cited "
-        "chunk_ids in supporting_chunk_ids and short verbatim quotes from those "
-        "passages in evidence (plain strings). Cite only chunk_ids from the "
-        "passages above."
+        "\n\nFor EVERY component listed above decide supported/partial/unsupported. "
+        "Echo its component_id (and component text) in component_id/component, put "
+        "cited chunk_ids in supporting_chunk_ids and short verbatim quotes from "
+        "those passages in evidence (plain strings). Cite only chunk_ids from the "
+        "passages above. Do not omit any component."
     )
     return [{"role": "user", "content": user}]
 

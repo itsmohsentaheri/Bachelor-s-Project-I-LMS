@@ -152,3 +152,27 @@ def test_agent_read_db_falls_back_to_embedded_sources(monkeypatch):
 
     by_query = agent_tools.dispatch_tool("read_db", {"query": "Mahalanobis distance"}, DOC)
     assert by_query and by_query[0]["provenance"] == "document"
+
+
+def test_semantically_verified_topic_uses_embedded_sources_without_chunk_store():
+    topic = embedded_topic()
+    topic["source_coverage"] = "semantically_verified"
+    with patch.object(course, "_fetch_chunks", side_effect=AssertionError("chunk store used")), \
+         patch.object(course, "_search_chunks", side_effect=AssertionError("chunk store used")):
+        source = course._source(DOC, topic)
+    assert "[Page 85] Mahalanobis distance explanation on page 85." in source
+    assert "[Page 86] Mahalanobis distance explanation on page 86." in source
+
+
+def test_semantically_verified_without_passages_does_not_fall_back(caplog):
+    topic = {
+        "node_id": "n1",
+        "title": "Mahalanobis distance",
+        "source_passages": [],
+        "source_coverage": "semantically_verified",
+    }
+    with caplog.at_level(logging.WARNING, logger=course.__name__), \
+         patch.object(course, "_fetch_chunks", side_effect=AssertionError("chunk store used")), \
+         patch.object(course, "_search_chunks", side_effect=AssertionError("chunk store used")):
+        assert course._source(DOC, topic) == ""
+    assert any("no valid document passages" in record.message for record in caplog.records)

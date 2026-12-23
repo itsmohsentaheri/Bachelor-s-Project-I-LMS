@@ -97,3 +97,27 @@ def test_course_plan_cannot_mix_graph_versions():
     assert planner.validate_plan(plan, ["a1"], graph_version=2)
     assert not planner.plan_is_reusable(plan, ["a1"], graph_version=2,
                                         revision=plan["profile_revision"])
+
+
+def test_semantically_verified_status_and_deterministic_status_survive_freeze():
+    atom = make_atom()
+    atom["source_coverage"] = "semantically_verified"
+    atom["source_relevance"] = {
+        "status": "semantically_verified",
+        "deterministic_status": "unverified",
+        "semantic_status": "supported",
+        "semantic_upgrade": True,
+    }
+    rows, _ = build_node_rows([atom], version=3)
+    assert rows[0]["source_coverage"] == "semantically_verified"
+    relevance = json.loads(rows[0]["source_relevance"])
+    assert relevance["deterministic_status"] == "unverified"
+    assert relevance["semantic_status"] == "supported"
+    assert relevance["semantic_upgrade"] is True
+
+
+def test_gate_accepts_semantically_verified_atom():
+    atom = make_atom()
+    atom["source_coverage"] = "semantically_verified"
+    gate = check_gate([atom], [], chunk_ids=set())
+    assert gate["errors"] == []

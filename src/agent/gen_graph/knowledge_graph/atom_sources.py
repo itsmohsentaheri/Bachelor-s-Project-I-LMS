@@ -41,7 +41,12 @@ SOURCE_TYPES = (
     "unknown",
 )
 
-SOURCE_COVERAGE_STATUSES = ("verified", "unverified", "insufficient")
+SOURCE_COVERAGE_STATUSES = (
+    "verified",
+    "semantically_verified",
+    "unverified",
+    "insufficient",
+)
 
 EXTRACTION_QUALITY_STATUSES = ("ok", "degraded", "failed", "unknown")
 
@@ -49,9 +54,22 @@ EXTRACTION_QUALITY_STATUSES = ("ok", "degraded", "failed", "unknown")
 # that looks clean at the character level can still be corrupted when the PDF
 # font's ToUnicode CMap is incomplete, so ``unmapped_glyph_ratio`` is the
 # primary signal and ``invalid_char_ratio == 0`` is never treated as proof.
+#
+# Threshold rationale (measured on the investigated 144-page Persian PDF):
+# * 1% unmapped flags 120/144 pages. Raising it to 2% would miss page 96
+#   (1.76%) and page 78 (2.26%), which the regression suite requires to be
+#   flagged. The document genuinely has widespread incomplete ToUnicode
+#   coverage, so we keep the conservative threshold and treat ``degraded`` as a
+#   warning rather than a rejection.
+# * ``nul_char_ratio`` is a separate diagnostic. On the investigated PDF it
+#   tracks ``unmapped_glyph_ratio`` closely (NULs are a common symptom of
+#   missing mappings) but it also works when the PDF glyph signal is
+#   unavailable (e.g. poppler), so it has its own conservative threshold.
+# * Arabic presentation forms are valid Unicode and are normalised for downstream
+#   text; they are recorded but never treated as corruption.
 UNMAPPED_GLYPH_DEGRADED_THRESHOLD = 0.01
+NUL_CHAR_DEGRADED_THRESHOLD = 0.01
 INVALID_CHAR_FAILED_THRESHOLD = 0.05
-PRESENTATION_FORM_DEGRADED_THRESHOLD = 0.5
 MIN_EXTRACTED_CHARS = 8
 
 _PERSIAN_STOPWORDS = frozenset({
@@ -95,21 +113,49 @@ def _text_signals(text: str) -> dict[str, float]:
     """Character-level extraction signals that do not need the PDF itself."""
     visible = [char for char in text if not char.isspace()]
     if not visible:
-        return {"invalid_char_ratio": 0.0, "presentation_form_ratio": 0.0, "char_count": 0}
+        return {
+            "invalid_char_ratio": 0.0,
+            "nul_char_ratio": 0.0,
+            "presentation_form_ratio": 0.0,
+            "char_count": 0,
+        }
+    # NUL is measured separately: it is a common symptom of a missing ToUnicode
+    # mapping but can also come from other causes, so we never collapse it into
+    # the generic invalid-character ratio.
+    nul = sum(char == "\x00" for char in visible)
     invalid = sum(
-        char == "\ufffd" or unicodedata.category(char) in {"Co", "Cc"}
+        char == "\ufffd"
+        or (unicodedata.category(char) in {"Co", "Cc"} and char != "\x00")
         for char in visible
     )
     forms = sum(1 for char in visible if "\ufb50" <= char <= "\ufdff" or "\ufe70" <= char <= "\ufeff")
     return {
         "invalid_char_ratio": invalid / len(visible),
+        "nul_char_ratio": nul / len(visible),
         "presentation_form_ratio": forms / len(visible),
         "char_count": len(text),
     }
 
 
+def effective_unmapped_glyph_ratio(unmapped_glyph_ratio: float | None,
+                                   type0_unmapped_glyph_ratio: float | None) -> float | None:
+    """Prefer the Type0-specific ratio when available.
+
+    Simple fonts map every byte through their encoding, so including them in the
+    denominator dilutes the composite-font signal that actually corrupts Persian
+    text. The aggregate ratio is kept for backward compatibility and used only
+    when no Type0 glyphs were drawn.
+    """
+    if type0_unmapped_glyph_ratio is not None:
+        return type0_unmapped_glyph_ratio
+    return unmapped_glyph_ratio
+
+
 def _quality_status(text: str, signals: Mapping[str, float],
-                    unmapped_glyph_ratio: float | None) -> str:
+                    unmapped_glyph_ratio: float | None,
+                    *,
+                    type0_unmapped_glyph_ratio: float | None = None,
+                    nul_char_ratio: float | None = None) -> str:
     """Classify extraction quality as ok / degraded / failed / unknown.
 
     ``unknown`` is returned when the PDF-level signal (ToUnicode coverage) is
@@ -120,21 +166,25 @@ def _quality_status(text: str, signals: Mapping[str, float],
         return "failed"
     if signals["invalid_char_ratio"] >= INVALID_CHAR_FAILED_THRESHOLD or text.count("\ufffd") >= 3:
         return "failed"
-    if unmapped_glyph_ratio is not None and unmapped_glyph_ratio >= UNMAPPED_GLYPH_DEGRADED_THRESHOLD:
+    effective_unmapped = effective_unmapped_glyph_ratio(
+        unmapped_glyph_ratio, type0_unmapped_glyph_ratio
+    )
+    if effective_unmapped is not None and effective_unmapped >= UNMAPPED_GLYPH_DEGRADED_THRESHOLD:
         return "degraded"
     if signals["invalid_char_ratio"] > 0:
         return "degraded"
-    if signals["presentation_form_ratio"] >= PRESENTATION_FORM_DEGRADED_THRESHOLD:
+    if nul_char_ratio is not None and nul_char_ratio >= NUL_CHAR_DEGRADED_THRESHOLD:
         return "degraded"
     if signals["char_count"] < MIN_EXTRACTED_CHARS:
         return "degraded"
-    if unmapped_glyph_ratio is None:
+    if effective_unmapped is None:
         return "unknown"
     return "ok"
 
 
 def extraction_metadata(text: str, *, extractor: str | None = None,
                         unmapped_glyph_ratio: float | None = None,
+                        coverage: Mapping[str, Any] | None = None,
                         page_index: int | None = None,
                         printed_page_number: int | None = None,
                         ocr: Mapping[str, Any] | None = None,
@@ -142,24 +192,49 @@ def extraction_metadata(text: str, *, extractor: str | None = None,
     """Preserve extraction-quality information so unreliable text can be flagged.
 
     The PDF extraction stage (``pdf_text``) computes ``unmapped_glyph_ratio``
-    from the font ToUnicode coverage and passes it in. When the metadata is
-    derived only from already-extracted text (legacy chunks), that signal is
-    ``None`` and a clean-looking passage is reported as ``unknown`` rather than
-    ``ok``.
+    from the font ToUnicode coverage and passes it in (optionally with the
+    Type0/simple breakdown via ``coverage``). When the metadata is derived only
+    from already-extracted text (legacy chunks), that signal is ``None`` and a
+    clean-looking passage is reported as ``unknown`` rather than ``ok``.
+
+    ``raw_text`` is the *original* extraction before presentation-form
+    normalisation. ``presentation_form_ratio`` and ``nul_char_ratio`` are
+    measured on it, while ``invalid_char_ratio`` and
+    ``normalized_presentation_form_ratio`` describe the stored (normalised)
+    text. This keeps the quality signal that normalisation would otherwise erase.
     """
     source = text or ""
     signals = _text_signals(source)
-    if raw_text is not None:
-        # Presentation forms are normalised away for the stored text, so measure
-        # the ratio on the raw extraction to keep it as a quality signal.
-        signals["presentation_form_ratio"] = _text_signals(raw_text)["presentation_form_ratio"]
-    quality = _quality_status(source, signals, unmapped_glyph_ratio)
+    raw_signals = _text_signals(raw_text) if raw_text is not None else signals
+    cov = dict(coverage or {})
+    if unmapped_glyph_ratio is None:
+        unmapped_glyph_ratio = cov.get("unmapped_glyph_ratio")
+    type0_ratio = cov.get("type0_unmapped_glyph_ratio")
+    quality = _quality_status(
+        source, signals, unmapped_glyph_ratio,
+        type0_unmapped_glyph_ratio=type0_ratio,
+        nul_char_ratio=raw_signals["nul_char_ratio"],
+    )
+
+    def _rounded(value: Any) -> float | None:
+        return None if value is None else round(float(value), 4)
+
     return {
         "extractor": extractor or os.getenv("GRAPH_PDF_EXTRACTOR", "pypdf").strip().lower() or "pypdf",
         "quality_status": quality,
         "invalid_char_ratio": round(signals["invalid_char_ratio"], 4),
-        "presentation_form_ratio": round(signals["presentation_form_ratio"], 4),
-        "unmapped_glyph_ratio": None if unmapped_glyph_ratio is None else round(float(unmapped_glyph_ratio), 4),
+        "nul_char_ratio": round(raw_signals["nul_char_ratio"], 4),
+        "presentation_form_ratio": round(raw_signals["presentation_form_ratio"], 4),
+        "normalized_presentation_form_ratio": round(signals["presentation_form_ratio"], 4),
+        "unmapped_glyph_ratio": _rounded(unmapped_glyph_ratio),
+        "type0_unmapped_glyph_ratio": _rounded(type0_ratio),
+        "type0_total_glyphs": cov.get("type0_total_glyphs"),
+        "type0_unmapped_glyphs": cov.get("type0_unmapped_glyphs"),
+        "simple_unmapped_glyph_ratio": _rounded(cov.get("simple_unmapped_glyph_ratio")),
+        "simple_total_glyphs": cov.get("simple_total_glyphs"),
+        "simple_unmapped_glyphs": cov.get("simple_unmapped_glyphs"),
+        "total_glyphs": cov.get("total_glyphs"),
+        "unmapped_glyphs": cov.get("unmapped_glyphs"),
         "char_count": signals["char_count"],
         "page_index": page_index,
         "printed_page_number": printed_page_number,
@@ -549,7 +624,12 @@ def verify_source_relevance(
         if verdict.get("status") in SOURCE_COVERAGE_STATUSES:
             # A custom verifier may downgrade but never promote above the
             # deterministic provenance/relevance result.
-            order = {"insufficient": 0, "unverified": 1, "verified": 2}
+            order = {
+                "insufficient": 0,
+                "unverified": 1,
+                "semantically_verified": 2,
+                "verified": 2,
+            }
             if order[verdict["status"]] < order[result["status"]]:
                 result["status"] = verdict["status"]
         for reason in verdict.get("reasons") or []:
@@ -590,11 +670,15 @@ def objective_components(atom: Mapping[str, Any]) -> list[dict[str, Any]]:
         if key in seen:
             continue
         seen.add(key)
-        components.append({"component": segment, "terms": terms})
+        components.append({
+            "component_id": f"c{len(components) + 1}",
+            "component": segment,
+            "terms": terms,
+        })
     if not components:
         terms = _tokenize(source)
         if terms:
-            components.append({"component": source, "terms": terms})
+            components.append({"component_id": "c1", "component": source, "terms": terms})
     return components
 
 
@@ -626,6 +710,7 @@ def component_support(components: Iterable[Mapping[str, Any]],
         else:
             status = "unsupported"
         results.append({
+            "component_id": str(component.get("component_id") or ""),
             "component": str(component.get("component") or ""),
             "status": status,
             "coverage": round(ratio, 4),
@@ -670,6 +755,45 @@ def _evidence_entries(raw_evidence: Any) -> list[tuple[str | None, str]]:
     return entries
 
 
+def _match_component(item: Mapping[str, Any],
+                     expected: list[Mapping[str, Any]]) -> tuple[str | None, str | None]:
+    """Resolve a semantic component verdict to an expected ``component_id``.
+
+    A stable ``component_id`` always wins. Display text is only used as a
+    fallback when the verifier omitted the id, and only when it resolves
+    unambiguously.
+    """
+    expected_ids = {str(component.get("component_id") or "") for component in expected}
+    raw_id = item.get("component_id")
+    if raw_id is not None and str(raw_id).strip():
+        candidate = str(raw_id).strip()
+        if candidate in expected_ids:
+            return candidate, None
+        return None, f"unknown_component_id:{candidate}"
+
+    raw_text = _normalize_quote(item.get("component"))
+    if not raw_text:
+        return None, "missing_component_identifier"
+    exact = [
+        str(component.get("component_id") or "")
+        for component in expected
+        if _normalize_quote(component.get("component")) == raw_text
+    ]
+    if len(exact) == 1:
+        return exact[0], None
+    if len(exact) > 1:
+        return None, f"ambiguous_component:{raw_text[:40]}"
+    contained = [
+        str(component.get("component_id") or "")
+        for component in expected
+        if _normalize_quote(component.get("component")) in raw_text
+        or raw_text in _normalize_quote(component.get("component"))
+    ]
+    if len(contained) == 1:
+        return contained[0], None
+    return None, f"unknown_component:{raw_text[:40]}"
+
+
 def _validate_semantic_verdict(raw: Mapping[str, Any],
                                accepted_passages: list[Mapping[str, Any]],
                                components: list[Mapping[str, Any]]) -> dict[str, Any]:
@@ -678,10 +802,16 @@ def _validate_semantic_verdict(raw: Mapping[str, Any],
     The model may only cite passages we actually retrieved, and a component can
     only be ``supported`` when at least one cited passage contains a verifiable
     quote (evidence). Fabricated chunk ids or quotes are dropped, never trusted.
+
+    Every expected objective component must receive exactly one valid verdict.
+    Missing, duplicate, unknown or malformed components are recorded and force
+    the overall status below ``supported`` — an incomplete response can never
+    produce a fully supported result.
     """
     by_id = {str(passage.get("chunk_id") or ""): passage for passage in accepted_passages}
     passage_norm = {chunk_id: _normalize_quote(passage.get("text"))
                     for chunk_id, passage in by_id.items()}
+    expected_ids = [str(component.get("component_id") or "") for component in components]
     raw_components = raw.get("components")
     if not isinstance(raw_components, list) or not raw_components:
         return {
@@ -689,15 +819,49 @@ def _validate_semantic_verdict(raw: Mapping[str, Any],
             "components": [],
             "notes": "semantic verifier returned no components",
             "fabricated_chunk_ids": [],
+            "complete": False,
+            "missing_component_ids": expected_ids,
+            "unknown_component_ids": [],
+            "duplicate_component_ids": [],
+            "issues": ["no components returned"],
         }
 
-    validated: list[dict[str, Any]] = []
+    validated_by_id: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
     fabricated: list[str] = []
-    for item in raw_components:
+    issues: list[str] = []
+    unknown_ids: list[str] = []
+    duplicate_ids: list[str] = []
+    for index, item in enumerate(raw_components):
         if not isinstance(item, Mapping):
+            issues.append(f"malformed_component:{index}")
             continue
-        claimed = item.get("status") if item.get("status") in _SUPPORT_STATUSES else "unsupported"
-        cited = [str(chunk_id) for chunk_id in (item.get("supporting_chunk_ids") or [])]
+        component_id, issue = _match_component(item, components)
+        if issue:
+            issues.append(issue)
+            if issue.startswith("unknown_component_id:"):
+                unknown_ids.append(issue.split(":", 1)[1])
+            continue
+        if component_id in validated_by_id:
+            duplicate_ids.append(component_id)
+            issues.append(f"duplicate_component_id:{component_id}")
+            continue
+
+        raw_status = item.get("status")
+        if raw_status in _SUPPORT_STATUSES:
+            claimed = raw_status
+        else:
+            claimed = "unsupported"
+            issues.append(f"malformed_status:{component_id}")
+
+        raw_cited = item.get("supporting_chunk_ids")
+        if raw_cited is None:
+            cited: list[str] = []
+        elif isinstance(raw_cited, (list, tuple)):
+            cited = [str(chunk_id) for chunk_id in raw_cited]
+        else:
+            cited = []
+            issues.append(f"malformed_supporting_chunk_ids:{component_id}")
         evidence_entries = _evidence_entries(item.get("evidence"))
         for chunk_id, _ in evidence_entries:
             if chunk_id:
@@ -709,7 +873,12 @@ def _validate_semantic_verdict(raw: Mapping[str, Any],
             normalized_quote = _normalize_quote(quote)
             if len(normalized_quote) < 8:
                 continue
-            candidate_ids = [chunk_id] if chunk_id in by_id else surviving
+            if chunk_id is not None:
+                # A cited chunk id must be a real retrieved passage. Never remap
+                # a fabricated id onto some other passage.
+                candidate_ids = [chunk_id] if chunk_id in by_id else []
+            else:
+                candidate_ids = surviving
             if any(normalized_quote in passage_norm[candidate] for candidate in candidate_ids):
                 verified_evidence.append(quote)
         if not surviving:
@@ -718,23 +887,42 @@ def _validate_semantic_verdict(raw: Mapping[str, Any],
             status = "partial"
         else:
             status = claimed
-        validated.append({
+        validated_by_id[component_id] = {
+            "component_id": component_id,
             "component": str(item.get("component") or ""),
             "status": status,
             "supporting_chunk_ids": surviving,
             "evidence": verified_evidence,
-        })
+        }
+        order.append(component_id)
 
+    validated = [validated_by_id[component_id] for component_id in order]
+    missing = [component_id for component_id in expected_ids if component_id not in validated_by_id]
+    if missing:
+        issues.append("missing_components:" + ",".join(missing))
     if not validated:
         return {
             "status": "unavailable",
             "components": [],
             "notes": "semantic verifier produced no usable components",
             "fabricated_chunk_ids": sorted(set(fabricated)),
+            "complete": False,
+            "missing_component_ids": missing,
+            "unknown_component_ids": sorted(set(unknown_ids)),
+            "duplicate_component_ids": sorted(set(duplicate_ids)),
+            "issues": issues,
         }
 
+    malformed = any(
+        issue.startswith((
+            "malformed_", "ambiguous_", "unknown_component:",
+            "missing_component_identifier",
+        ))
+        for issue in issues
+    )
+    complete = not missing and not duplicate_ids and not unknown_ids and not malformed
     statuses = [item["status"] for item in validated]
-    if all(status == "supported" for status in statuses):
+    if complete and all(status == "supported" for status in statuses):
         overall = "supported"
     elif any(status in ("supported", "partial") for status in statuses):
         overall = "partial"
@@ -745,7 +933,51 @@ def _validate_semantic_verdict(raw: Mapping[str, Any],
         "components": validated,
         "notes": str(raw.get("notes") or ""),
         "fabricated_chunk_ids": sorted(set(fabricated)),
+        "complete": complete,
+        "missing_component_ids": missing,
+        "unknown_component_ids": sorted(set(unknown_ids)),
+        "duplicate_component_ids": sorted(set(duplicate_ids)),
+        "issues": issues,
     }
+
+
+def _accepted_passages_have_hard_issue(accepted_passages: list[Mapping[str, Any]],
+                                       relevance: Mapping[str, Any]) -> bool:
+    """True when an *accepted* passage carries a condition semantics cannot cure.
+
+    Rejected candidates elsewhere in the pool are irrelevant here: the semantic
+    verifier only ever sees accepted passages, so an unrelated rejected TOC or
+    exercise chunk must not block a legitimate upgrade.
+    """
+    supplementary_ids = {
+        str(item.get("chunk_id") or "")
+        for item in relevance.get("accepted") or []
+        if item.get("supplementary")
+    }
+    accepted_ids = {str(passage.get("chunk_id") or "") for passage in accepted_passages}
+    if accepted_ids and accepted_ids <= supplementary_ids:
+        return True  # exercise-only evidence for a theoretical objective
+    for passage in accepted_passages:
+        if passage.get("provenance") != "document":
+            return True
+        if (passage.get("extraction_metadata") or {}).get("quality_status") == "failed":
+            return True
+        if str(passage.get("source_type") or "") == "toc_entry":
+            return True
+    return False
+
+
+def _semantic_cites_theoretical(semantic: Mapping[str, Any],
+                                theoretical_ids: set[str]) -> bool:
+    """True when at least one supported/partial component cites a theoretical passage."""
+    if not theoretical_ids:
+        return False
+    for component in semantic.get("components") or []:
+        if component.get("status") not in ("supported", "partial"):
+            continue
+        if set(component.get("supporting_chunk_ids") or []) & theoretical_ids:
+            return True
+    return False
 
 
 def assess_objective_support(
@@ -767,9 +999,13 @@ def assess_objective_support(
     * learning-objective support — does it actually teach the objective? (per
       component, optionally confirmed by a semantic verifier)
 
-    The semantic verifier can only *downgrade* the deterministic result: it can
-    never promote a passage the deterministic provenance/relevance gate rejected,
-    and a failing/unavailable verifier fails closed.
+    The semantic verifier can never promote a passage the deterministic
+    provenance/relevance gate rejected, and a failing/unavailable verifier fails
+    closed. It may *downgrade* a deterministic ``verified`` result, and it may
+    *upgrade* a deterministic ``unverified`` result (lexical coverage below the
+    threshold only) to ``semantically_verified`` when every objective component
+    is independently confirmed with validated quotes and no hard rejection
+    exists. An ``insufficient`` relevance result is never upgraded.
     """
     passages = list(passages)
     relevance = verify_source_relevance(
@@ -805,16 +1041,43 @@ def assess_objective_support(
             semantic = _validate_semantic_verdict(raw, accepted_passages, components)
 
     reasons = list(relevance["reasons"])
-    if relevance["status"] == "insufficient":
+    deterministic_status = relevance["status"]
+    semantic_status = semantic["status"]
+    semantic_upgrade = False
+    hard_issue = _accepted_passages_have_hard_issue(accepted_passages, relevance)
+    theoretical_ids = {
+        str(item.get("chunk_id") or "")
+        for item in relevance["accepted"]
+        if not item.get("supplementary")
+    }
+
+    if deterministic_status == "insufficient":
         status = "insufficient"
     elif support_method == "deterministic":
-        status = relevance["status"]
-    elif semantic["status"] == "unavailable":
+        status = deterministic_status
+    elif semantic_status == "unavailable":
         status = "unverified"
         reasons.append("semantic support verification unavailable")
-    elif semantic["status"] == "supported":
-        status = "verified" if relevance["status"] == "verified" else "unverified"
-    elif semantic["status"] == "partial":
+    elif semantic_status == "supported":
+        cites_theoretical = _semantic_cites_theoretical(semantic, theoretical_ids)
+        if not cites_theoretical:
+            status = "unverified"
+            reasons.append("semantic verification cites no theoretical passage")
+        elif deterministic_status == "verified":
+            status = "verified"
+        elif (
+            deterministic_status == "unverified"
+            and semantic.get("complete")
+            and not hard_issue
+            and accepted_passages
+            and extraction_quality["counts"]["failed"] == 0
+        ):
+            status = "semantically_verified"
+            semantic_upgrade = True
+            reasons.append("semantic verification confirmed all objective components")
+        else:
+            status = "unverified"
+    elif semantic_status == "partial":
         status = "unverified"
         reasons.append("learning objective only partially supported")
     else:
@@ -823,6 +1086,9 @@ def assess_objective_support(
 
     return {
         "status": status,
+        "deterministic_status": deterministic_status,
+        "semantic_status": semantic_status,
+        "semantic_upgrade": semantic_upgrade,
         "coverage": relevance["coverage"],
         "theoretical_coverage": relevance["theoretical_coverage"],
         "accepted_chunk_ids": relevance["accepted_chunk_ids"],

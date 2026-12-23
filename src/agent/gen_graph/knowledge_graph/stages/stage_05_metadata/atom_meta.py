@@ -161,9 +161,10 @@ def atom_meta(atom: dict, generate=None, fetch=None, *, retrieve=None,
     atom["source_relevance"] = {
         key: verdict[key]
         for key in (
-            "status", "coverage", "theoretical_coverage", "rejected", "reasons",
-            "components", "semantic", "support_method", "extraction_quality",
-            "snapshot_version",
+            "status", "deterministic_status", "semantic_status", "semantic_upgrade",
+            "coverage", "theoretical_coverage", "accepted_chunk_ids", "rejected",
+            "reasons", "components", "deterministic_components", "semantic",
+            "support_method", "extraction_quality", "snapshot_version",
         )
     }
     atom["rejected_source_chunk_ids"] = [item["chunk_id"] for item in verdict["rejected"]]
