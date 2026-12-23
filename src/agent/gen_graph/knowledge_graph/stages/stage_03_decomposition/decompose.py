@@ -62,13 +62,15 @@ def _cache_key(title: str, depth: int) -> Path:
     return CACHE_DIR / f"{h}.json"
 
 
-def decompose_topic(title: str, summary_hint: str, depth: int, generate=None) -> DecomposeOutput:
+def decompose_topic(title: str, summary_hint: str, depth: int, generate=None,
+                    chunks: Optional[list[dict]] = None) -> DecomposeOutput:
     """Split one topic into 3-7 subtopics. Cached: identical (title, depth) never re-calls the LLM."""
     key = _cache_key(title, depth)
     if key.exists():
         return DecomposeOutput.model_validate_json(key.read_text(encoding="utf-8"))
 
-    chunks = fetch_chunks(title)
+    if chunks is None:
+        chunks = fetch_chunks(title)
     messages = build_decompose_messages(title=title, summary_hint=summary_hint, chunks=chunks, depth=depth)
     out = call_llm(messages=messages, response_model=DecomposeOutput, system=DECOMPOSE_SYSTEM, generate=generate)
 
@@ -79,13 +81,14 @@ def decompose_topic(title: str, summary_hint: str, depth: int, generate=None) ->
 
 # ----------------------------- recursion -----------------------------
 
-def _new_node(title: str, summary: str, parent_tid: Optional[str], depth: int, root: str) -> dict:
+def _new_node(title: str, summary: str, parent_tid: Optional[str], depth: int, root: str,
+              context_chunk_ids: Optional[list[str]] = None) -> dict:
     # Identity is the *path*, not (chapter, title): the same topic can legitimately be
     # emitted under two different parents, and hashing only (root, title) collapsed
     # those into one id — two nodes sharing an identity, aliased edges and self-loops.
     # Roots keep the old (root, title) scheme so existing checkpoints still resume.
     tid = _tid(root, title) if parent_tid is None else _tid(root, parent_tid, title)
-    return {
+    node = {
         "temp_id": tid,
         "title": title,
         "summary": summary,
@@ -96,6 +99,9 @@ def _new_node(title: str, summary: str, parent_tid: Optional[str], depth: int, r
         "needs_review": False,
         "children": [],
     }
+    if context_chunk_ids:
+        node["context_chunk_ids"] = list(context_chunk_ids)
+    return node
 
 
 def expand(node: dict, generate=None, topic_callback=None) -> dict:
@@ -111,7 +117,11 @@ def expand(node: dict, generate=None, topic_callback=None) -> dict:
         node["needs_review"] = True
         return node
 
-    out = decompose_topic(title, node.get("summary", ""), depth, generate=generate)
+    # Keep the chunks the decomposition stage retrieved so the metadata stage can
+    # reuse them instead of discarding that context and searching the title only.
+    chunks = fetch_chunks(title)
+    out = decompose_topic(title, node.get("summary", ""), depth, generate=generate, chunks=chunks)
+    context_chunk_ids = [str(chunk["chunk_id"]) for chunk in chunks if chunk.get("chunk_id")]
 
     seen = {_norm(title)}  # avoid child with same title as parent
     for st in out.subtopics:
@@ -119,7 +129,8 @@ def expand(node: dict, generate=None, topic_callback=None) -> dict:
         if t in seen:
             continue
         seen.add(t)
-        child = _new_node(st.title, st.summary, node["temp_id"], depth + 1, node["root"])
+        child = _new_node(st.title, st.summary, node["temp_id"], depth + 1, node["root"],
+                          context_chunk_ids=context_chunk_ids)
         if st.is_atomic:
             child["is_atomic"] = True
         else:

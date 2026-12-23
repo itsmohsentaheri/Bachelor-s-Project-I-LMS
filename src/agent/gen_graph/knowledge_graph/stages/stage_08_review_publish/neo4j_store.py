@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import os
 import atexit
+import json
 import threading
 from collections import Counter
 from contextlib import contextmanager
@@ -242,6 +243,28 @@ def bind_source_id(session, source_id: str) -> Optional[int]:
     return None if record is None else int(record["version"])
 
 
+def referenced_chunk_ids(session, *, exclude_version: Optional[int] = None,
+                         source_id: Optional[str] = None) -> set[str]:
+    """Chunk ids still referenced by other frozen graph versions.
+
+    Used by chunk-store cleanup to avoid removing data an active graph version
+    still points at.
+    """
+    records = session.run(
+        """
+        MATCH (g:GraphVersion {status: 'frozen'})
+        WHERE ($source_id IS NULL OR g.source_id = $source_id)
+          AND ($exclude_version IS NULL OR g.version <> $exclude_version)
+        MATCH (a:Atom {graph_version: g.version})
+        UNWIND coalesce(a.source_ref, []) AS chunk_id
+        RETURN DISTINCT chunk_id
+        """,
+        exclude_version=exclude_version,
+        source_id=source_id,
+    )
+    return {str(record["chunk_id"]) for record in records if record.get("chunk_id")}
+
+
 def linear_atoms(session, version: int) -> list[dict]:
     """Atoms of one version in table-of-contents order.
 
@@ -259,6 +282,11 @@ def linear_atoms(session, version: int) -> list[dict]:
                a.estimated_time_min AS estimated_time_min,
                a.parent_topic AS root,
                a.source_ref AS source_chunk_ids,
+               a.source_passages AS source_passages,
+               a.source_coverage AS source_coverage,
+               a.source_relevance AS source_relevance,
+               a.rejected_source_chunk_ids AS rejected_source_chunk_ids,
+               a.source_snapshot_version AS source_snapshot_version,
                a.needs_review AS needs_review,
                a.toc_order AS toc_order
         ORDER BY coalesce(a.toc_order, 2147483647), a.title
@@ -271,6 +299,21 @@ def linear_atoms(session, version: int) -> list[dict]:
         atom["temp_id"] = atom.get("node_id") or ""
         atom["is_atomic"] = True
         atom["source_chunk_ids"] = list(atom.get("source_chunk_ids") or [])
+        raw_passages = atom.get("source_passages")
+        if isinstance(raw_passages, str):
+            try:
+                raw_passages = json.loads(raw_passages) if raw_passages.strip() else []
+            except ValueError:
+                raw_passages = []
+        atom["source_passages"] = raw_passages if isinstance(raw_passages, list) else []
+        raw_relevance = atom.get("source_relevance")
+        if isinstance(raw_relevance, str):
+            try:
+                raw_relevance = json.loads(raw_relevance) if raw_relevance.strip() else {}
+            except ValueError:
+                raw_relevance = {}
+        atom["source_relevance"] = raw_relevance if isinstance(raw_relevance, dict) else {}
+        atom["rejected_source_chunk_ids"] = list(atom.get("rejected_source_chunk_ids") or [])
         atoms.append(atom)
     return atoms
 
@@ -435,6 +478,11 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
             n.needs_review = a.needs_review,
             n.misconceptions = a.misconceptions,
             n.source_ref = a.source_ref,
+            n.source_passages = a.source_passages,
+            n.source_coverage = a.source_coverage,
+            n.source_relevance = a.source_relevance,
+            n.rejected_source_chunk_ids = a.rejected_source_chunk_ids,
+            n.source_snapshot_version = a.source_snapshot_version,
             n.parent_topic = a.parent_topic,
             n.toc_order = a.toc_order
         WITH n

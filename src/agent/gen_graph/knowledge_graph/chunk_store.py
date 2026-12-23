@@ -73,6 +73,29 @@ def chunk_path(source_id: str) -> Path:
     return store_dir() / f"{source_id}.csv"
 
 
+def archive_dir() -> Path:
+    """Durable archive for chunks removed from the active store.
+
+    Defaults to ``<store_dir>/archive`` (overridable with ``CHUNK_ARCHIVE_DIR``).
+    Reads fall back to this directory so a cleaned-up document can still be
+    regenerated or inspected.
+    """
+    override = (os.environ.get("CHUNK_ARCHIVE_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    return store_dir() / "archive"
+
+
+def archive_path(source_id: str) -> Path:
+    if not isinstance(source_id, str) or not _SOURCE_ID_RE.fullmatch(source_id):
+        raise ValueError("A chunk source id must be 1-80 letters, digits, '_' or '-'.")
+    return archive_dir() / f"{source_id}.csv"
+
+
+def _document_dirs() -> list[Path]:
+    return [directory for directory in (store_dir(), archive_dir()) if directory.is_dir()]
+
+
 def _encode_embedding(vector: Any) -> str:
     if vector is None:
         return ""
@@ -224,6 +247,10 @@ def load_chunks(source_id: str) -> list[dict[str, Any]]:
     chunks. The parsed rows are cached until the file's mtime or size changes.
     """
     path = chunk_path(source_id)
+    if not path.exists():
+        archived = archive_path(source_id)
+        if archived.exists():
+            path = archived
     try:
         stat = path.stat()
     except FileNotFoundError:
@@ -295,14 +322,12 @@ def all_chunk_ids(source_id: str | None = None) -> set[str]:
     if source_id is not None:
         return {row["chunk_id"] for row in load_chunks(source_id)}
     ids: set[str] = set()
-    directory = store_dir()
-    if not directory.is_dir():
-        return ids
-    for path in directory.glob("*.csv"):
-        try:
-            ids.update(row["chunk_id"] for row in load_chunks(path.stem))
-        except ChunkStoreError:
-            continue
+    for directory in _document_dirs():
+        for path in directory.glob("*.csv"):
+            try:
+                ids.update(row["chunk_id"] for row in load_chunks(path.stem))
+            except ChunkStoreError:
+                continue
     return ids
 
 
@@ -351,15 +376,13 @@ def search_all(vector: list[float], limit: int = 5, source_id: str | None = None
         return search(source_id, vector, limit)
     if not isinstance(vector, list) or not vector:
         raise ValueError("A non-empty query embedding is required.")
-    directory = store_dir()
-    if not directory.is_dir():
-        return []
     rows: list[dict[str, Any]] = []
-    for path in directory.glob("*.csv"):
-        try:
-            rows.extend(load_chunks(path.stem))
-        except ChunkStoreError:
-            continue
+    for directory in _document_dirs():
+        for path in directory.glob("*.csv"):
+            try:
+                rows.extend(load_chunks(path.stem))
+            except ChunkStoreError:
+                continue
     return _rank(rows, vector, limit)
 
 
@@ -401,11 +424,13 @@ def export_database_to_csv(database_url: str | None = None) -> dict[str, int]:
 
 
 def _iter_store_documents() -> Iterator[tuple[str, int]]:
-    directory = store_dir()
-    if not directory.is_dir():
-        return
-    for path in sorted(directory.glob("*.csv")):
-        yield path.stem, len(load_chunks(path.stem))
+    seen: set[str] = set()
+    for directory in _document_dirs():
+        for path in sorted(directory.glob("*.csv")):
+            if path.stem in seen:
+                continue
+            seen.add(path.stem)
+            yield path.stem, len(load_chunks(path.stem))
 
 
 if __name__ == "__main__":

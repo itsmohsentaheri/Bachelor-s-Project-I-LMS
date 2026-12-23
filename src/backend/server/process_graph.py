@@ -218,6 +218,26 @@ def _preflight_neo4j() -> None:
     print("= neo4j ok: graph store reachable", flush=True)
 
 
+def _cleanup_chunk_store(session, source_id: str, atoms: list[dict], version: int,
+                         neo4j_store) -> dict:
+    """Make the temporary chunk CSV eligible for cleanup after a verified publish."""
+    from knowledge_graph import chunk_lifecycle
+
+    try:
+        other_ids = neo4j_store.referenced_chunk_ids(
+            session, exclude_version=version, source_id=source_id)
+    except Exception as exc:
+        _write_log(f"Chunk store cleanup skipped: could not verify other graph versions ({_short(exc)})")
+        return {"status": "skipped", "reasons": ["could not verify other graph versions"]}
+    result = chunk_lifecycle.cleanup_chunks(
+        source_id, atoms=atoms, graph_version=version, persisted=True,
+        other_active_chunk_ids=other_ids,
+    )
+    _write_log(f"Chunk store cleanup: {result.get('status')} "
+               f"({'; '.join(result.get('reasons') or [])})")
+    return result
+
+
 # ----------------------------- build the graph -----------------------------
 
 def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
@@ -365,8 +385,35 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     def db_fetch(query: str, k: int = 8) -> list[dict]:
         qvec = _timed_call("Embedding graph retrieval query", vector_search.embed, query)
         rows = _timed_call("Searching this PDF's CSV chunk store", chunk_store.search, source_id, qvec, k)
-        return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"]}
+        return [{"chunk_id": row["chunk_id"], "page": row["page_number"],
+                 "page_number": row["page_number"], "text": row["content"],
+                 "provenance": row.get("provenance", "document")}
                 for row in rows]
+
+    def db_fetch_by_ids(chunk_ids: list[str]) -> list[dict]:
+        rows = chunk_store.fetch(source_id, chunk_ids)
+        return [{"chunk_id": row["chunk_id"], "page": row["page_number"],
+                 "page_number": row["page_number"], "text": row["content"],
+                 "provenance": row.get("provenance", "document")}
+                for row in rows]
+
+    def all_document_chunks() -> list[dict]:
+        return [{"chunk_id": row["chunk_id"], "page": row["page_number"],
+                 "page_number": row["page_number"], "text": row["content"],
+                 "provenance": row.get("provenance", "document")}
+                for row in chunk_store.load_chunks(source_id)]
+
+    from knowledge_graph.stages.stage_05_metadata.source_retrieval import hybrid_retrieve
+
+    def retrieve_atom_sources(atom: dict) -> list[dict]:
+        return hybrid_retrieve(
+            atom,
+            search=lambda query, k: db_fetch(query, k),
+            all_chunks=all_document_chunks(),
+            fetch_by_ids=db_fetch_by_ids,
+            k=8,
+            expand_neighbors=True,
+        )
 
     decompose.fetch_chunks = db_fetch
     atom_meta.fetch_chunks = db_fetch
@@ -408,10 +455,25 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     else:
         _progress("Finding prerequisites", 77, "Reusing saved prerequisite relationships.")
     _stage("Adding topic details")
-    if not stage_complete("metadata") or not atoms_path.exists():
+    def _atoms_have_sources(path: Path) -> bool:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return bool(data) and all(
+            atom.get("source_passages") or atom.get("source_coverage")
+            for atom in data
+        )
+
+    if not stage_complete("metadata") or not atoms_path.exists() or not _atoms_have_sources(atoms_path):
         _progress("Adding topic details", 78, "Writing learning objectives and source references for each topic.")
         _tree, n_flagged = atom_meta.run(
             fetch=lambda query: db_fetch(query),
+            retrieve=retrieve_atom_sources,
+            fetch_by_ids=db_fetch_by_ids,
+            document_id=source_id,
+            corpus_chunks=all_document_chunks(),
+            reannotate_missing_sources=True,
             tree_path=tree_path,
             atoms_path=atoms_path,
         )
@@ -472,6 +534,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                     source_id=source_id, mode="linear",
                 )
                 mark_stage_complete("neo4j_linear")
+                _cleanup_chunk_store(session, source_id, unique_atoms, version, neo4j_store)
                 _progress(
                     "Storing linear course in Neo4j",
                     99,
@@ -571,6 +634,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                 "Writing prerequisite candidates to Neo4j", neo4j_store.store_candidate_edges,
                 session, node_rows, edge_rows, version,
             )
+            _cleanup_chunk_store(session, source_id, unique_atoms, version, neo4j_store)
         mark_stage_complete("neo4j_linear_graph")
         print(f"= stored linear graph in Neo4j: graph version {version} "
               f"({published['n_nodes']} atoms, {len(edge_rows)} prerequisite candidates, "

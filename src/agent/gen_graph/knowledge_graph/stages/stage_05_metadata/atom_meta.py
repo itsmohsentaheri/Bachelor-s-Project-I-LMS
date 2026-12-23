@@ -1,15 +1,23 @@
 """Phase 4: metadata for every atomic node (learning objective, time, difficulty,
-misconceptions, source chunks).
+misconceptions, and self-contained source snapshots).
 
-For each atom we retrieve the relevant textbook chunks (vector search), make ONE
-``call_llm(..., AtomMetadata)`` and attach the result to the node. The spec is strict
-about provenance: any ``chunk_id`` the model returns that is not among the retrieved
-(= database) chunks is rejected in code, never trusted from the model. If nothing the
-model cites survives that check, the atom keeps no metadata and is flagged
-``needs_review`` for the human pass (Phase 7) instead of silently inventing grounding.
+For each atom we retrieve candidate textbook chunks using the atom's full context
+(title + decomposition summary + learning objective + concept terms + formulas),
+make ONE ``call_llm(..., AtomMetadata)`` and attach the result to the node.
 
-Raw LLM outputs are cached per (atom, chunk set) so an interrupted run never pays
-twice, and the enriched tree is checkpointed after every root.
+Provenance and relevance are checked separately in code:
+
+* provenance — any ``chunk_id`` the model returns that was not among the retrieved
+  chunks is rejected;
+* relevance — the selected chunks must actually support the atom's objective
+  (``atom_sources.verify_source_relevance``), otherwise the atom is retained but
+  explicitly marked ``source_coverage = insufficient/unverified``.
+
+The complete chunk text (not an 800-character excerpt) is copied into
+``atom["source_passages"]`` so the atom is self-contained at runtime.
+
+Raw LLM outputs are cached per (atom context, chunk set) so an interrupted run
+never pays twice, and the enriched tree is checkpointed after every root.
 """
 from __future__ import annotations
 
@@ -28,6 +36,11 @@ from knowledge_graph.stages.stage_03_decomposition.decompose import (
     load_checkpoint,
     save_checkpoint,
 )
+from knowledge_graph.atom_sources import (
+    build_source_passages,
+    verify_source_relevance,
+)
+from knowledge_graph.stages.stage_05_metadata.source_retrieval import build_atom_query
 from .atom_meta_prompts import ATOM_META_SYSTEM, build_atom_meta_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import AtomMetadata
@@ -45,17 +58,63 @@ def _worker_count() -> int:
 # ----------------------------- LLM + cache -----------------------------
 
 def _cache_key(atom: dict, chunks: list[dict]) -> Path:
-    """Cache key covers the atom title AND the retrieved chunk set: re-embedding or a
-    changed retrieval must not reuse a stale metadata verdict."""
+    """Cache key covers the atom context AND the retrieved chunk set: re-embedding,
+    a changed summary, or a changed retrieval must not reuse a stale verdict."""
     chunk_ids = sorted(str(c["chunk_id"]) for c in chunks)
-    h = hashlib.sha256("\x1f".join([_norm(atom["title"]), *chunk_ids]).encode()).hexdigest()
+    context = "\x1e".join([
+        _norm(atom.get("title") or ""),
+        _norm(atom.get("summary") or ""),
+        _norm(atom.get("learning_objective") or ""),
+    ])
+    h = hashlib.sha256("\x1f".join([context, *chunk_ids]).encode()).hexdigest()
     return CACHE_DIR / f"atommeta_{h}.json"
 
 
-def atom_meta(atom: dict, generate=None, fetch=None) -> Optional[AtomMetadata]:
+def _select_chunks(atom: dict, fetch, retrieve, fetch_by_ids) -> list[dict]:
+    if retrieve is not None:
+        chunks = retrieve(atom) or []
+    else:
+        chunks = (fetch or fetch_chunks)(build_atom_query(atom)) or []
+    if fetch_by_ids is not None:
+        context_ids = [str(cid) for cid in (atom.get("context_chunk_ids") or []) if cid]
+        if context_ids:
+            try:
+                chunks = [*(fetch_by_ids(context_ids) or []), *chunks]
+            except Exception:
+                pass
+    seen: set[str] = set()
+    unique: list[dict] = []
+    for chunk in chunks:
+        chunk_id = str(chunk.get("chunk_id") or "")
+        if chunk_id and chunk_id in seen:
+            continue
+        if chunk_id:
+            seen.add(chunk_id)
+        unique.append(chunk)
+    return unique
+
+
+def _sort_by_document_order(chunks: list[dict]) -> list[dict]:
+    def key(chunk: dict):
+        page = chunk.get("page_number")
+        if page is None:
+            page = chunk.get("page")
+        try:
+            page_key = int(page)
+        except (TypeError, ValueError):
+            page_key = 1 << 30
+        return (page_key, str(chunk.get("chunk_id") or ""))
+
+    return sorted(chunks, key=key)
+
+
+def atom_meta(atom: dict, generate=None, fetch=None, *, retrieve=None,
+              fetch_by_ids=None, document_id: str | None = None,
+              corpus_chunks: list[dict] | None = None,
+              verify_fn=None) -> Optional[AtomMetadata]:
     """Metadata for one atom, cached. Returns None (and flags the atom) when the model
     cites no valid database chunk: metadata without provenance is worthless."""
-    chunks = (fetch or fetch_chunks)(atom["title"])
+    chunks = _select_chunks(atom, fetch, retrieve, fetch_by_ids)
     key = _cache_key(atom, chunks)
     if key.exists():
         out = AtomMetadata.model_validate_json(key.read_text(encoding="utf-8"))
@@ -77,7 +136,33 @@ def atom_meta(atom: dict, generate=None, fetch=None) -> Optional[AtomMetadata]:
     atom["difficulty_weight"] = out.difficulty_weight
     atom["type"] = out.type
     atom["common_misconceptions"] = [m.model_dump() for m in out.common_misconceptions]
-    atom["source_chunk_ids"] = out.source_chunk_ids
+
+    by_id = {str(chunk["chunk_id"]): chunk for chunk in chunks}
+    selected = [by_id[cid] for cid in out.source_chunk_ids if cid in by_id]
+    selected = _sort_by_document_order(selected)
+    passages = build_source_passages(selected, document_id)
+
+    corpus_texts = None
+    if corpus_chunks:
+        corpus_texts = [str(chunk.get("text") or chunk.get("content") or "") for chunk in corpus_chunks]
+    elif chunks:
+        corpus_texts = [str(chunk.get("text") or chunk.get("content") or "") for chunk in chunks]
+
+    verdict = verify_source_relevance(atom, passages, corpus_texts=corpus_texts, verify_fn=verify_fn)
+    accepted_ids = set(verdict["accepted_chunk_ids"])
+    accepted_passages = [p for p in passages if p["chunk_id"] in accepted_ids]
+
+    atom["source_chunk_ids"] = [p["chunk_id"] for p in accepted_passages]
+    atom["source_passages"] = accepted_passages
+    atom["source_coverage"] = verdict["status"]
+    atom["source_relevance"] = {
+        key: verdict[key]
+        for key in ("status", "coverage", "theoretical_coverage", "rejected", "reasons", "snapshot_version")
+    }
+    atom["rejected_source_chunk_ids"] = [item["chunk_id"] for item in verdict["rejected"]]
+    out.source_chunk_ids = atom["source_chunk_ids"]
+    if verdict["status"] == "insufficient":
+        atom["needs_review"] = True
     return out
 
 
@@ -96,7 +181,10 @@ def load_atoms(path: Path = ATOMS_PATH) -> Optional[list[dict]]:
 
 # ----------------------------- entry point -----------------------------
 
-def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path: Path = ATOMS_PATH) -> tuple[list[dict], int]:
+def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path: Path = ATOMS_PATH,
+        *, retrieve=None, fetch_by_ids=None, document_id: str | None = None,
+        corpus_chunks: list[dict] | None = None, verify_fn=None,
+        reannotate_missing_sources: bool = False) -> tuple[list[dict], int]:
     """Fill metadata for every atom in the checkpointed tree.
 
     Already-annotated atoms are skipped, results are checkpointed after every root, and
@@ -112,12 +200,26 @@ def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path
     workers = _worker_count()
     for root in tree:
         root_atoms = list(iter_atoms([root]))
-        pending = [atom for atom in root_atoms if not atom.get("learning_objective")]
+        pending = [
+            atom for atom in root_atoms
+            if not atom.get("learning_objective")
+            or (reannotate_missing_sources and not atom.get("source_passages"))
+        ]
         if workers == 1 or len(pending) < 2:
-            results = [atom_meta(atom, generate=generate, fetch=fetch) for atom in pending]
+            results = [
+                atom_meta(atom, generate=generate, fetch=fetch, retrieve=retrieve,
+                          fetch_by_ids=fetch_by_ids, document_id=document_id,
+                          corpus_chunks=corpus_chunks, verify_fn=verify_fn)
+                for atom in pending
+            ]
         else:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(atom_meta, atom, generate, fetch) for atom in pending]
+                futures = [
+                    pool.submit(atom_meta, atom, generate, fetch, retrieve=retrieve,
+                                fetch_by_ids=fetch_by_ids, document_id=document_id,
+                                corpus_chunks=corpus_chunks, verify_fn=verify_fn)
+                    for atom in pending
+                ]
                 results = [future.result() for future in as_completed(futures)]
         n_flagged += sum(result is None for result in results)
         save_checkpoint(tree, tree_path)
