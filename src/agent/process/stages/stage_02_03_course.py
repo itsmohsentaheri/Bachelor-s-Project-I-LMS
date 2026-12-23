@@ -911,7 +911,13 @@ def _embedded_source_chunks(topic: dict) -> list[dict]:
         if chunk_id:
             seen_ids.add(chunk_id)
         seen_content.add(content_key)
-        result.append({"chunk_id": chunk_id, "page": page, "text": text, "provenance": "document"})
+        result.append({
+            "chunk_id": chunk_id,
+            "page": page,
+            "text": text,
+            "provenance": "document",
+            "extraction_metadata": passage.get("extraction_metadata"),
+        })
     return result
 
 
@@ -924,6 +930,16 @@ def _source(document_id: str, topic: dict) -> str:
                 "Atom %s has embedded source metadata but no valid document passages.",
                 topic.get("node_id"),
             )
+        else:
+            degraded = [
+                chunk["chunk_id"] for chunk in chunks
+                if (chunk.get("extraction_metadata") or {}).get("quality_status") in ("degraded", "failed")
+            ]
+            if degraded:
+                _LOGGER.warning(
+                    "Atom %s uses %d passage(s) with degraded extraction quality: %s",
+                    topic.get("node_id"), len(degraded), degraded,
+                )
         return "\n\n".join(f"[Page {chunk['page']}] {chunk['text']}" for chunk in chunks)[:22000]
     return _legacy_source(document_id, topic)
 

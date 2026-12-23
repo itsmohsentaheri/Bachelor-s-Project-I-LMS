@@ -219,6 +219,13 @@ def check_gate(atoms: list[dict], edges: list[dict],
                 errors.append(f"{tid}: source_chunk_ids do not match source_passages")
             if not any(passage.get("provenance") == "document" for passage in passages):
                 errors.append(f"{tid}: source_passages contain no document evidence")
+            degraded = [
+                passage.get("chunk_id")
+                for passage in passages
+                if (passage.get("extraction_metadata") or {}).get("quality_status") in ("degraded", "failed")
+            ]
+            if degraded:
+                warnings.append(f"{tid}: degraded extraction quality in {len(degraded)} passage(s)")
         elif not a.get("source_chunk_ids"):
             if coverage == "insufficient" and a.get("needs_review"):
                 warnings.append(f"{tid}: retained with insufficient source coverage")

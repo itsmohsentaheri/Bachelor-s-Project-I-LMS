@@ -86,11 +86,16 @@ def test_tampered_text_fails_validation():
     assert any("content_hash mismatch" in error for error in errors)
 
 
-def test_extraction_metadata_flags_unreliable_text():
-    metadata = extraction_metadata("good text " * 20)
-    assert metadata["quality_status"] == "ok"
-    corrupted = extraction_metadata("\ufffd" * 10 + "text")
-    assert corrupted["quality_status"] == "unreliable"
+def test_extraction_metadata_distinguishes_ok_degraded_failed_unknown():
+    # Text-only fallback (no PDF ToUnicode signal) must not claim success.
+    assert extraction_metadata("good text " * 20)["quality_status"] == "unknown"
+    # A clean ToUnicode signal makes the passage "ok".
+    assert extraction_metadata("good text " * 20, unmapped_glyph_ratio=0.0)["quality_status"] == "ok"
+    # Incomplete ToUnicode mapping flags degraded extraction even with no
+    # invalid characters at all.
+    assert extraction_metadata("good text " * 20, unmapped_glyph_ratio=0.2)["quality_status"] == "degraded"
+    # Replacement characters are a hard failure.
+    assert extraction_metadata("\ufffd" * 10 + "text")["quality_status"] == "failed"
 
 
 def test_source_type_classification_is_evidence_based():

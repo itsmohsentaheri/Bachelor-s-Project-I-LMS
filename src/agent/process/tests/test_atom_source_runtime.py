@@ -91,6 +91,15 @@ def test_onboarding_excerpts_prefer_embedded_sources():
     assert [excerpt["page"] for excerpt in excerpts] == ["85", "86"]
 
 
+def test_degraded_extraction_is_surfaced_in_runtime_source(caplog):
+    topic = embedded_topic()
+    topic["source_passages"][0]["extraction_metadata"] = {"quality_status": "degraded"}
+    with caplog.at_level(logging.WARNING, logger=course.__name__):
+        source = course._source(DOC, topic)
+    assert "[Page 85]" in source
+    assert any("degraded extraction quality" in record.message for record in caplog.records)
+
+
 def test_quiz_generation_uses_embedded_sources(tmp_path, monkeypatch):
     import agent_tools
 

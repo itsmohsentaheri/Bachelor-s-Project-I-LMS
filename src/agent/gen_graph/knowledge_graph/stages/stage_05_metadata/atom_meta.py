@@ -10,8 +10,9 @@ Provenance and relevance are checked separately in code:
 * provenance — any ``chunk_id`` the model returns that was not among the retrieved
   chunks is rejected;
 * relevance — the selected chunks must actually support the atom's objective
-  (``atom_sources.verify_source_relevance``), otherwise the atom is retained but
-  explicitly marked ``source_coverage = insufficient/unverified``.
+  (``atom_sources.assess_objective_support``: deterministic retrieval relevance
+  plus an optional semantic per-component support check), otherwise the atom is
+  retained but explicitly marked ``source_coverage = insufficient/unverified``.
 
 The complete chunk text (not an 800-character excerpt) is copied into
 ``atom["source_passages"]`` so the atom is self-contained at runtime.
@@ -37,8 +38,8 @@ from knowledge_graph.stages.stage_03_decomposition.decompose import (
     save_checkpoint,
 )
 from knowledge_graph.atom_sources import (
+    assess_objective_support,
     build_source_passages,
-    verify_source_relevance,
 )
 from knowledge_graph.stages.stage_05_metadata.source_retrieval import build_atom_query
 from .atom_meta_prompts import ATOM_META_SYSTEM, build_atom_meta_messages
@@ -111,7 +112,7 @@ def _sort_by_document_order(chunks: list[dict]) -> list[dict]:
 def atom_meta(atom: dict, generate=None, fetch=None, *, retrieve=None,
               fetch_by_ids=None, document_id: str | None = None,
               corpus_chunks: list[dict] | None = None,
-              verify_fn=None) -> Optional[AtomMetadata]:
+              semantic_verifier=None) -> Optional[AtomMetadata]:
     """Metadata for one atom, cached. Returns None (and flags the atom) when the model
     cites no valid database chunk: metadata without provenance is worthless."""
     chunks = _select_chunks(atom, fetch, retrieve, fetch_by_ids)
@@ -148,7 +149,9 @@ def atom_meta(atom: dict, generate=None, fetch=None, *, retrieve=None,
     elif chunks:
         corpus_texts = [str(chunk.get("text") or chunk.get("content") or "") for chunk in chunks]
 
-    verdict = verify_source_relevance(atom, passages, corpus_texts=corpus_texts, verify_fn=verify_fn)
+    verdict = assess_objective_support(
+        atom, passages, corpus_texts=corpus_texts, semantic_verifier=semantic_verifier,
+    )
     accepted_ids = set(verdict["accepted_chunk_ids"])
     accepted_passages = [p for p in passages if p["chunk_id"] in accepted_ids]
 
@@ -157,7 +160,11 @@ def atom_meta(atom: dict, generate=None, fetch=None, *, retrieve=None,
     atom["source_coverage"] = verdict["status"]
     atom["source_relevance"] = {
         key: verdict[key]
-        for key in ("status", "coverage", "theoretical_coverage", "rejected", "reasons", "snapshot_version")
+        for key in (
+            "status", "coverage", "theoretical_coverage", "rejected", "reasons",
+            "components", "semantic", "support_method", "extraction_quality",
+            "snapshot_version",
+        )
     }
     atom["rejected_source_chunk_ids"] = [item["chunk_id"] for item in verdict["rejected"]]
     out.source_chunk_ids = atom["source_chunk_ids"]
@@ -183,7 +190,7 @@ def load_atoms(path: Path = ATOMS_PATH) -> Optional[list[dict]]:
 
 def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path: Path = ATOMS_PATH,
         *, retrieve=None, fetch_by_ids=None, document_id: str | None = None,
-        corpus_chunks: list[dict] | None = None, verify_fn=None,
+        corpus_chunks: list[dict] | None = None, semantic_verifier=None,
         reannotate_missing_sources: bool = False) -> tuple[list[dict], int]:
     """Fill metadata for every atom in the checkpointed tree.
 
@@ -209,7 +216,7 @@ def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path
             results = [
                 atom_meta(atom, generate=generate, fetch=fetch, retrieve=retrieve,
                           fetch_by_ids=fetch_by_ids, document_id=document_id,
-                          corpus_chunks=corpus_chunks, verify_fn=verify_fn)
+                          corpus_chunks=corpus_chunks, semantic_verifier=semantic_verifier)
                 for atom in pending
             ]
         else:
@@ -217,7 +224,7 @@ def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path
                 futures = [
                     pool.submit(atom_meta, atom, generate, fetch, retrieve=retrieve,
                                 fetch_by_ids=fetch_by_ids, document_id=document_id,
-                                corpus_chunks=corpus_chunks, verify_fn=verify_fn)
+                                corpus_chunks=corpus_chunks, semantic_verifier=semantic_verifier)
                     for atom in pending
                 ]
                 results = [future.result() for future in as_completed(futures)]

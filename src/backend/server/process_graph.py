@@ -357,6 +357,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     from knowledge_graph.stages.stage_03_decomposition import decompose
     from knowledge_graph.stages.stage_04_prerequisites import prereqs
     from knowledge_graph.stages.stage_05_metadata import atom_meta
+    from knowledge_graph.source_support import make_semantic_verifier
     from knowledge_graph.stages.stage_06_cross_branch import cross_branch
     from knowledge_graph.stages.stage_07_validation import validate
     from knowledge_graph.stages.stage_08_review_publish import freeze, neo4j_store, review
@@ -382,26 +383,29 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     # with the real embedding model, exactly like the CLI pipeline
     # (vector_search.search minus the per-query print noise). atom_meta imports
     # fetch_chunks by value, so both module globals must be patched.
+    def _row_to_chunk(row: dict) -> dict:
+        return {
+            "chunk_id": row["chunk_id"],
+            "page": row["page_number"],
+            "page_number": row["page_number"],
+            "page_index": row.get("page_index"),
+            "printed_page_number": row.get("printed_page_number"),
+            "text": row["content"],
+            "provenance": row.get("provenance", "document"),
+            "extraction_metadata": row.get("extraction_metadata"),
+        }
+
     def db_fetch(query: str, k: int = 8) -> list[dict]:
         qvec = _timed_call("Embedding graph retrieval query", vector_search.embed, query)
         rows = _timed_call("Searching this PDF's CSV chunk store", chunk_store.search, source_id, qvec, k)
-        return [{"chunk_id": row["chunk_id"], "page": row["page_number"],
-                 "page_number": row["page_number"], "text": row["content"],
-                 "provenance": row.get("provenance", "document")}
-                for row in rows]
+        return [_row_to_chunk(row) for row in rows]
 
     def db_fetch_by_ids(chunk_ids: list[str]) -> list[dict]:
         rows = chunk_store.fetch(source_id, chunk_ids)
-        return [{"chunk_id": row["chunk_id"], "page": row["page_number"],
-                 "page_number": row["page_number"], "text": row["content"],
-                 "provenance": row.get("provenance", "document")}
-                for row in rows]
+        return [_row_to_chunk(row) for row in rows]
 
     def all_document_chunks() -> list[dict]:
-        return [{"chunk_id": row["chunk_id"], "page": row["page_number"],
-                 "page_number": row["page_number"], "text": row["content"],
-                 "provenance": row.get("provenance", "document")}
-                for row in chunk_store.load_chunks(source_id)]
+        return [_row_to_chunk(row) for row in chunk_store.load_chunks(source_id)]
 
     from knowledge_graph.stages.stage_05_metadata.source_retrieval import hybrid_retrieve
 
@@ -473,6 +477,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             fetch_by_ids=db_fetch_by_ids,
             document_id=source_id,
             corpus_chunks=all_document_chunks(),
+            semantic_verifier=make_semantic_verifier(),
             reannotate_missing_sources=True,
             tree_path=tree_path,
             atoms_path=atoms_path,
