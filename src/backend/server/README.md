@@ -21,6 +21,8 @@ Requirements are Node.js and Python 3.12 or newer. From the repository root, ins
 
 Uploaded chunks are stored as CSV under `.chunk_store/` by default (override with `CHUNK_STORE_DIR`). Original uploads and generated files are persisted through the `chat_files` PostgreSQL table. Neo4j stores versioned course graphs. Resumable pipeline work is isolated under `.graph_jobs/`; graph imports are exported under `.graph_imports/`; per-chat learner state is under `.agent_chats/`.
 
+Learner chat, onboarding, interactive lesson and assessment requests and responses are recorded in `.local_data/learning_history.sqlite3`, in the `learning_activity` table. Records include the chat and document IDs, action, submitted messages or answers, and available question, atom, chapter and lesson context. Assessment starts retain their questions even after the active test is removed; submission records retain the pre-submission context. This is local server data and should be backed up and protected as sensitive learner information. Existing interactions that were not saved cannot be reconstructed.
+
 ## API surface
 
 - `POST /api/process` processes a PDF; `GET /api/progress?id=...` reads its in-memory job state.

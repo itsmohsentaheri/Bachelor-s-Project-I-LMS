@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import contextlib
+import io
 import os
 import re
 import sys
@@ -78,6 +80,34 @@ def _main() -> None:
         set_document_language(detect_language(chunk.get("content", "") for chunk in chunks))
     else:
         set_document_language(None)
+    tracked = action in ("quiz_generate", "quiz_submit", "final_quiz_generate", "final_quiz_submit",
+                         "atom_test", "atom_submit", "socratic_test", "socratic_reply",
+                         "chapter_quiz", "chapter_submit", "placement_start", "placement_submit",
+                         "placement_nodes_start", "placement_nodes_submit", "onboarding_start", "onboarding_reply",
+                         "onboarding_build", "teach", "teach_unit", "teaching_plan", "expand_atom",
+                         "interactive_start", "interactive_continue", "interactive_answer", "interactive_clarify") or action is None
+    chat_id = request.get("chat_id")
+    if tracked:
+        if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
+            raise ValueError("A valid chat id is required for the learning record.")
+        import learning_history
+        activity_id = learning_history.begin(request)
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                _dispatch(request, authorized, document_id)
+            response = json.loads(output.getvalue())
+            learning_history.finish(activity_id, request, response)
+        except Exception as exc:
+            learning_history.finish(activity_id, request, error=exc)
+            raise
+        print(json.dumps(response, ensure_ascii=False))
+        return
+    _dispatch(request, authorized, document_id)
+
+
+def _dispatch(request, authorized, document_id):
+    action = request.get("action")
     if action == 'outline':
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
