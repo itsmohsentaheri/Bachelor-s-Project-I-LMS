@@ -14,8 +14,26 @@ Code then performs two independent checks:
 * **Relevance** — `knowledge_graph/atom_sources.py` verifies that the selected
   passages actually support the atom's concept and objective. TOC entries are never
   evidence; exercise-only passages cannot be the sole evidence for a theoretical
-  objective. Atoms whose coverage cannot be established are retained but marked
-  `source_coverage = insufficient/unverified`.
+  objective.
+
+The final `source_coverage` status is one of `verified`, `semantically_verified`,
+`unverified`, or `insufficient`:
+
+* **`verified`** — deterministic provenance and relevance checks confirm sufficient
+  coverage of the objective.
+* **`semantically_verified`** — deterministic relevance was `unverified` (lexical /
+  theoretical coverage below threshold) but no hard rejection applies, and a semantic
+  verifier independently confirmed every required objective component against valid
+  retrieved passages with verbatim supporting quotes. Deterministic provenance,
+  relevance, and extraction-quality gates are never bypassed.
+* **`unverified`** — relevant passages were accepted but evidence sufficiency could
+  not be established.
+* **`insufficient`** — coverage could not be established; the atom is retained but
+  flagged for review.
+
+The deterministic status, semantic status, and upgrade flag are preserved separately
+in `atom["source_relevance"]` (`deterministic_status`, `semantic_status`,
+`semantic_upgrade`) alongside component-level support results.
 
 **Self-contained snapshots:** the complete chunk text (not an excerpt) is copied into
 `atom["source_passages"]` with chunk ID, document ID, real page number, provenance,
