@@ -1008,6 +1008,201 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertEqual(result["progress"]["units_total"], 3)
         self.assertEqual(result["progress"]["units_complete"], 2)
 
+    def test_source_deduplicates_same_content_and_normalizes_persian_pages(self):
+        first = {"chunk_id": "first", "provenance": "document", "page": "۱۲", "text": "متن فارسی"}
+        duplicate = {"chunk_id": "second", "provenance": "document", "page": "12", "text": "متن فارسی"}
+        with patch.object(course, "_fetch_chunks", return_value=[first, duplicate]), \
+             patch.object(course, "_search_chunks") as search:
+            self.assertEqual(course._source("doc", {"title": "شبکه", "chunk_ids": ["first", "second"]}),
+                             "[Page 12] متن فارسی")
+            search.assert_not_called()
+
+    def test_source_missing_references_logs_missing_content_not_failure(self):
+        with patch.object(course, "_fetch_chunks", return_value=[]), \
+             patch.object(course, "_search_chunks", return_value=[]), \
+             self.assertLogs(course._LOGGER, level="INFO") as logs:
+            self.assertEqual(course._source("doc", {"title": "شبکه", "chunk_ids": ["missing"]}), "")
+        self.assertTrue(any("No eligible document chunks" in line for line in logs.output))
+        self.assertFalse(any("Could not" in line for line in logs.output))
+
+    def _persian_lesson(self, citation):
+        unit = {"unit_id": "u1", "atom_ids": ["a1"], "learning_objectives": ["Explain PCA"],
+                "atom_titles": {"a1": "PCA"}, "teaching_depth": "standard"}
+        raw = {"sections": [{
+            "title": "PCA", "atom_ids": ["a1"],
+            "content": f"PCA uses Eigenvalue decomposition to reduce dimensions. {citation}",
+            "source_refs": [],
+        }]}
+        lesson, _ = teacher.parse_lesson(json.dumps(raw), unit)
+        sources = [{"node_id": "a1", "title": "PCA", "objective": "Explain PCA",
+                    "source": "[Page 12] PCA uses Eigenvalue decomposition.",
+                    "pages": ["۱۲"]}]
+        return unit, lesson, sources
+
+    def test_persian_and_arabic_page_citations_are_normalized(self):
+        citations = ["[Page 12]", "[صفحه ۱۲]", "صفحهٔ ۱۲", "صفحه 12", "صفحه ١٢", "Page 12"]
+        for citation in citations:
+            with self.subTest(citation=citation):
+                unit, lesson, sources = self._persian_lesson(citation)
+                calls = []
+
+                def complete(*args):
+                    calls.append(1)
+                    return json.dumps({"assessments": [
+                        {"atom_id": "a1", "explains": True, "grounded": True}]})
+
+                teacher.validate_grounded_coverage(lesson, unit, sources, complete)
+                self.assertTrue(lesson["validated"], citation)
+                self.assertEqual(len(calls), 1)
+
+    def test_multiple_pages_in_one_citation_are_validated(self):
+        unit = {"unit_id": "u1", "atom_ids": ["a1"], "learning_objectives": ["Explain PCA"],
+                "atom_titles": {"a1": "PCA"}, "teaching_depth": "standard"}
+        raw = {"sections": [{
+            "title": "PCA", "atom_ids": ["a1"],
+            "content": "PCA uses Eigenvalue decomposition. صفحه ۱۲ و ۱۴",
+            "source_refs": [],
+        }]}
+        lesson, _ = teacher.parse_lesson(json.dumps(raw), unit)
+        sources = [{"node_id": "a1", "title": "PCA", "objective": "Explain PCA",
+                    "source": "[Page 12] PCA. [Page 14] Eigenvalues.", "pages": ["12", "14"]}]
+        teacher.validate_grounded_coverage(lesson, unit, sources, lambda *_: json.dumps({
+            "assessments": [{"atom_id": "a1", "explains": True, "grounded": True}]}))
+        self.assertTrue(lesson["validated"])
+
+    def test_page_parser_does_not_treat_counts_after_comma_as_pages(self):
+        self.assertEqual(teacher.page_numbers_from_ref("طبق تمرین صفحه ۹۶، ۱۰۰ نمونه"), ["96"])
+        self.assertEqual(teacher.page_numbers_from_ref("صفحه ۱۲ و ۱۴"), ["12", "14"])
+
+    def test_invented_persian_page_citation_is_rejected_before_verifier(self):
+        unit, lesson, sources = self._persian_lesson("صفحهٔ ۹۹")
+        teacher.validate_grounded_coverage(
+            lesson, unit, sources,
+            lambda *_: self.fail("invented page must be rejected before semantic verification"))
+        self.assertFalse(lesson["validated"])
+        self.assertIn("citation_invalid", [item["code"] for item in lesson["diagnostics"]])
+
+    def test_unverifiable_source_refs_without_pages_are_rejected(self):
+        for mutation in ("section_ref", "atom_source"):
+            with self.subTest(mutation=mutation):
+                unit, lesson, sources = self._persian_lesson("Page 12")
+                if mutation == "section_ref":
+                    lesson["sections"][0]["source_refs"] = ["منبع نامشخص"]
+                else:
+                    lesson["sources"] = [{"atom_id": "a1", "ref": "منبع نامشخص"}]
+                teacher.validate_grounded_coverage(
+                    lesson, unit, sources,
+                    lambda *_: self.fail("unverifiable source refs must be rejected before verification"))
+                self.assertFalse(lesson["validated"])
+                self.assertIn("citation_invalid", [item["code"] for item in lesson["diagnostics"]])
+
+    def test_verifier_payload_maps_objective_source_and_section(self):
+        unit, lesson, sources = self._persian_lesson("Page 12")
+        seen = {}
+
+        def complete(system, payload, limit):
+            seen["payload"] = json.loads(payload)
+            return json.dumps({"assessments": [
+                {"atom_id": "a1", "explains": True, "grounded": True}] * 3})
+
+        teacher.validate_grounded_coverage(lesson, unit, sources, complete)
+        atom = seen["payload"]["atoms"][0]
+        self.assertEqual(atom["atom_id"], "a1")
+        self.assertEqual(atom["objective"], "Explain PCA")
+        self.assertEqual(atom["pages"], ["12"])
+        self.assertIn("PCA uses Eigenvalue", atom["source"])
+        self.assertEqual(atom["sections"][0]["atom_ids"], ["a1"])
+        self.assertTrue(lesson["validated"])
+
+    def test_verifier_conflicting_duplicate_assessments_fail_closed(self):
+        unit, lesson, sources = self._persian_lesson("Page 12")
+        teacher.validate_grounded_coverage(lesson, unit, sources, lambda *_: json.dumps({
+            "assessments": [
+                {"atom_id": "a1", "explains": True, "grounded": True},
+                {"atom_id": "a1", "explains": True, "grounded": False},
+            ]}))
+        self.assertFalse(lesson["validated"])
+        self.assertIn("verifier_invalid_response", [item["code"] for item in lesson["diagnostics"]])
+
+    def test_verifier_timeout_and_malformed_response_are_distinct(self):
+        def timeout(*args):
+            raise TimeoutError("slow verifier")
+
+        cases = [(timeout, "verifier_unavailable"), (lambda *_: "not json", "verifier_invalid_response")]
+        for complete, code in cases:
+            with self.subTest(code=code):
+                unit, lesson, sources = self._persian_lesson("Page 12")
+                teacher.validate_grounded_coverage(lesson, unit, sources, complete)
+                self.assertFalse(lesson["validated"])
+                self.assertIn(code, [item["code"] for item in lesson["diagnostics"]])
+
+    def test_semantic_coverage_failures_are_diagnosed(self):
+        cases = [(True, False, "semantic_ungrounded"), (False, True, "objective_not_explained")]
+        for explains, grounded, code in cases:
+            with self.subTest(code=code):
+                unit, lesson, sources = self._persian_lesson("Page 12")
+                teacher.validate_grounded_coverage(lesson, unit, sources, lambda *_, e=explains, g=grounded: json.dumps({
+                    "assessments": [{"atom_id": "a1", "explains": e, "grounded": g}]}))
+                self.assertFalse(lesson["validated"])
+                self.assertIn(code, [item["code"] for item in lesson["diagnostics"]])
+
+    def test_verifier_json_with_trailing_prose_and_braces_is_parsed(self):
+        unit, lesson, sources = self._persian_lesson("Page 12")
+        raw = ('{"assessments":[{"atom_id":"a1","explains":true,"grounded":false}]}\n\n'
+               'Reasoning: $\\sqrt{(x-\\mu)^T\\Sigma^{-1}(x-\\mu)}$')
+        teacher.validate_grounded_coverage(lesson, unit, sources, lambda *_: raw)
+        self.assertFalse(lesson["validated"])
+        self.assertIn("semantic_ungrounded", [item["code"] for item in lesson["diagnostics"]])
+
+    def test_interactive_start_rejects_genuinely_unverified_lesson(self):
+        base = make_complete()
+
+        def complete(system, user, limit):
+            if "Lesson coverage verifier" in system:
+                return json.dumps({"assessments": [
+                    {"atom_id": item["atom_id"], "explains": True, "grounded": False}
+                    for item in json.loads(user)["atoms"]]})
+            return base(system, user, limit)
+
+        self.env(graph_one_chapter(), complete)
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        first = course.teach_unit(document, chat, unit_id)["chapters"][0]["units"][0]["lesson"]
+        self.assertFalse(first["validated"])
+        with patch.object(course.interactive, "question") as question:
+            result = course.interactive_action(document, chat, unit_id, "start", "en")
+        unit = result["chapters"][0]["units"][0]
+        self.assertIsNone(unit["interactive"])
+        self.assertFalse(unit["lesson"]["validated"])
+        question.assert_not_called()
+
+    def test_interactive_start_after_successful_persian_validation(self):
+        base = make_complete()
+
+        def complete(system, user, limit):
+            if "Lesson coverage verifier" in system:
+                return json.dumps({"assessments": [
+                    {"atom_id": item["atom_id"], "explains": True, "grounded": True}
+                    for item in json.loads(user)["atoms"]]})
+            if "Interactive tutor prompt" in system:
+                return json.dumps({"question": "چرا؟", "expected_reasoning": "چون", "misconceptions": []})
+            if "curriculum analyst" in system:
+                return "{}"
+            data = json.loads(user)
+            return json.dumps({"title": "درس", "sections": [{
+                "title": atom["title"], "atom_ids": [atom["node_id"]],
+                "content": "این درس مفهوم را با جزئیات توضیح می‌دهد.", "source_refs": ["صفحه ۱"],
+            } for atom in data["atoms"]]})
+
+        self.env(graph_one_chapter(), complete, source=lambda *_: "[Page 1] منبع فارسی")
+        document, chat = "d" * 64, "chat-12345"
+        unit_id = course.teaching_plan(document, chat, "Chapter 1")["chapters"][0]["units"][0]["unit_id"]
+        result = course.interactive_action(document, chat, unit_id, "start", "fa")
+        unit = result["chapters"][0]["units"][0]
+        self.assertTrue(unit["lesson"]["validated"])
+        self.assertEqual(unit["interactive"]["status"], "waiting_for_answer")
+        self.assertEqual(unit["interactive"]["language"], "fa")
+
 
 if __name__ == "__main__":
     unittest.main()

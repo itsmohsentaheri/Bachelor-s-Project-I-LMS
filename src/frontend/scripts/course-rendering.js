@@ -514,7 +514,25 @@ function renderLesson(card, lesson) {
   if (typeof lesson === 'string') {
     appendMarkdown(box, lessonMarkdown(lesson, 'Lesson')); card.append(box); return;
   }
-  if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
+  const diagnosticKeys = {
+    source_unavailable: 'No verified instructional source is available for this unit.',
+    citation_invalid: 'The lesson cites a page that was not supplied in the source passages.',
+    objective_not_explained: 'The lesson does not explain the learning objective for: {atoms}',
+    semantic_ungrounded: "The lesson's explanation is not supported by the supplied source passages for: {atoms}",
+    verifier_unavailable: 'The semantic verification service is unavailable. Please retry.',
+    verifier_invalid_response: 'The semantic verifier returned an invalid response. Please retry.',
+    lesson_parse_failed: 'The lesson could not be parsed into a structured lesson. Rework this unit.',
+  };
+  const diagnostics = Array.isArray(lesson.diagnostics) ? lesson.diagnostics : [];
+  if (diagnostics.length) {
+    const messages = diagnostics.map(diagnostic => {
+      const key = diagnosticKeys[diagnostic?.code];
+      return key ? window.t(key, { atoms: (diagnostic.atoms || []).join(', ') }) : String(diagnostic?.message || '');
+    }).filter(Boolean);
+    if (messages.length) {
+      const warn = document.createElement('div'); warn.className = 'lesson-warning'; warn.dir = 'auto'; warn.textContent = messages.join(' '); box.append(warn);
+    }
+  } else if (Array.isArray(lesson.warnings) && lesson.warnings.length) {
     const warnings = lesson.warnings.map(warning => {
       const match = String(warning).match(/^Teaching coverage is unverified for: (.*)$/s);
       return match ? window.t('Teaching coverage is unverified for: {atoms}', { atoms: match[1] }) : String(warning);
