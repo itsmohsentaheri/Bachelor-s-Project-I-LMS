@@ -429,3 +429,24 @@ test('renderLesson sets document language and direction for the active lesson', 
   assert.equal(document.documentElement.lang, 'en');
   assert.equal(document.documentElement.dir, 'ltr');
 });
+
+test('structured lesson diagnostics follow the interface language', () => {
+  const { window, document } = createFrontendDom();
+  const card = document.createElement('div');
+  const lesson = {
+    diagnostics: [
+      { code: 'citation_invalid', atoms: ['n1'] },
+      { code: 'semantic_ungrounded', atoms: ['n1'] },
+    ],
+    sections: [],
+  };
+  window.setUILanguage('fa');
+  window.renderLesson(card, lesson);
+  assert.match(card.querySelector('.lesson-warning').textContent, /صفحه‌ای ارجاع/);
+  assert.match(card.querySelector('.lesson-warning').textContent, /پشتیبانی نمی‌شود/);
+  card.replaceChildren();
+  window.setUILanguage('en');
+  window.renderLesson(card, lesson);
+  assert.match(card.querySelector('.lesson-warning').textContent, /page that was not supplied/);
+  assert.match(card.querySelector('.lesson-warning').textContent, /not supported by the supplied source passages/);
+});

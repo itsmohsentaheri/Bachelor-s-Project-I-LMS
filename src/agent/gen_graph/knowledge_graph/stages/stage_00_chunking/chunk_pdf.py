@@ -11,7 +11,7 @@ from pathlib import Path
 
 import tiktoken
 from pypdf import PdfReader
-from knowledge_graph.pdf_text import page_text
+from knowledge_graph.pdf_text import extract_page
 
 
 DEFAULT_CHUNK_SIZE = 500
@@ -45,7 +45,8 @@ def extract_chunks(
     chunks: list[dict] = []
 
     for page_index, page in enumerate(reader.pages, start=1):
-        text = "\n".join(" ".join(line.split()) for line in page_text(page, pdf_path, page_index - 1).splitlines()).strip()
+        raw_text, extraction = extract_page(page, pdf_path, page_index - 1, reader=reader)
+        text = "\n".join(" ".join(line.split()) for line in raw_text.splitlines()).strip()
         if not text:
             warnings.warn(f"No text extracted from PDF page {page_index}; use GRAPH_PDF_OCR=auto for scanned pages.", stacklevel=2)
             continue
@@ -67,8 +68,11 @@ def extract_chunks(
             chunks.append({
                 "chunk_id": f"{doc_id[:16]}_p{page_index}_c{chunk_number}",
                 "page_number": page_index,
+                "page_index": page_index,
+                "printed_page_number": extraction.get("printed_page_number"),
                 "content": tokenizer.decode(part),
                 "token_count": len(part),
+                "extraction_metadata": extraction,
             })
             if end == len(tokens):
                 break

@@ -39,10 +39,13 @@ FIELDS = [
     "source_id",
     "source_title",
     "page_number",
+    "page_index",
+    "printed_page_number",
     "content",
     "token_count",
     "embedding",
     "provenance",
+    "extraction_metadata",
 ]
 
 _SOURCE_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -71,6 +74,29 @@ def chunk_path(source_id: str) -> Path:
     if not isinstance(source_id, str) or not _SOURCE_ID_RE.fullmatch(source_id):
         raise ValueError("A chunk source id must be 1-80 letters, digits, '_' or '-'.")
     return store_dir() / f"{source_id}.csv"
+
+
+def archive_dir() -> Path:
+    """Durable archive for chunks removed from the active store.
+
+    Defaults to ``<store_dir>/archive`` (overridable with ``CHUNK_ARCHIVE_DIR``).
+    Reads fall back to this directory so a cleaned-up document can still be
+    regenerated or inspected.
+    """
+    override = (os.environ.get("CHUNK_ARCHIVE_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    return store_dir() / "archive"
+
+
+def archive_path(source_id: str) -> Path:
+    if not isinstance(source_id, str) or not _SOURCE_ID_RE.fullmatch(source_id):
+        raise ValueError("A chunk source id must be 1-80 letters, digits, '_' or '-'.")
+    return archive_dir() / f"{source_id}.csv"
+
+
+def _document_dirs() -> list[Path]:
+    return [directory for directory in (store_dir(), archive_dir()) if directory.is_dir()]
 
 
 def _encode_embedding(vector: Any) -> str:
@@ -106,6 +132,17 @@ def _as_int(value: Any, default: int | None = None) -> int | None:
         return default
 
 
+def _decode_extraction(value: Any) -> dict[str, Any] | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _normalize_record(record: dict[str, Any], source_id: str, source_title: str | None) -> dict[str, Any]:
     chunk_id = str(record.get("chunk_id") or "").strip()
     if not chunk_id:
@@ -118,10 +155,13 @@ def _normalize_record(record: dict[str, Any], source_id: str, source_title: str 
         "source_id": source_id,
         "source_title": (source_title if source_title is not None else record.get("source_title")) or "",
         "page_number": _as_int(record.get("page_number")),
+        "page_index": _as_int(record.get("page_index")),
+        "printed_page_number": _as_int(record.get("printed_page_number")),
         "content": str(content),
         "token_count": _as_int(record.get("token_count"), 0) or 0,
         "embedding": record.get("embedding"),
         "provenance": _provenance(record.get("provenance"), chunk_id, source_id),
+        "extraction_metadata": record.get("extraction_metadata"),
     }
 
 
@@ -156,15 +196,23 @@ class ChunkWriter:
         if self._closed:
             raise ChunkStoreError("This chunk writer is already closed.")
         normalized = _normalize_record(record, self.source_id, self.source_title)
+        extraction = normalized["extraction_metadata"]
         self._writer.writerow({
             "chunk_id": normalized["chunk_id"],
             "source_id": normalized["source_id"],
             "source_title": normalized["source_title"],
             "page_number": normalized["page_number"] if normalized["page_number"] is not None else "",
+            "page_index": normalized["page_index"] if normalized["page_index"] is not None else "",
+            "printed_page_number": (
+                normalized["printed_page_number"] if normalized["printed_page_number"] is not None else ""
+            ),
             "content": normalized["content"],
             "token_count": normalized["token_count"],
             "embedding": _encode_embedding(normalized["embedding"]),
             "provenance": normalized["provenance"],
+            "extraction_metadata": (
+                json.dumps(extraction, ensure_ascii=False) if isinstance(extraction, dict) else ""
+            ),
         })
         self.count += 1
 
@@ -224,6 +272,10 @@ def load_chunks(source_id: str) -> list[dict[str, Any]]:
     chunks. The parsed rows are cached until the file's mtime or size changes.
     """
     path = chunk_path(source_id)
+    if not path.exists():
+        archived = archive_path(source_id)
+        if archived.exists():
+            path = archived
     try:
         stat = path.stat()
     except FileNotFoundError:
@@ -240,15 +292,19 @@ def load_chunks(source_id: str) -> list[dict[str, Any]]:
         with path.open("r", encoding="utf-8", newline="") as handle:
             for raw in csv.DictReader(handle):
                 provenance = _provenance(raw.get("provenance"), (raw.get("chunk_id") or "").strip(), source_id)
+                has_page = provenance != "graph_metadata"
                 rows.append({
                     "chunk_id": (raw.get("chunk_id") or "").strip(),
                     "source_id": (raw.get("source_id") or source_id).strip(),
                     "source_title": (raw.get("source_title") or "").strip(),
-                    "page_number": _as_int(raw.get("page_number")) if provenance != "graph_metadata" else None,
+                    "page_number": _as_int(raw.get("page_number")) if has_page else None,
+                    "page_index": _as_int(raw.get("page_index")) if has_page else None,
+                    "printed_page_number": _as_int(raw.get("printed_page_number")) if has_page else None,
                     "content": raw.get("content") or "",
                     "token_count": _as_int(raw.get("token_count"), 0) or 0,
                     "embedding": _decode_embedding(raw.get("embedding") or ""),
                     "provenance": provenance,
+                    "extraction_metadata": _decode_extraction(raw.get("extraction_metadata")),
                 })
     except (OSError, csv.Error, ValueError) as exc:
         raise ChunkStoreError(f"Could not read chunks for {source_id}: {exc}") from exc
@@ -295,14 +351,12 @@ def all_chunk_ids(source_id: str | None = None) -> set[str]:
     if source_id is not None:
         return {row["chunk_id"] for row in load_chunks(source_id)}
     ids: set[str] = set()
-    directory = store_dir()
-    if not directory.is_dir():
-        return ids
-    for path in directory.glob("*.csv"):
-        try:
-            ids.update(row["chunk_id"] for row in load_chunks(path.stem))
-        except ChunkStoreError:
-            continue
+    for directory in _document_dirs():
+        for path in directory.glob("*.csv"):
+            try:
+                ids.update(row["chunk_id"] for row in load_chunks(path.stem))
+            except ChunkStoreError:
+                continue
     return ids
 
 
@@ -351,15 +405,13 @@ def search_all(vector: list[float], limit: int = 5, source_id: str | None = None
         return search(source_id, vector, limit)
     if not isinstance(vector, list) or not vector:
         raise ValueError("A non-empty query embedding is required.")
-    directory = store_dir()
-    if not directory.is_dir():
-        return []
     rows: list[dict[str, Any]] = []
-    for path in directory.glob("*.csv"):
-        try:
-            rows.extend(load_chunks(path.stem))
-        except ChunkStoreError:
-            continue
+    for directory in _document_dirs():
+        for path in directory.glob("*.csv"):
+            try:
+                rows.extend(load_chunks(path.stem))
+            except ChunkStoreError:
+                continue
     return _rank(rows, vector, limit)
 
 
@@ -401,11 +453,13 @@ def export_database_to_csv(database_url: str | None = None) -> dict[str, int]:
 
 
 def _iter_store_documents() -> Iterator[tuple[str, int]]:
-    directory = store_dir()
-    if not directory.is_dir():
-        return
-    for path in sorted(directory.glob("*.csv")):
-        yield path.stem, len(load_chunks(path.stem))
+    seen: set[str] = set()
+    for directory in _document_dirs():
+        for path in sorted(directory.glob("*.csv")):
+            if path.stem in seen:
+                continue
+            seen.add(path.stem)
+            yield path.stem, len(load_chunks(path.stem))
 
 
 if __name__ == "__main__":

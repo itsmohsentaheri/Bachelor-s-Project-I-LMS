@@ -64,6 +64,14 @@ def authorize_document(document_id: str, allow_graph_only: bool = False) -> dict
 def _load_graph(document_id: str) -> dict[str, Any]:
     from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
+    def _json_field(value: Any, default: Any) -> Any:
+        if isinstance(value, str):
+            try:
+                return json.loads(value) if value.strip() else default
+            except ValueError:
+                return default
+        return value if isinstance(value, type(default)) else default
+
     with neo4j_store.open_session() as session:
         graph = session.run(
             "MATCH (g:GraphVersion {source_id: $source_id, status: 'frozen'}) "
@@ -74,6 +82,8 @@ def _load_graph(document_id: str) -> dict[str, Any]:
             "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
             "    node_id: a.node_id, title: a.title, learning_objective: a.learning_objective, "
             "    topic: a.parent_topic, chunk_ids: a.source_ref, toc_order: a.toc_order, "
+            "    source_passages: a.source_passages, source_coverage: a.source_coverage, "
+            "    source_relevance: a.source_relevance, rejected_source_chunk_ids: a.rejected_source_chunk_ids, "
             "    difficulty_weight: a.difficulty_weight, estimated_time_min: a.estimated_time_min, "
             "    type: a.type, misconceptions: a.misconceptions } END) AS topics "
             "} "
@@ -97,6 +107,10 @@ def _load_graph(document_id: str) -> dict[str, Any]:
         if graph is None:
             raise LookupError("No published knowledge graph is available for this document yet.")
         topics = [dict(row) for row in graph["topics"] if row]
+        for topic in topics:
+            topic["source_passages"] = _json_field(topic.get("source_passages"), [])
+            topic["source_relevance"] = _json_field(topic.get("source_relevance"), {})
+            topic["rejected_source_chunk_ids"] = list(topic.get("rejected_source_chunk_ids") or [])
         goal_edges = [dict(row) for row in graph["prerequisites"] if row]
         candidate_edges = [dict(row) for row in (graph.get("candidates") or []) if row]
         # Knowledge-graph uploads publish the linear graph first (atoms only,
@@ -181,6 +195,50 @@ def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]
             for row in chunk_store.fetch(document_id, ids)]
 
 
+def _embedded_source_chunks(document_id: str) -> list[dict[str, Any]]:
+    """Document passages embedded in the published graph's atoms."""
+    try:
+        graph = _load_graph(document_id)
+    except Exception:
+        return []
+    chunks: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for topic in graph.get("topics") or []:
+        for passage in topic.get("source_passages") or []:
+            if not isinstance(passage, dict):
+                continue
+            if passage.get("provenance") != "document" or not passage.get("page_number"):
+                continue
+            chunk_id = str(passage.get("chunk_id") or "")
+            if chunk_id and chunk_id in seen:
+                continue
+            if chunk_id:
+                seen.add(chunk_id)
+            chunks.append({
+                "chunk_id": chunk_id,
+                "page": passage.get("page_number"),
+                "text": passage.get("text") or "",
+                "provenance": "document",
+            })
+    return chunks
+
+
+def _search_embedded(document_id: str, query: str, limit: int) -> list[dict[str, Any]]:
+    from knowledge_graph.atom_sources import atom_query_terms, score_passage
+
+    terms = atom_query_terms({"title": query})
+    if not terms:
+        return []
+    idf = {term: 1.0 for term in terms}
+    scored = []
+    for chunk in _embedded_source_chunks(document_id):
+        score = score_passage(terms, idf, chunk["text"])["score"]
+        if score > 0:
+            scored.append((score, chunk))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [chunk for _, chunk in scored[: max(1, int(limit))]]
+
+
 def _read_chat_file(chat_id: str, document_id: str, filename: str) -> dict[str, Any]:
     if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
         raise PermissionError("This chat file is not available without a valid chat context.")
@@ -246,9 +304,17 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
             if query is not None:
                 raise ValueError("Provide either query or chunk_ids, not both.")
             chunks = _fetch_chunks(authorized_document_id, chunk_ids)
+            if not chunks:
+                embedded = {c["chunk_id"]: c for c in _embedded_source_chunks(authorized_document_id)}
+                chunks = [embedded[str(cid)] for cid in chunk_ids if str(cid) in embedded]
             return [chunk for chunk in chunks if chunk.get("provenance") == "document" and chunk.get("page")]
         if isinstance(query, str):
-            chunks = _search_chunks(authorized_document_id, query, arguments.get("limit", 5))
+            try:
+                chunks = _search_chunks(authorized_document_id, query, arguments.get("limit", 5))
+            except Exception:
+                chunks = []
+            if not chunks:
+                chunks = _search_embedded(authorized_document_id, query, arguments.get("limit", 5))
             return [chunk for chunk in chunks if chunk.get("provenance") == "document" and chunk.get("page")]
         raise ValueError("Provide a query or one or more chunk IDs.")
     raise ValueError("Unknown agent tool.")

@@ -966,6 +966,7 @@ function shellRefreshCourseChrome() {
 }
 
 function shellRefreshDynamicUI() {
+  if (shellState.view === 'graph' && window.knowledgeGraph) window.knowledgeGraph.render();
   if (typeof renderChats === 'function') renderChats();
   if (typeof renderFiles === 'function') renderFiles();
   if (typeof renderDocumentOptions === 'function') renderDocumentOptions();

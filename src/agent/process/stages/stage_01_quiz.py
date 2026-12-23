@@ -52,19 +52,50 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
             raise ValueError("Complete every atom before taking the final quiz.")
     title = course.get("course") or "Course"
     scope = course.get("learning_scope")
+    atoms = course.get("atoms", [])
+
+    def _embedded_text(atom_ids: set[str] | None = None) -> str:
+        try:
+            from agent_tools import _load_graph
+
+            graph = _load_graph(document_id)
+        except Exception:
+            return ""
+        parts: list[str] = []
+        seen: set[str] = set()
+        for topic in graph.get("topics") or []:
+            if atom_ids is not None and topic.get("node_id") not in atom_ids:
+                continue
+            for passage in topic.get("source_passages") or []:
+                if not isinstance(passage, dict):
+                    continue
+                if passage.get("provenance") != "document" or not passage.get("page_number"):
+                    continue
+                text_value = str(passage.get("text") or "")
+                key = f"{passage.get('page_number')}\x1f{text_value}"
+                if not text_value.strip() or key in seen:
+                    continue
+                seen.add(key)
+                parts.append(f"[Page {passage.get('page_number')}] {text_value}")
+        return "\n\n".join(parts)
+
     if scope:
-        chunk_ids = list(dict.fromkeys(
-            chunk_id for atom in course.get("atoms", [])
-            for chunk_id in atom.get("source_chunk_ids", [])
-        ))
-        scoped_chunks = chunk_store.fetch(document_id, chunk_ids)
-        scoped_chunks = [chunk for chunk in scoped_chunks if chunk.get("provenance") == "document" and chunk.get("page_number")]
-        text = "\n\n".join(
-            f"[Page {chunk.get('page_number') or '?'}] {chunk.get('content') or ''}"
-            for chunk in scoped_chunks
-        )
+        text = _embedded_text({atom.get("node_id") for atom in atoms})
+        if not text.strip():
+            chunk_ids = list(dict.fromkeys(
+                chunk_id for atom in atoms
+                for chunk_id in atom.get("source_chunk_ids", [])
+            ))
+            scoped_chunks = chunk_store.fetch(document_id, chunk_ids)
+            scoped_chunks = [chunk for chunk in scoped_chunks if chunk.get("provenance") == "document" and chunk.get("page_number")]
+            text = "\n\n".join(
+                f"[Page {chunk.get('page_number') or '?'}] {chunk.get('content') or ''}"
+                for chunk in scoped_chunks
+            )
     else:
-        text, title = _all_text(document_id)
+        text = _embedded_text()
+        if not text.strip():
+            text, title = _all_text(document_id)
     if not text.strip():
         raise ValueError("This document has no readable text to quiz.")
     slices = [text[i:i + 24000] for i in range(0, len(text), 24000)]

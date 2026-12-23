@@ -1,8 +1,10 @@
 # Bachelor's Project I — LMS
 
 An LLM-powered learning-management project that turns a PDF textbook or lecture
-notes into a structured course graph grounded in chunks stored in per-document
-CSV files. Each upload produces one of two outputs:
+notes into a structured course graph. Each learning atom embeds a self-contained
+snapshot of the source passages that support it, so teaching and assessment do
+not depend on the temporary chunk store at runtime. Each upload produces one of
+two outputs:
 
 - **Prerequisite knowledge graph** — topics and learning atoms connected by
   `PREREQUISITE_OF` edges and published to Neo4j for request-driven traversal.
@@ -11,6 +13,25 @@ CSV files. Each upload produces one of two outputs:
 
 Both outputs feed an agent-led tutor that teaches units of related atoms through
 standard lessons and tests or interactive lessons.
+
+## Knowledge graph explorer
+
+The course workspace provides an interactive view of the persisted Neo4j graph,
+using the same atom IDs as the teaching runtime. Topic structure groups atoms
+by their stored topic membership; dependency layout emphasizes prerequisite
+direction; and focused atom view shows a selected atom's prerequisite chain
+and direct dependents. The explorer distinguishes actual and candidate
+prerequisite links and shows available learner progress without changing course
+progression or mastery. Atoms can be opened from their details when available.
+
+Search, filters, relationship toggles, zoom, pan, and an overview fit control
+support navigation in English (left-to-right) and Persian (right-to-left).
+The readable default view may require scrolling. Topic grouping can make some
+cross-topic links run against the overall layout direction; their arrowheads
+still show the stored direction, and dependency layout removes the grouping
+constraint. Cycles are reported when present. See
+[`src/frontend/README.md`](src/frontend/README.md#knowledge-graph-workspace)
+for implementation details.
 
 Project documents, including the presentation and engineer onboarding guide,
 are available in [docs/documents](docs/documents/).
@@ -43,10 +64,11 @@ lesson per unit, with the following progression rules:
 1. Plan the chapter: score atoms, group related ones, and choose brief,
    standard, or deep depth. Plans are saved and reused; roadmap reads never
    trigger planning.
-2. Teach one unit using retrieved document passages, with structured
-   explanations and page citations. Referenced chunks are filtered for document
-   provenance and valid pages; if none qualify, retrieval searches for other
-   eligible passages. Imported graph metadata is not treated as textbook text.
+2. Teach one unit using the atom's embedded source passages, with structured
+   explanations and page citations. Passages are filtered for document
+   provenance and valid pages; legacy atoms without embedded snapshots fall back
+   to chunk-store retrieval. Imported graph metadata is not treated as textbook
+   text.
 3. In standard teaching, test each atom independently with three questions.
    A score of 80% or more completes it; a failed test must be retaken. A unit
    completes when all of its atoms pass, unlocking the next unit.
@@ -183,9 +205,36 @@ The web UI exposes this choice as an **Output** selector. Because both modes
 share `graph_work/`, switching modes for the same PDF reuses the already
 generated chunks, outline, tree, and atoms.
 
+## Source snapshots and coverage
+
+During graph generation each atom is matched to source chunks using its full
+context (title, decomposition summary, learning objective, concept terms, and
+formulas) with hybrid semantic + lexical retrieval. The complete text and
+metadata of the selected chunks are copied into `atom["source_passages"]` —
+chunk ID, document ID, real PDF page number, provenance, source type, content
+hash, extraction metadata, and order. Runtime teaching, quiz, onboarding, and
+citation code read these embedded passages as the authoritative snapshot.
+
+Each atom carries a `source_coverage` status:
+
+- `verified` — deterministic provenance and relevance checks confirm sufficient
+  coverage of the learning objective.
+- `semantically_verified` — deterministic relevance was `unverified`, but a
+  semantic verifier confirmed every required objective component against valid
+  retrieved passages with verbatim quotes; deterministic gates are never bypassed.
+- `unverified` — relevant passages were accepted but evidence sufficiency could
+  not be established.
+- `insufficient` — coverage could not be established; the atom is retained and
+  flagged for review.
+
+`deterministic_status`, `semantic_status`, and `semantic_upgrade` are preserved
+separately in `atom["source_relevance"]`. Extraction quality (`ok`, `degraded`,
+`failed`, `unknown`) is recorded per page at PDF extraction time and propagated
+into each snapshot; it is kept separate from source relevance.
+
 ## Storage
 
-- The CSV chunk store (`.chunk_store/`, override with `CHUNK_STORE_DIR`) holds uploaded PDF chunks and their embeddings; cosine retrieval runs in Python.
+- The CSV chunk store (`.chunk_store/`, override with `CHUNK_STORE_DIR`) is the temporary working store for uploaded PDF chunks and their embeddings during graph generation; cosine retrieval runs in Python. Atoms embed their own source snapshots, so the store is not needed at runtime. Cleanup is configurable (`archive`/`purge`), runs only after graph persistence succeeds, and never deletes data still referenced by an active graph.
 - PostgreSQL stores ordinary LMS data and saved chat files.
 - Neo4j stores versioned knowledge graphs with topic, atom, and relationship records. Linear uploads publish atoms only. Knowledge-graph uploads publish the linear graph (atoms only) plus `CANDIDATE_PREREQUISITE_OF` candidates; after onboarding, the goal-relevant induced subgraph is drawn from those candidates. Topic and atom nodes carry `toc_order` so a published graph can be re-read in reading order.
 

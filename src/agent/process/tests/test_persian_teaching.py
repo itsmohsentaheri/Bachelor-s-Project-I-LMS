@@ -1,6 +1,7 @@
 import json
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
                 str(Path(__file__).resolve().parents[2] / "gen_graph"),
@@ -47,3 +48,37 @@ def test_persian_profile_and_prompt():
         assert data["derived_sources"][0]["ref"] == "صفحه 2"
     finally:
         set_document_language(None)
+
+
+def test_persian_pdf_source_retrieval_and_metadata_fallback(tmp_path, monkeypatch):
+    from agent_tools import _fetch_chunks
+    from knowledge_graph import chunk_store
+    from process.stages import stage_02_03_course as course
+
+    document = "a" * 64
+    document_chunk = document[:16] + "_p3_c1"
+    metadata_chunk = document[:16] + "_graph_1"
+    monkeypatch.setenv("CHUNK_STORE_DIR", str(tmp_path))
+    chunk_store.clear_cache()
+    chunk_store.save_chunks(document, [
+        {"chunk_id": document_chunk, "page_number": 3,
+         "content": "شبکه عصبی از لایه‌ها تشکیل می‌شود.", "provenance": "document"},
+        {"chunk_id": metadata_chunk, "page_number": None,
+         "content": "عنوان گراف", "provenance": "graph_metadata"},
+    ])
+    try:
+        document_topic = {"node_id": "n1", "title": "شبکه عصبی", "chunk_ids": [document_chunk]}
+        with patch.object(course, "_fetch_chunks", side_effect=_fetch_chunks), \
+             patch.object(course, "_search_chunks") as search:
+            assert course._source(document, document_topic) == "[Page 3] شبکه عصبی از لایه‌ها تشکیل می‌شود."
+            search.assert_not_called()
+
+        metadata_topic = {"node_id": "n1", "title": "شبکه عصبی", "chunk_ids": [metadata_chunk]}
+        with patch.object(course, "_fetch_chunks", side_effect=_fetch_chunks), \
+             patch.object(course, "_search_chunks", return_value=[{
+                 "chunk_id": document_chunk, "provenance": "document", "page": 3,
+                 "text": "شبکه عصبی از لایه‌ها تشکیل می‌شود."}]) as search:
+            assert course._source(document, metadata_topic) == "[Page 3] شبکه عصبی از لایه‌ها تشکیل می‌شود."
+            search.assert_called_once_with(document, "شبکه عصبی", 5)
+    finally:
+        chunk_store.clear_cache()

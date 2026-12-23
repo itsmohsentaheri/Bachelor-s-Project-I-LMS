@@ -35,6 +35,7 @@ from knowledge_graph.stages.stage_08_review_publish import neo4j_store, review
 from knowledge_graph.stages.stage_05_metadata.atom_meta import ATOMS_PATH, load_atoms
 from knowledge_graph.stages.stage_03_decomposition.decompose import CHECKPOINT_PATH
 from knowledge_graph.stages.stage_07_validation.validate import FINAL_EDGES_PATH, _sccs
+from knowledge_graph.atom_sources import validate_source_passages
 
 from knowledge_graph.paths import CHECKPOINTS
 REVIEWED_ATOMS_PATH = CHECKPOINTS / "reviewed_atoms.json"
@@ -56,10 +57,23 @@ def normalize_text(value: str) -> str:
 
 
 def node_id_for(atom: dict) -> str:
-    """Stable id from normalized learning objective + sorted source chunks."""
+    """Stable id from normalized learning objective + sorted source chunks.
+
+    When an atom carries embedded source snapshots, their content hashes also
+    participate in identity: identical chunks produce the same id, while a
+    changed passage (e.g. a re-extraction) produces a new id rather than silently
+    reusing stale source text.
+    """
     refs = ",".join(sorted(str(c) for c in atom.get("source_chunk_ids") or []))
+    snapshot_hashes = sorted(
+        str(passage.get("content_hash") or "")
+        for passage in (atom.get("source_passages") or [])
+        if isinstance(passage, dict)
+    )
     objective = normalize_text(atom.get("learning_objective", ""))
     payload = f"{objective}\x1f{refs}"
+    if snapshot_hashes:
+        payload += "\x1f" + ",".join(snapshot_hashes)
     if not objective and not refs:
         # Unannotated atom (flagged needs_review, no metadata yet): fall back to
         # title + temp_id so every atom still gets a distinct id. The freeze gate
@@ -129,6 +143,13 @@ def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[li
     for toc_order, a in enumerate(atoms):
         node_id = node_id_for(a)
         id_map[a["temp_id"]] = node_id
+        passages = a.get("source_passages") or []
+        source_ref = list(a.get("source_chunk_ids") or [])
+        if passages and not source_ref:
+            source_ref = [passage.get("chunk_id") for passage in passages if passage.get("chunk_id")]
+        snapshot_version = a.get("source_snapshot_version")
+        if snapshot_version is None and passages:
+            snapshot_version = passages[0].get("snapshot_version")
         rows.append({
             "node_id": node_id,
             "graph_version": version,
@@ -138,7 +159,12 @@ def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[li
             "type": a.get("type"),
             "difficulty_weight": a.get("difficulty_weight"),
             "estimated_time_min": a.get("estimated_time_min"),
-            "source_ref": list(a.get("source_chunk_ids") or []),
+            "source_ref": source_ref,
+            "source_passages": json.dumps(passages, ensure_ascii=False),
+            "source_coverage": a.get("source_coverage"),
+            "source_relevance": json.dumps(a.get("source_relevance") or {}, ensure_ascii=False),
+            "rejected_source_chunk_ids": list(a.get("rejected_source_chunk_ids") or []),
+            "source_snapshot_version": snapshot_version,
             "misconceptions": json.dumps(a.get("common_misconceptions") or [], ensure_ascii=False),
             "needs_review": bool(a.get("needs_review")),
             "parent_topic": a.get("root"),
@@ -182,8 +208,29 @@ def check_gate(atoms: list[dict], edges: list[dict],
         minutes = a.get("estimated_time_min")
         if not isinstance(minutes, int) or minutes <= 0:
             errors.append(f"{tid}: estimated_time_min must be > 0, got {minutes!r}")
-        if not a.get("source_chunk_ids"):
-            errors.append(f"{tid}: no source_ref (provenance required)")
+        passages = a.get("source_passages") or []
+        coverage = a.get("source_coverage")
+        if passages:
+            report = validate_source_passages(passages)
+            for err in report["errors"]:
+                errors.append(f"{tid}: {err}")
+            passage_ids = [passage.get("chunk_id") for passage in passages]
+            if list(a.get("source_chunk_ids") or []) != passage_ids:
+                errors.append(f"{tid}: source_chunk_ids do not match source_passages")
+            if not any(passage.get("provenance") == "document" for passage in passages):
+                errors.append(f"{tid}: source_passages contain no document evidence")
+            degraded = [
+                passage.get("chunk_id")
+                for passage in passages
+                if (passage.get("extraction_metadata") or {}).get("quality_status") in ("degraded", "failed")
+            ]
+            if degraded:
+                warnings.append(f"{tid}: degraded extraction quality in {len(degraded)} passage(s)")
+        elif not a.get("source_chunk_ids"):
+            if coverage == "insufficient" and a.get("needs_review"):
+                warnings.append(f"{tid}: retained with insufficient source coverage")
+            else:
+                errors.append(f"{tid}: no source_ref (provenance required)")
         elif chunk_ids is not None:
             missing = sorted(set(a["source_chunk_ids"]) - chunk_ids)
             if missing:

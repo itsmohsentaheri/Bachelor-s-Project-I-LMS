@@ -239,6 +239,13 @@ const PERSIAN_UI_STRINGS = {
   "Start chapter {index}: {title}": "شروع فصل {index}: {title}",
   "Atom test · {count} questions": "آزمون اتم · {count} پرسش",
   "Teaching coverage is unverified for: {atoms}": "پوشش آموزشی برای این موارد تأیید نشده است: {atoms}",
+  "No verified instructional source is available for this unit.": "منبع آموزشی قابل تأیید برای این بخش در دسترس نیست.",
+  "The lesson cites a page that was not supplied in the source passages.": "این درس به صفحه‌ای ارجاع داده است که در متن‌های منبع ارائه‌شده وجود ندارد.",
+  "The lesson does not explain the learning objective for: {atoms}": "این درس هدف یادگیری را برای این موارد توضیح نمی‌دهد: {atoms}",
+  "The lesson's explanation is not supported by the supplied source passages for: {atoms}": "توضیح این درس برای این موارد توسط متن‌های منبع پشتیبانی نمی‌شود: {atoms}",
+  "The semantic verification service is unavailable. Please retry.": "سرویس بررسی معنایی در دسترس نیست. لطفاً دوباره تلاش کنید.",
+  "The semantic verifier returned an invalid response. Please retry.": "بررسی‌کننده معنایی پاسخ نامعتبری برگرداند. لطفاً دوباره تلاش کنید.",
+  "The lesson could not be parsed into a structured lesson. Rework this unit.": "این درس به شکل ساختاریافته قابل پردازش نبود. این بخش را دوباره تولید کنید.",
   "Submit test": "ثبت آزمون",
   "Submit topic answer": "ثبت پاسخ موضوع",
   "Submit placement test": "ثبت آزمون تعیین سطح",
@@ -519,7 +526,66 @@ const PERSIAN_UI_STRINGS = {
   "Dismiss notification": "بستن اعلان",
   "No document selected yet. Upload a PDF or choose a processed document to start your course.": "هنوز سندی انتخاب نشده است. برای شروع دوره، یک PDF بارگذاری کنید یا یک سند پردازش‌شده انتخاب کنید.",
   "No chats yet. Upload a PDF to begin.": "هنوز گفت‌وگویی نیست. برای شروع، یک PDF بارگذاری کنید.",
-  "An unexpected error occurred.": "خطای غیرمنتظره‌ای رخ داد."
+  "An unexpected error occurred.": "خطای غیرمنتظره‌ای رخ داد.",
+
+  // ── View subtitles and labels ────────────────────────────────────────────
+  "Focused course workspace": "فضای کار دوره",
+  "Ask questions about your documents": "پرسش درباره اسناد شما",
+  "Turn a PDF into a structured course": "تبدیل PDF به دوره‌ای ساختارمند",
+  "Documents, reading paths, and generated resources": "اسناد، مسیرهای مطالعه و منابع تولیدشده",
+  "Complete": "کامل",
+  "Lesson progress": "پیشرفت درس",
+  "[Math renderer unavailable]": "[نمایشگر ریاضی در دسترس نیست]",
+  "[Invalid math expression]": "[عبارت ریاضی نامعتبر]",
+  "Invalid math expression": "عبارت ریاضی نامعتبر",
+
+  // ── Server / backend messages ────────────────────────────────────────────
+  "check_database.py is missing from this deployment.": "فایل check_database.py در این استقرار وجود ندارد.",
+  "Database checks timed out after 12 seconds.": "بررسی پایگاه داده پس از ۱۲ ثانیه بی‌پاسخ ماند.",
+  "Choose textbook or lecture notes.": "کتاب درسی یا جزوه را انتخاب کنید.",
+  "Choose knowledge graph or linear reading path.": "گراف دانش یا مسیر مطالعه خطی را انتخاب کنید.",
+  "Enter a course name up to 80 characters.": "نام دوره را تا ۸۰ نویسه وارد کنید.",
+  "Upload a PDF file.": "یک فایل PDF بارگذاری کنید.",
+  "The PDF must be smaller than 20 MB.": "حجم PDF باید کمتر از ۲۰ مگابایت باشد.",
+  "Could not receive the uploaded PDF.": "دریافت PDF بارگذاری‌شده ممکن نشد.",
+  "The uploaded PDF is empty.": "PDF بارگذاری‌شده خالی است.",
+  "The graph processor file is missing from this deployment.": "فایل پردازشگر گراف در این استقرار وجود ندارد.",
+  "The Bachelor project source folder is missing. Set BACHELOR_PROJECT_DIR to the project folder.": "پوشه منبع پروژه پیدا نشد. متغیر BACHELOR_PROJECT_DIR را روی پوشه پروژه تنظیم کنید.",
+  "Graph generation timed out after 45 minutes. Try a smaller PDF.": "تولید گراف پس از ۴۵ دقیقه بی‌پاسخ ماند. PDF کوچک‌تری را امتحان کنید.",
+  "The graph processor stopped unexpectedly. Check the server logs for details.": "پردازشگر گراف به‌طور غیرمنتظره متوقف شد. جزئیات را در گزارش‌های سرور ببینید.",
+  "The graph processor returned an empty CSV.": "پردازشگر گراف یک CSV خالی برگرداند.",
+  "Invalid file request.": "درخواست فایل نامعتبر است.",
+  "Use GET to download a saved file.": "برای دانلود فایل ذخیره‌شده از GET استفاده کنید.",
+  "Use POST to import a graph.": "برای درون‌ریزی گراف از POST استفاده کنید.",
+  "Choose a non-empty graph file.": "یک فایل گراف غیرخالی انتخاب کنید.",
+  "The graph could not be imported.": "درون‌ریزی گراف ممکن نشد.",
+  "Use GET to download the graph.": "برای دانلود گراف از GET استفاده کنید.",
+  "Invalid graph id.": "شناسه گراف نامعتبر است.",
+  "Imported graph export was not found.": "خروجی گراف درون‌ریزی‌شده پیدا نشد.",
+  "Use GET to download the graph log.": "برای دانلود گزارش گراف از GET استفاده کنید.",
+  "Invalid graph log id.": "شناسه گزارش گراف نامعتبر است.",
+  "Invalid graph log path.": "مسیر گزارش گراف نامعتبر است.",
+  "Graph generation log was not found.": "گزارش تولید گراف پیدا نشد.",
+  "Use POST for agent requests.": "برای درخواست‌های ایجنت از POST استفاده کنید.",
+  "Teaching language must be fa or en.": "زبان تدریس باید fa یا en باشد.",
+  "Select an uploaded document first.": "ابتدا یک سند بارگذاری‌شده انتخاب کنید.",
+  "A valid chat id is required for the learning record.": "برای ثبت یادگیری، شناسه گفت‌وگوی معتبر لازم است.",
+  "Choose a valid quiz action.": "یک کنش آزمون معتبر انتخاب کنید.",
+  "Choose a valid roadmap action.": "یک کنش نقشه راه معتبر انتخاب کنید.",
+  "Agent request failed.": "درخواست ایجنت ناموفق بود.",
+  "Use GET to download the quiz report.": "برای دانلود گزارش آزمون از GET استفاده کنید.",
+  "Invalid quiz report request.": "درخواست گزارش آزمون نامعتبر است.",
+  "Quiz report is not ready.": "گزارش آزمون هنوز آماده نیست.",
+  "Use POST to process a PDF.": "برای پردازش PDF از POST استفاده کنید.",
+  "Use GET to check the database.": "برای بررسی پایگاه داده از GET استفاده کنید.",
+  "Use GET to check processing progress.": "برای بررسی پیشرفت پردازش از GET استفاده کنید.",
+  "Processing job was not found.": "کار پردازش پیدا نشد.",
+  "Could not start graph processing. Check the server logs and project configuration.": "شروع پردازش گراف ممکن نشد. گزارش‌های سرور و پیکربندی پروژه را بررسی کنید.",
+  "Sending PDF to the server.": "ارسال PDF به سرور.",
+  "Validating upload": "اعتبارسنجی بارگذاری",
+  "Receiving PDF": "دریافت PDF",
+  "Starting processor": "راه‌اندازی پردازشگر",
+  "Writing CSV": "نوشتن CSV"
 };
 
 function interpolateUITemplate(value, vars) {
@@ -531,11 +597,62 @@ function interpolateUITemplate(value, vars) {
   return result;
 }
 
+const MISSING_UI_KEYS = new Set();
+window.__missingUIKeys = MISSING_UI_KEYS;
+window.auditMissingUITranslations = function auditMissingUITranslations() {
+  return Array.from(MISSING_UI_KEYS).sort();
+};
+
+// Backend messages that interpolate runtime values (paths, byte counts,
+// checkpoint stages) cannot be exact dictionary keys. Translate them with
+// anchored patterns so Persian mode never falls back to English for them.
+const PERSIAN_DYNAMIC_PATTERNS = [
+  {
+    pattern: /^Python was not found \((.+)\)\. Install Python 3\.12 and project dependencies, or set PYTHON to the Python executable path\.$/,
+    replace: (_, python) => `پایتون پیدا نشد (${python}). Python 3.12 و وابستگی‌های پروژه را نصب کنید یا متغیر PYTHON را روی مسیر اجرایی پایتون تنظیم کنید.`,
+  },
+  {
+    pattern: /^Python was not found \((.+)\)\. Set PYTHON to the Python executable path\.$/,
+    replace: (_, python) => `پایتون پیدا نشد (${python}). متغیر PYTHON را روی مسیر اجرایی پایتون تنظیم کنید.`,
+  },
+  {
+    pattern: /^Uploading PDF \((\d+) of (\d+) bytes\)\.$/,
+    replace: (_, size, expected) => `بارگذاری PDF (${size} از ${expected} بایت).`,
+  },
+  {
+    pattern: /^This file matches the previous upload\. Resuming from (.+)\.$/,
+    replace: (_, stage) => `این فایل با بارگذاری قبلی مطابقت دارد. ادامه از ${stage}.`,
+  },
+];
+
+function translateDynamicPersian(key) {
+  for (const entry of PERSIAN_DYNAMIC_PATTERNS) {
+    const match = entry.pattern.exec(key);
+    if (match) return entry.replace(...match);
+  }
+  return null;
+}
+
 window.t = function translateUI(key, vars) {
   if (typeof key !== 'string') return String(key ?? '');
   let value = key;
-  if (window.uiLanguage === 'fa' && Object.prototype.hasOwnProperty.call(PERSIAN_UI_STRINGS, key)) {
-    value = PERSIAN_UI_STRINGS[key];
+  if (window.uiLanguage === 'fa') {
+    if (Object.prototype.hasOwnProperty.call(PERSIAN_UI_STRINGS, key)) {
+      value = PERSIAN_UI_STRINGS[key];
+    } else {
+      const dynamic = translateDynamicPersian(key);
+      if (dynamic !== null) {
+        value = dynamic;
+      } else if (key && !/[\u0600-\u06FF]/.test(key) && !MISSING_UI_KEYS.has(key)) {
+        // Record untranslated UI keys instead of silently hiding them. Content
+        // (atom titles, English source passages) legitimately falls back and is
+        // still surfaced here for development-time auditing.
+        MISSING_UI_KEYS.add(key);
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+          console.warn('[i18n] Missing Persian translation for key:', key);
+        }
+      }
+    }
   }
   return interpolateUITemplate(value, vars);
 };

@@ -10,24 +10,106 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import Any, Iterable, Mapping
 
 from knowledge_graph.language import teaching_language, language_instruction
 from . import config as adaptive_config
 
 
+_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_PAGE_MARKER_RE = re.compile(
+    r"(?<![A-Za-z])(?:page\b|pp?\.|صفح[هۀ])\s*[:#]?\s*"
+    r"(\d+(?:\s*(?:و|and|[-–])\s*\d+)*)",
+    flags=re.IGNORECASE,
+)
+_PAGE_BLOCK_RE = re.compile(r"\[(?:page|صفح[هۀ])\s+([^\]]+)\]", flags=re.IGNORECASE)
+
+
 class LessonError(ValueError):
     """Raised when model output cannot be accepted as a structured lesson."""
 
 
+def normalize_digits(value: Any) -> str:
+    return str(value or "").translate(_DIGIT_TRANSLATION).strip()
+
+
+def _normalize_citation_text(value: Any) -> str:
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    text = "".join(char for char in text if unicodedata.category(char) != "Mn")
+    return text.translate(_DIGIT_TRANSLATION)
+
+
+def normalize_page(value: Any) -> str | None:
+    if isinstance(value, bool):
+        return None
+    page = normalize_digits(value)
+    if not page or not page.isdecimal():
+        return None
+    number = int(page)
+    return str(number) if number >= 1 else None
+
+
+def page_numbers_from_ref(value: Any) -> list[str]:
+    text = _normalize_citation_text(value)
+    numbers: list[str] = []
+    found_marker = False
+    for match in _PAGE_MARKER_RE.finditer(text):
+        found_marker = True
+        for number in re.findall(r"\d+", match.group(1)):
+            normalized = normalize_page(number)
+            if normalized and normalized not in numbers:
+                numbers.append(normalized)
+    if not found_marker:
+        bare = normalize_page(text)
+        if bare:
+            numbers.append(bare)
+    return numbers
+
+
+def pages_from_source(source: Any) -> list[str]:
+    text = _normalize_citation_text(source)
+    pages: list[str] = []
+    for match in _PAGE_BLOCK_RE.finditer(text):
+        for number in re.findall(r"\d+", match.group(1)):
+            normalized = normalize_page(number)
+            if normalized and normalized not in pages:
+                pages.append(normalized)
+    return pages
+
+
+def _page_values(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple, set)):
+        return list(value)
+    return [value]
+
+
+def _add_diagnostic(lesson: dict, code: str, message: str,
+                    atoms: Iterable[str] | None = None) -> None:
+    entry: dict[str, Any] = {"code": code, "message": message}
+    normalized = [str(atom) for atom in (atoms or []) if atom]
+    if normalized:
+        entry["atoms"] = normalized
+    diagnostics = lesson.setdefault("diagnostics", [])
+    if entry not in diagnostics:
+        diagnostics.append(entry)
+
+
 def _json(raw: str) -> dict:
-    start, end = raw.find("{"), raw.rfind("}")
-    if start < 0 or end < start:
+    if not isinstance(raw, str):
+        raise LessonError("The teaching agent did not return JSON.")
+    start = raw.find("{")
+    if start < 0:
         raise LessonError("The teaching agent did not return JSON.")
     try:
-        return json.loads(raw[start:end + 1])
+        value, _ = json.JSONDecoder().raw_decode(raw[start:])
     except json.JSONDecodeError as exc:
         raise LessonError(f"The teaching agent returned invalid JSON: {exc.msg}.") from None
+    if not isinstance(value, dict):
+        raise LessonError("The teaching agent did not return a JSON object.")
+    return value
 
 
 def _line(value: Any, limit: int) -> str:
@@ -134,6 +216,9 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
         "identify unsupported components in limitations rather than inventing material. "
         "Every atom of the unit must be taught by at least one section. "
         "Keep source page citations for the claims you make. "
+        "Do not include any formula, definition, or claim that is not explicitly stated in the supplied "
+        "passages. If a learning objective asks for material absent from the passages, do not supply it "
+        "from memory; state that limitation and teach only the supported portion. "
         f"Answer with JSON only: {{unit_id:string, title:string, depth:string, "
         f"introduction:string, sections:[{{title:string, atom_ids:[string], content:string, "
         f"formulas:[string], examples:[string], source_refs:[string]}}], "
@@ -265,6 +350,7 @@ def _validate_lesson(data: Mapping, unit: Mapping, config: Mapping, allow_partia
         "format": "structured",
         "validated": not missing,
         "warnings": warnings,
+        "diagnostics": [],
     }
     if depth == "deep" and not lesson["worked_examples"]:
         warnings.append("the deep lesson did not include a worked example")
@@ -284,63 +370,152 @@ def parse_lesson(raw: str, unit: Mapping, config: Mapping | None = None, *, allo
 
 
 def validate_grounded_coverage(lesson: dict, unit: Mapping, atom_sources: list[Mapping], complete) -> None:
-    candidates = list(lesson.get("covered_atom_ids") or [])
+    candidates = [str(node_id) for node_id in lesson.get("covered_atom_ids") or []]
     sources = {str(item.get("node_id")): item for item in atom_sources}
+    normalized_pages = {
+        node_id: {page for page in (normalize_page(value) for value in _page_values(source.get("pages"))) if page}
+        for node_id, source in sources.items()
+    }
+    all_pages = {page for pages in normalized_pages.values() for page in pages}
     eligible = []
+    source_missing: list[str] = []
+    citation_invalid: list[str] = []
     for node_id in candidates:
         source = sources.get(node_id) or {}
-        pages = {str(page) for page in source.get("pages") or []}
+        pages = normalized_pages.get(node_id, set())
         sections = [section for section in lesson["sections"] if node_id in section.get("atom_ids", [])]
-        refs = [ref for section in sections for ref in section.get("source_refs", [])]
-        refs.extend(match for section in sections for match in re.findall(
-            r"\[(?:page|p\.|صفحه)\s*[\d]+\]", section.get("content", ""), flags=re.IGNORECASE))
+        page_refs: list[str] = []
+        invalid_ref = False
+        for section in sections:
+            for ref in section.get("source_refs") or []:
+                numbers = page_numbers_from_ref(ref)
+                if str(ref or "").strip() and not numbers:
+                    invalid_ref = True
+                page_refs.extend(numbers)
+            page_refs.extend(page_numbers_from_ref(section.get("content", "")))
         for item in lesson.get("sources", []):
-            if item.get("atom_id") == node_id:
-                refs.extend(str(value) for value in (item.get("ref"), item.get("page")) if value)
-        page_refs = [re.findall(r"\d+", str(ref)) for ref in refs]
-        if (source.get("source") and pages and refs and
-                all(len(ref) == 1 and ref[0].translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")) in pages for ref in page_refs)):
-            eligible.append(node_id)
+            if str(item.get("atom_id") or "") == node_id:
+                for value in (item.get("ref"), item.get("page")):
+                    if value is None or not str(value).strip():
+                        continue
+                    numbers = page_numbers_from_ref(value)
+                    if not numbers:
+                        invalid_ref = True
+                    page_refs.extend(numbers)
+        if not str(source.get("source") or "").strip() or not pages:
+            source_missing.append(node_id)
+            continue
+        if invalid_ref or not page_refs or any(page not in pages for page in page_refs):
+            citation_invalid.append(node_id)
+            continue
+        eligible.append(node_id)
+
+    if source_missing:
+        message = "No verified instructional source is available for: " + ", ".join(source_missing)
+        _add_diagnostic(lesson, "source_unavailable", message, source_missing)
+        lesson["warnings"].append(message)
+    if citation_invalid:
+        message = "The lesson cites pages that were not supplied for: " + ", ".join(citation_invalid)
+        _add_diagnostic(lesson, "citation_invalid", message, citation_invalid)
+        lesson["warnings"].append(message)
+
+    invalid_source_refs: list[str] = []
+    for item in lesson.get("sources", []):
+        atom_id = str(item.get("atom_id") or "")
+        numbers: list[str] = []
+        numbers.extend(page_numbers_from_ref(item.get("ref")))
+        numbers.extend(page_numbers_from_ref(item.get("page")))
+        numbers = list(dict.fromkeys(numbers))
+        if atom_id:
+            target_pages = normalized_pages.get(atom_id, set())
+            has_value = bool(item.get("ref") or item.get("page"))
+            if has_value and (not numbers or not target_pages
+                              or any(number not in target_pages for number in numbers)):
+                invalid_source_refs.append(atom_id)
+        elif (item.get("ref") or item.get("page")) and (
+                not numbers or any(number not in all_pages for number in numbers)):
+            invalid_source_refs.append("unscoped")
+    if invalid_source_refs:
+        message = "A source reference does not match the supplied passages."
+        _add_diagnostic(lesson, "citation_invalid", message, invalid_source_refs)
+        lesson["warnings"].append(message)
+        eligible = []
+
     accepted = []
-    all_pages = {str(page) for source in atom_sources for page in source.get("pages") or []}
-    unscoped_refs = [str(value) for item in lesson.get("sources", []) if not item.get("atom_id")
-                     for value in (item.get("ref"), item.get("page")) if value]
-    for ref in unscoped_refs:
-        numbers = re.findall(r"\d+", ref)
-        if len(numbers) != 1 or numbers[0].translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")) not in all_pages:
-            lesson["warnings"].append("An unscoped source reference does not match the supplied passages.")
-            eligible = []
-            break
     if eligible:
         system = ("Lesson coverage verifier v1. Assess each atom independently using only its supplied source. "
-                  "Return JSON {assessments:[{atom_id:string, explains:boolean, grounded:boolean}]}. "
+                  "Return JSON {assessments:[{atom_id:string, explains:boolean, grounded:boolean}]} with exactly "
+                  "one assessment per supplied atom. "
                   "explains is true only when the sections actually explain the learning objective, not merely "
                   "repeat the title, describe missing material, or assert coverage. grounded is true only if "
                   "the source supports the explanation and citations. Do not award benefit of the doubt.")
         payload = [{"atom_id": node_id, "title": sources[node_id].get("title"),
                     "objective": sources[node_id].get("objective"), "source": sources[node_id].get("source"),
+                    "pages": sorted(normalized_pages.get(node_id, set()), key=int),
                     "sections": [section for section in lesson["sections"] if node_id in section.get("atom_ids", [])]}
                    for node_id in eligible]
         try:
             result = _json(complete(system, json.dumps({"atoms": payload}, ensure_ascii=False), 1200))
             assessments = result.get("assessments") if isinstance(result, Mapping) else None
-            if not isinstance(assessments, list) or len(assessments) != len(eligible):
+            if not isinstance(assessments, list):
                 raise LessonError("Invalid coverage assessment.")
             by_id = {}
             for item in assessments:
-                if (not isinstance(item, Mapping) or item.get("atom_id") not in eligible or item["atom_id"] in by_id
-                        or not isinstance(item.get("explains"), bool) or not isinstance(item.get("grounded"), bool)):
+                if not isinstance(item, Mapping):
                     raise LessonError("Invalid coverage assessment.")
-                by_id[item["atom_id"]] = item
-            accepted = [node_id for node_id in eligible if by_id[node_id]["explains"] and by_id[node_id]["grounded"]]
+                atom_id = str(item.get("atom_id") or "")
+                if (atom_id not in eligible or not isinstance(item.get("explains"), bool)
+                        or not isinstance(item.get("grounded"), bool)):
+                    raise LessonError("Invalid coverage assessment.")
+                assessment = {"explains": item["explains"], "grounded": item["grounded"]}
+                if atom_id in by_id and by_id[atom_id] != assessment:
+                    raise LessonError("Conflicting coverage assessment.")
+                by_id[atom_id] = assessment
+            if set(by_id) != set(eligible):
+                raise LessonError("Invalid coverage assessment.")
+            objective_missing: list[str] = []
+            ungrounded: list[str] = []
+            for node_id in eligible:
+                explains = by_id[node_id]["explains"]
+                grounded = by_id[node_id]["grounded"]
+                if not explains:
+                    objective_missing.append(node_id)
+                if not grounded:
+                    ungrounded.append(node_id)
+                if explains and grounded:
+                    accepted.append(node_id)
+            if objective_missing:
+                message = "The lesson does not explain the learning objective for: " + ", ".join(objective_missing)
+                _add_diagnostic(lesson, "objective_not_explained", message, objective_missing)
+                lesson["warnings"].append(message)
+            if ungrounded:
+                message = ("The lesson's explanation is not supported by the supplied source passages for: "
+                           + ", ".join(ungrounded))
+                _add_diagnostic(lesson, "semantic_ungrounded", message, ungrounded)
+                lesson["warnings"].append(message)
+        except LessonError:
+            message = "Semantic verification returned an invalid response."
+            _add_diagnostic(lesson, "verifier_invalid_response", message, eligible)
+            lesson["warnings"].append(message)
         except Exception:
-            lesson["warnings"].append("Substantive source-grounded coverage could not be verified.")
-    missing = [node_id for node_id in unit.get("atom_ids", []) if node_id not in accepted]
+            message = "Semantic verification service is unavailable."
+            _add_diagnostic(lesson, "verifier_unavailable", message, eligible)
+            lesson["warnings"].append(message)
+    missing = [str(node_id) for node_id in unit.get("atom_ids", []) if str(node_id) not in accepted]
     lesson["covered_atom_ids"] = accepted
     lesson["validated"] = not missing
     lesson["provenance"] = "source_grounded" if accepted else "unverified"
     if missing:
         lesson["warnings"].append("Teaching coverage is unverified for: " + ", ".join(missing))
+        diagnosed = {
+            str(atom)
+            for diagnostic in lesson.get("diagnostics", [])
+            for atom in diagnostic.get("atoms") or []
+        }
+        unexplained = [node_id for node_id in missing if node_id not in diagnosed]
+        if unexplained:
+            message = "The lesson does not explain the learning objective for: " + ", ".join(unexplained)
+            _add_diagnostic(lesson, "objective_not_explained", message, unexplained)
 
 
 def plain_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> dict:
@@ -472,6 +647,7 @@ def markdown_lesson(raw: str, unit: Mapping, config: Mapping | None = None) -> d
         "format": "plain",
         "validated": False,
         "warnings": ["This lesson could not be verified for complete topic coverage. Rework the unit if anything is missing."],
+        "diagnostics": [],
     }
 
 

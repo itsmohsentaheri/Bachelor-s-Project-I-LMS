@@ -740,6 +740,7 @@ def _public(state: dict, graph: dict) -> dict:
                 "estimated_time_min": topic.get("estimated_time_min"),
                 "misconceptions": topic.get("misconceptions") or [],
                 "source_chunk_ids": topic.get("chunk_ids") or [],
+                "source_coverage": topic.get("source_coverage"),
                 "prerequisites": prerequisites.get(topic["node_id"], []),
                 "dependents": dependents.get(topic["node_id"], []),
                 "chapter": chapter["title"],
@@ -808,6 +809,88 @@ def read(document_id: str, chat_id: str) -> dict:
         return _public(state, graph)
 
 
+def graph_view(document_id: str, chat_id: str) -> dict:
+    """Return stored graph entities with the teaching runtime's current state."""
+    from knowledge_graph.stages.stage_08_review_publish import neo4j_store
+
+    graph = _load_graph(document_id)
+    with neo4j_store.open_session() as session:
+        records = session.run(
+            "MATCH (a:Atom {graph_version: $version})-[:IN_TOPIC]->"
+            "(t:Topic {graph_version: $version}) "
+            "RETURN a.node_id AS atom_id, t.title AS topic ORDER BY t.toc_order, a.toc_order",
+            version=graph["version"],
+        )
+        memberships = [dict(record) for record in records]
+        topic_records = session.run(
+            "MATCH (t:Topic {graph_version: $version}) RETURN t.title AS title "
+            "ORDER BY t.toc_order, t.title", version=graph["version"],
+        )
+        topics = [dict(record) for record in topic_records]
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        public = _public(state, graph)
+        mastery = {}
+        try:
+            path_record = json.loads((_path(document_id, chat_id).parents[2] / 'user_path.json').read_text(encoding='utf-8'))
+            if path_record.get('chat_id') == chat_id:
+                profile = (path_record.get('documents') or {}).get(document_id) or {}
+                mastery = {item['node_id']: item for item in profile.get('topics', [])
+                           if isinstance(item, dict) and isinstance(item.get('node_id'), str)
+                           and item.get('status') in ('mastered', 'developing', 'needs_review', 'unassessed')}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        planned = {item["node_id"]: item for item in public["atoms"]}
+        chapters = {chapter['title']: chapter for chapter in public['chapters']}
+        excluded = {item["node_id"]: item for item in public["excluded_atoms"]}
+        selected_ids = set(planned)
+        active_edges = _candidate_edges(graph) if (_is_linear(graph) or _onboarding_complete(state)) else []
+        active_pairs = {(edge.get("prerequisite_id"), edge.get("dependent_id"))
+                        for edge in active_edges if edge.get("prerequisite_id") in selected_ids
+                        and edge.get("dependent_id") in selected_ids}
+        nodes = []
+        for topic in topics:
+            title = topic.get("title")
+            if isinstance(title, str):
+                nodes.append({"id": f"topic:{title}", "type": "topic", "title": title})
+        for atom in graph["topics"]:
+            node_id = atom.get("node_id")
+            if not node_id:
+                continue
+            item = planned.get(node_id)
+            saved = state["atoms"].get(node_id, {})
+            chapter = chapters.get(item['chapter'], {}) if item else {}
+            placement = chapter.get('node_placement') or {}
+            blocked_id = placement.get('blocked_id')
+            blocked = bool(blocked_id and blocked_id != node_id
+                           and state['atoms'].get(blocked_id, {}).get('status') != 'complete')
+            placement_test = bool(chapter.get('placement') or (placement.get('active') and placement.get('test')))
+            available = bool(item and not item['locked'] and not blocked and not placement_test
+                             and (_is_linear(graph) or _onboarding_complete(state)))
+            nodes.append({"id": node_id, "type": "atom", "title": atom.get("title") or node_id,
+                          "objective": atom.get("learning_objective") or "", "topic": atom.get("topic") or "",
+                          "chapter": item.get("chapter") if item else None,
+                          "status": saved.get("status"), "score": saved.get("score"),
+                          "mastery": (mastery.get(node_id) or {}).get("status"),
+                          "source_refs": atom.get("chunk_ids") or [],
+                          "available": available, "placement_blocked": blocked or placement_test,
+                          "in_plan": bool(item), "excluded_reason": (excluded.get(node_id) or {}).get("reason")})
+        ids = {node["id"] for node in nodes}
+        edges = [{"source": row["atom_id"], "target": f"topic:{row['topic']}", "type": "IN_TOPIC"}
+                 for row in memberships if row.get("atom_id") in ids and f"topic:{row.get('topic')}" in ids]
+        for key, edge_type in (("prerequisites", "PREREQUISITE_OF"),
+                               ("candidate_prerequisites", "CANDIDATE_PREREQUISITE_OF")):
+            for edge in graph.get(key) or []:
+                source, target = edge.get("prerequisite_id"), edge.get("dependent_id")
+                if source in ids and target in ids:
+                    edges.append({"source": source, "target": target, "type": edge_type,
+                                  "active": (source, target) in active_pairs,
+                                  "rationale": edge.get("rationale") or ""})
+        return {"document_id": document_id, "version": graph["version"], "course": graph.get("course"),
+                "nodes": nodes, "edges": edges, "progress": public["progress"],
+                "onboarding": public["onboarding"]["status"]}
+
+
 def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:
     graph = _load_graph(document_id)
     with course_lock(_path(document_id, chat_id)):
@@ -873,21 +956,98 @@ def _chunk_refs(topic: dict) -> list[str]:
     return refs if isinstance(refs, list) else []
 
 
+def _has_embedded_sources(topic: dict) -> bool:
+    """True when the atom was published with a self-contained source snapshot.
+
+    Legacy atoms (published before source snapshots existed) have neither
+    ``source_passages`` nor ``source_coverage`` and use the compatibility path.
+    """
+    if topic.get("source_passages"):
+        return True
+    return topic.get("source_coverage") in (
+        "verified", "semantically_verified", "unverified", "insufficient"
+    )
+
+
+def _embedded_source_chunks(topic: dict) -> list[dict]:
+    """Valid document passages embedded in the atom, in stored order."""
+    passages = topic.get("source_passages")
+    if not isinstance(passages, list):
+        return []
+    result: list[dict] = []
+    seen_ids: set[str] = set()
+    seen_content: set[tuple[str, str]] = set()
+    for passage in passages:
+        if not isinstance(passage, dict):
+            continue
+        if passage.get("provenance") != "document":
+            continue
+        page = teacher.normalize_page(passage.get("page_number"))
+        if not page:
+            continue
+        text = str(passage.get("text") or "")
+        if not text.strip():
+            continue
+        chunk_id = str(passage.get("chunk_id") or "")
+        content_key = (page, text)
+        if (chunk_id and chunk_id in seen_ids) or content_key in seen_content:
+            continue
+        if chunk_id:
+            seen_ids.add(chunk_id)
+        seen_content.add(content_key)
+        result.append({
+            "chunk_id": chunk_id,
+            "page": page,
+            "text": text,
+            "provenance": "document",
+            "extraction_metadata": passage.get("extraction_metadata"),
+        })
+    return result
+
+
 def _source(document_id: str, topic: dict) -> str:
+    if _has_embedded_sources(topic):
+        # Authoritative snapshot: never silently fall back to the chunk store.
+        chunks = _embedded_source_chunks(topic)
+        if not chunks:
+            _LOGGER.warning(
+                "Atom %s has embedded source metadata but no valid document passages.",
+                topic.get("node_id"),
+            )
+        else:
+            degraded = [
+                chunk["chunk_id"] for chunk in chunks
+                if (chunk.get("extraction_metadata") or {}).get("quality_status") in ("degraded", "failed")
+            ]
+            if degraded:
+                _LOGGER.warning(
+                    "Atom %s uses %d passage(s) with degraded extraction quality: %s",
+                    topic.get("node_id"), len(degraded), degraded,
+                )
+        return "\n\n".join(f"[Page {chunk['page']}] {chunk['text']}" for chunk in chunks)[:22000]
+    return _legacy_source(document_id, topic)
+
+
+def _legacy_source(document_id: str, topic: dict) -> str:
+    """Compatibility path for atoms published before embedded source snapshots."""
     refs = _chunk_refs(topic)
 
     def eligible(chunks: list[dict]) -> list[dict]:
         result = []
-        seen = set()
+        seen_ids: set[str] = set()
+        seen_content: set[tuple[str, str]] = set()
         for chunk in chunks:
-            page = chunk.get("page")
-            if (chunk.get("provenance") != "document" or isinstance(page, bool)
-                    or not str(page or "").isdecimal() or int(page) < 1):
+            page = teacher.normalize_page(chunk.get("page"))
+            if chunk.get("provenance") != "document" or not page:
                 continue
-            key = ("id", chunk["chunk_id"]) if chunk.get("chunk_id") else ("content", str(page), chunk.get("text"))
-            if key not in seen:
-                seen.add(key)
-                result.append(chunk)
+            chunk_id = str(chunk.get("chunk_id") or "")
+            content_key = (page, str(chunk.get("text") or ""))
+            if (chunk_id and chunk_id in seen_ids) or content_key in seen_content:
+                continue
+            if chunk_id:
+                seen_ids.add(chunk_id)
+            seen_content.add(content_key)
+            result.append({**chunk, "page": page})
         return result
 
     try:
@@ -896,11 +1056,18 @@ def _source(document_id: str, topic: dict) -> str:
         _LOGGER.warning("Could not retrieve referenced chunks for atom %s", topic.get("node_id"), exc_info=True)
         chunks = []
     if not chunks:
+        if refs:
+            _LOGGER.info("No eligible document chunks found for referenced IDs on atom %s; trying search.",
+                         topic.get("node_id"))
+        else:
+            _LOGGER.info("No referenced chunk IDs for atom %s; trying search.", topic.get("node_id"))
         try:
             chunks = eligible(_search_chunks(document_id, topic["title"], 5))
         except Exception:
             _LOGGER.warning("Could not search for source material for atom %s", topic.get("node_id"), exc_info=True)
             chunks = []
+        if not chunks:
+            _LOGGER.info("No eligible document chunks found by search for atom %s.", topic.get("node_id"))
     return "\n\n".join(f"[Page {chunk['page']}] {chunk['text']}" for chunk in chunks)[:22000]
 
 
@@ -909,6 +1076,13 @@ def _chapter_source(document_id: str, chapter: dict) -> str:
     parts: list[str] = []
     seen: set[str] = set()
     for topic in chapter["atoms"]:
+        if _has_embedded_sources(topic):
+            for chunk in _embedded_source_chunks(topic):
+                chunk_id = chunk.get("chunk_id")
+                if chunk_id and chunk_id not in seen:
+                    seen.add(chunk_id)
+                    parts.append(f"[Page {chunk['page']}] {chunk['text']}")
+            continue
         refs = _chunk_refs(topic)
         if not refs:
             continue
@@ -1052,7 +1226,7 @@ def _chapter_questions(document_id: str, chapter: dict) -> list[dict]:
 
 
 def _pages_from_source(source: str) -> list[str]:
-    return list(dict.fromkeys(re.findall(r"\[Page\s+([^\]]+)\]", source or "")))
+    return teacher.pages_from_source(source)
 
 
 def _prerequisite_context(graph: dict, state: dict, unit: dict) -> list[dict]:
@@ -1172,6 +1346,7 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
             lesson = teacher.markdown_lesson(message, unit)
             lesson["provenance"] = "insufficient_source"
             lesson["warnings"].append(message)
+            lesson["diagnostics"] = [{"code": "source_unavailable", "message": message}]
             lesson["teaching_language"] = teaching_language() or "en"
             lesson["generated_at"] = _now()
             if interactive_only:
@@ -1213,6 +1388,11 @@ def teach_unit(document_id: str, chat_id: str, unit_id: str,
                 lesson["raw_draft"] = raw
                 warnings = lesson["warnings"]
         lesson["warnings"] = warnings
+        if lesson.get("format") != "structured":
+            lesson["diagnostics"] = [{
+                "code": "lesson_parse_failed",
+                "message": "The lesson could not be parsed into a structured lesson. Rework this unit.",
+            }]
         if lesson.get("format") == "structured":
             sent_passages = json.loads(user).get("source_passages") or ""
             sent_sources = []
@@ -1547,10 +1727,16 @@ def teach(document_id: str, chat_id: str, node_id: str) -> dict:
             }], _complete)
             validated = checked["validated"]
             warnings = checked["warnings"]
+            diagnostics = checked.get("diagnostics", [])
         except teacher.LessonError as error:
             validated, warnings = False, [str(error)]
+            diagnostics = [{
+                "code": "lesson_parse_failed",
+                "message": "The lesson could not be parsed into a structured lesson. Rework this unit.",
+            }]
         item.update({"lesson": lesson, "lesson_validation": {"validated": validated, "warnings": warnings,
-                     "provenance": "source_grounded" if validated else "unverified"}})
+                     "provenance": "source_grounded" if validated else "unverified",
+                     "diagnostics": diagnostics}})
         if validated and item.get("status") in (None, "not_started"):
             item["status"] = "taught"
         _save(document_id, chat_id, state)
@@ -1949,6 +2135,23 @@ def chapter_submit(document_id: str, chat_id: str, chapter_title: str,
 
 def _onboarding_excerpts(graph: dict) -> list[dict]:
     """Fetch a few real PDF passages so onboarding questions stay grounded in the source."""
+    embedded: list[dict] = []
+    seen_embedded: set[str] = set()
+    for topic in graph.get("topics") or []:
+        if not _has_embedded_sources(topic):
+            continue
+        for chunk in _embedded_source_chunks(topic):
+            chunk_id = str(chunk.get("chunk_id") or "")
+            if chunk_id and chunk_id in seen_embedded:
+                continue
+            if chunk_id:
+                seen_embedded.add(chunk_id)
+            embedded.append(chunk)
+            if len(embedded) >= 8:
+                return embedded
+    if embedded:
+        return embedded
+
     chunk_ids: list[str] = []
     seen: set[str] = set()
     for topic in graph.get("topics") or []:

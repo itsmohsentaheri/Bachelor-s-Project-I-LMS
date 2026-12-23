@@ -6,7 +6,7 @@ function renderChats() {
     const button = document.createElement('button');
     button.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
     button.type = 'button';
-    const title = chat.title || (window.t ? window.t('New chat') : 'New chat');
+    const title = chat.title && chat.title !== 'New chat' ? chat.title : (window.t ? window.t('New chat') : 'New chat');
     button.dataset.title = title;
     button.title = title;
     const titleNode = document.createElement('span');
@@ -35,7 +35,7 @@ function renderAgentMessages() {
   if (!chat || !chat.messages?.length) {
     const empty = document.createElement('div');
     empty.className = 'agent-empty';
-    empty.textContent = chat?.documentId ? 'Ask a question about this document.' : 'Select a processed document, then send a question.';
+    empty.textContent = chat?.documentId ? window.t('Ask a question about this document.') : window.t('Select a processed document, then send a question.');
     agentMessages.append(empty);
   } else {
     for (const [index, message] of chat.messages.entries()) {
@@ -53,7 +53,7 @@ function renderAgentMessages() {
         spinner.className = 'message-spinner';
         spinner.setAttribute('aria-hidden', 'true');
         const label = document.createElement('span');
-        label.textContent = 'Prompt sent · Waiting for a reply…';
+        label.textContent = window.t('Prompt sent · Waiting for a reply…');
         status.append(spinner, label);
         bubble.append(status);
       }
@@ -80,7 +80,7 @@ function renderLearningStart() {
 function selectAtom(nodeId) {
   if (roadmap?.mode === 'knowledge_graph' && !['complete', 'not_needed'].includes(roadmap.onboarding?.status)) {
     if (showAtomList) { showAtomList = false; renderCourse(); }
-    errorNotification('Please complete onboarding before starting the course atoms.');
+    errorNotification(window.t('Please complete onboarding before starting the course atoms.'));
     return;
   }
   if (roadmap?.atoms.find(item => item.node_id === nodeId)?.locked) return;
@@ -115,32 +115,32 @@ function renderAtomTestHistory(parent, atom) {
   attempts.forEach((attempt, attemptIndex) => {
     const section = document.createElement('section'); section.className = 'atom-test-review';
     const heading = document.createElement('h3');
-    heading.textContent = `Test attempt ${attemptIndex + 1} · Score: ${attempt.score}%`;
+    heading.textContent = window.t('Test attempt {index} · Score: {score}%', { index: attemptIndex + 1, score: attempt.score });
     section.append(heading);
     (attempt.review || []).forEach((item, index) => {
       const row = document.createElement('div');
       if (attempt.mode === 'socratic') {
         row.className = 'socratic-history';
         row.append(
-          socraticMessage(`Tutor · Question ${index + 1}`, item.question, 'tutor'),
-          socraticMessage('You', item.answer, 'learner'),
-          socraticMessage('Tutor · Follow-up', item.probe, 'tutor'),
-          socraticMessage('You · Reflection', item.reflection, 'learner'),
-          socraticMessage(`Score · ${item.score}%`, item.feedback, 'score'),
+          socraticMessage(window.t('Tutor · Question {index}', { index: index + 1 }), item.question, 'tutor'),
+          socraticMessage(window.t('You'), item.answer, 'learner'),
+          socraticMessage(window.t('Tutor · Follow-up'), item.probe, 'tutor'),
+          socraticMessage(window.t('You · Reflection'), item.reflection, 'learner'),
+          socraticMessage(window.t('Score · {score}%', { score: item.score }), item.feedback, 'score'),
         );
         section.append(row);
         return;
       }
       row.className = 'quiz-review-row';
       const question = item.question ? `${item.question} ` : '';
-      appendMarkdown(row, `${index + 1}. ${question}Your answer: ${item.selected} · Correct: ${item.answer}. ${item.explanation}`);
+      appendMarkdown(row, `${index + 1}. ${question}${window.t('Your answer: {selected} · Correct: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation}`);
       section.append(row);
     });
     parent.append(section);
   });
   if (attempts.length && atom.status !== 'complete') {
     const hint = document.createElement('p');
-    hint.textContent = 'Score at least 80% to complete this atom. Review the explanation and retest.';
+    hint.textContent = window.t('Score at least 80% to complete this atom. Review the explanation and retest.');
     parent.append(hint);
   }
 }
@@ -166,7 +166,7 @@ function renderAtomNavigator() {
   if (!visible) return;
 
   const fullListButton = document.getElementById('full-atom-list');
-  fullListButton.textContent = showAtomList ? 'Back to atoms' : 'Full list';
+  fullListButton.textContent = showAtomList ? window.t('Back to atoms') : window.t('Full list');
   fullListButton.hidden = showAtomList;
   atomStrip.replaceChildren();
   atomStrip.classList.toggle('with-onboarding', onboardingNode);
@@ -178,12 +178,12 @@ function renderAtomNavigator() {
   atomStrip.hidden = false;
   atomFullList.replaceChildren();
   document.getElementById('atom-navigator-title').textContent = onboardingNode
-    ? 'Course progress · Onboarding' : `Atom ${currentIndex + 1} of ${atoms.length}`;
+    ? window.t('Course progress · Onboarding') : window.t('Atom {index} of {count}', { index: currentIndex + 1, count: atoms.length });
   if (onboardingNode) {
     const onboarding = document.createElement('button');
     onboarding.type = 'button';
     onboarding.className = 'atom-stop onboarding-stop current';
-    onboarding.textContent = 'Onboarding';
+    onboarding.textContent = window.t('Onboarding');
     onboarding.setAttribute('aria-current', 'step');
     onboarding.addEventListener('click', () => {
       showAtomList = false;
@@ -229,8 +229,8 @@ function renderAtomNavigator() {
 function renderAtomFullList(atoms) {
   atomFullList.replaceChildren();
   const heading = document.createElement('div'); heading.className = 'atom-list-heading';
-  const title = document.createElement('h3'); title.textContent = 'All course atoms';
-  const back = document.createElement('button'); back.type = 'button'; back.textContent = 'Back to current atom';
+  const title = document.createElement('h3'); title.textContent = window.t('All course atoms');
+  const back = document.createElement('button'); back.type = 'button'; back.textContent = window.t('Back to current atom');
   back.addEventListener('click', () => { showAtomList = false; renderCourse(); });
   heading.append(title, back); atomFullList.append(heading);
   const list = document.createElement('div'); list.className = 'atom-list-cards';
@@ -238,10 +238,10 @@ function renderAtomFullList(atoms) {
     const card = document.createElement('article'); card.className = `atom-list-card${atom.node_id === selectedAtomId ? ' selected' : ''}`;
     const name = document.createElement('h4'); name.textContent = `${index + 1}. ${atom.title}`;
     const objective = document.createElement('p'); objective.className = 'atom-list-objective';
-    objective.textContent = atom.objective || 'No learning objective is available.';
+    objective.textContent = atom.objective || window.t('No learning objective is available.');
     const detailsButton = document.createElement('button'); detailsButton.type = 'button';
     const isComplete = atom.status === 'complete';
-    detailsButton.className = `atom-details-toggle${isComplete ? ' complete' : ''}`; detailsButton.textContent = 'Show more';
+    detailsButton.className = `atom-details-toggle${isComplete ? ' complete' : ''}`; detailsButton.textContent = window.t('Show more');
     detailsButton.setAttribute('aria-expanded', 'false');
     const metadata = document.createElement('dl'); metadata.className = 'atom-metadata';
     const listValue = (value, fallback = '—') => Array.isArray(value)
@@ -251,17 +251,17 @@ function renderAtomFullList(atoms) {
       ? atom.misconceptions.map(item => item && typeof item === 'object' ? item.description || item.title || JSON.stringify(item) : item).join('; ')
       : listValue(atom.misconceptions);
     const values = [
-      ['Status', (atom.status || 'not_started').replaceAll('_', ' ')],
-      ['Topic', atom.chapter || '—'],
-      ['Type', atom.type || '—'],
-      ['Estimated time', atom.estimated_time_min ? `${atom.estimated_time_min} min` : '—'],
-      ['Difficulty', atom.difficulty_weight ?? '—'],
-      ['Attempts', atom.attempts ?? 0],
-      ['Score', atom.score == null ? '—' : `${atom.score}%`],
-      ['Prerequisites', listValue(atom.prerequisites, 'None listed')],
-      ['Leads to', listValue(atom.dependents, 'None listed')],
-      ['Source chunks', listValue(atom.source_chunk_ids)],
-      ['Common misconceptions', misconceptionValue],
+      [window.t('Status'), window.t((atom.status || 'not_started').replaceAll('_', ' '))],
+      [window.t('Topic'), atom.chapter || '—'],
+      [window.t('Type'), atom.type || '—'],
+      [window.t('Estimated time'), atom.estimated_time_min ? window.t('{minutes} min', { minutes: atom.estimated_time_min }) : '—'],
+      [window.t('Difficulty'), atom.difficulty_weight ?? '—'],
+      [window.t('Attempts'), atom.attempts ?? 0],
+      [window.t('Score'), atom.score == null ? '—' : `${atom.score}%`],
+      [window.t('Prerequisites'), listValue(atom.prerequisites, window.t('None listed'))],
+      [window.t('Leads to'), listValue(atom.dependents, window.t('None listed'))],
+      [window.t('Source chunks'), listValue(atom.source_chunk_ids)],
+      [window.t('Common misconceptions'), misconceptionValue],
     ];
     for (const [label, value] of values) {
       const pair = document.createElement('div');
@@ -275,12 +275,12 @@ function renderAtomFullList(atoms) {
       const expanded = details.hidden;
       details.hidden = !expanded;
       objective.classList.toggle('expanded', expanded);
-      detailsButton.textContent = expanded ? 'Show less' : 'Show more';
+      detailsButton.textContent = expanded ? window.t('Show less') : window.t('Show more');
       detailsButton.setAttribute('aria-expanded', String(expanded));
     });
     const open = document.createElement('button'); open.type = 'button';
     open.className = `open-atom${isComplete ? ' complete' : ''}`;
-    open.textContent = atom.node_id === selectedAtomId ? 'Return to this atom' : 'Open this atom';
+    open.textContent = atom.node_id === selectedAtomId ? window.t('Return to this atom') : window.t('Open this atom');
     open.disabled = courseBusy || atom.locked;
     open.addEventListener('click', () => { showAtomList = false; selectAtom(atom.node_id); });
     const actions = document.createElement('div'); actions.className = 'atom-list-actions';
@@ -316,7 +316,7 @@ document.getElementById('knowledge-no').addEventListener('click', async () => {
     rememberRoadmap(chat, result);
     if (result.mode === 'knowledge_graph') await onboardingAction('onboarding_start');
   } catch (error) {
-    notice.textContent = `Could not start the course: ${error.message}`;
+    notice.textContent = window.t('Could not start the course: {message}', { message: error.message });
     errorNotification(notice.textContent);
     chat.initialKnowledgeChoice = null;
     chat.openingChoicePending = false;
@@ -328,7 +328,7 @@ document.getElementById('knowledge-no').addEventListener('click', async () => {
   chat.openingChoicePending = false;
   renderLearningStart();
   showAtomList = false;
-  courseNotification('You chose to skip the opening quiz. The course is starting.');
+  courseNotification(window.t('You chose to skip the opening quiz. The course is starting.'));
   renderCourse();
   loadRoadmap();
 });
@@ -416,12 +416,12 @@ function renderSelectedFileName() {
 
 function renderDocumentOptions() {
   const current = activeChat()?.documentId || '';
-  agentDocument.replaceChildren(new Option('Choose a document', ''));
+  agentDocument.replaceChildren(new Option(window.t('Choose a document'), ''));
   for (const doc of savedDocs) agentDocument.add(new Option(doc.name, doc.id));
   agentDocument.value = current;
   const graphSelect = document.getElementById('graph-document');
   if (graphSelect) {
-    graphSelect.replaceChildren(new Option('Choose a document', ''));
+    graphSelect.replaceChildren(new Option(window.t('Choose a document'), ''));
     for (const doc of savedDocs) graphSelect.add(new Option(doc.name, doc.id));
     graphSelect.value = current;
   }
@@ -445,11 +445,11 @@ helpToggle.addEventListener('click', () => {
 });
 
 function modeLabel() {
-  return outputMode.value === 'linear' ? 'reading path' : 'knowledge graph';
+  return window.t(outputMode.value === 'linear' ? 'reading path' : 'knowledge graph');
 }
 
 function updateProcessButton() {
-  processButton.textContent = outputMode.value === 'linear' ? 'Build reading path' : 'Build knowledge graph';
+  processButton.textContent = window.t(outputMode.value === 'linear' ? 'Build reading path' : 'Build knowledge graph');
 }
 outputMode.addEventListener('change', () => { updateProcessButton(); saveChatView(); });
 documentKind.addEventListener('change', saveChatView);
@@ -472,11 +472,11 @@ function renderHistory(history, currentMessage) {
     if (entry.stage) {
       const stage = document.createElement('span');
       stage.className = 'log-stage';
-      stage.textContent = entry.stage;
+      stage.textContent = window.t(entry.stage);
       row.append(stage);
     }
     const text = document.createElement('span');
-    text.textContent = entry.message;
+    text.textContent = window.t(entry.message);
     row.append(text);
     return row;
   }));
@@ -490,12 +490,12 @@ function resetProgressLog() {
 
 function showProgress({ stage, percent, message, elapsedSeconds, history }) {
   progressBox.hidden = false;
-  progressStage.textContent = stage || 'Processing';
+  progressStage.textContent = window.t(stage || 'Processing');
   progressBar.value = Math.max(0, Math.min(100, Number(percent) || 0));
   progressPercent.textContent = `${Math.round(progressBar.value)}%`;
   const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
   progressElapsed.textContent = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-  progressMessage.textContent = message || '';
+  progressMessage.textContent = window.t(message || '');
   renderHistory(history, message);
 }
 
@@ -509,7 +509,7 @@ async function watchProgress(jobId, isActive, chatId) {
         if (chat) { chat.progress = state; saveWorkspace(); }
         if (activeChatId === chatId) {
           showProgress(state);
-          if (state.resumed) notice.textContent = 'This file matches a previous upload. Resuming from its saved progress.';
+          if (state.resumed) notice.textContent = window.t('This file matches a previous upload. Resuming from its saved progress.');
         }
         if (state.status === 'complete' || state.status === 'failed') return;
       }
@@ -529,7 +529,7 @@ function addFiles(files) {
   window.lmsShell?.hideCreationResult?.();
   for (const file of files) {
     if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024) {
-      notice.textContent = 'Choose a PDF file smaller than 20 MB.';
+      notice.textContent = window.t('Choose a PDF file smaller than 20 MB.');
       errorNotification(notice.textContent);
       continue;
     }
@@ -538,7 +538,7 @@ function addFiles(files) {
     const item = { id: chat.id, file, result: null, state: 'Ready to process', chatId: chat.id };
     uploads.unshift(item);
     selected = item;
-    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = `Could not save ${file.name}: ${error.message}`; errorNotification(notice.textContent); });
+    storeFile(`${item.id}:source`, file).catch(error => { notice.textContent = window.t('Could not save {name}: {message}', { name: file.name, message: error.message }); errorNotification(notice.textContent); });
     item.uploadPromise = fetch(`/api/file?id=${encodeURIComponent(item.id)}&kind=source`, { method: 'POST', headers: {
       'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name)
     }, body: file }).then(async response => {
@@ -547,13 +547,13 @@ function addFiles(files) {
       item.sourceUrl = body.url;
       saveWorkspace();
       if (activeChatId === item.chatId) renderFiles();
-    }).catch(error => { notice.textContent = `Could not retain ${file.name} on the server: ${error.message}`; errorNotification(notice.textContent); });
+    }).catch(error => { notice.textContent = window.t('Could not retain {name} on the server: {message}', { name: file.name, message: error.message }); errorNotification(notice.textContent); });
   }
   if (selected) courseName.value = selected.file.name.replace(/\.pdf$/i, '');
   saveChatView();
   renderSelectedFileName();
   processButton.disabled = !selected;
-  notice.textContent = selected ? `PDF selected. Build its ${modeLabel()} when ready.` : notice.textContent;
+  notice.textContent = selected ? window.t('PDF selected. Build its {mode} when ready.', { mode: modeLabel() }) : notice.textContent;
   renderChats();
   renderFiles();
 }
@@ -691,7 +691,7 @@ function libraryRow({ name, iconText, meta, state, category, actions, search }) 
   if (state) {
     const stateNode = document.createElement('span');
     stateNode.className = 'file-state';
-    stateNode.textContent = state;
+    stateNode.textContent = window.t ? window.t(state) : state;
     row.append(stateNode);
   }
   const actionWrap = document.createElement('div');

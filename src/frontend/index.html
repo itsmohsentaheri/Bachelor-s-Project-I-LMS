@@ -248,13 +248,13 @@
                   <header class="course-header">
                     <div class="course-header-main">
                       <div class="eyebrow" data-i18n="Course workspace">Course workspace</div>
-                      <h2 id="course-title">Course</h2>
+                      <h2 id="course-title" data-i18n="Course">Course</h2>
                       <p id="course-context"></p>
                     </div>
                     <div class="course-header-actions">
                       <button id="help-toggle" class="btn" type="button" aria-expanded="false" data-i18n="Ask the assistant">Ask the assistant</button>
                       <button id="roadmap-toggle" class="btn" type="button" aria-expanded="true" data-i18n="Outline">Outline</button>
-                      <button id="graph-toggle" class="btn" type="button" aria-expanded="false" data-i18n="Graph">Graph</button>
+                      <button id="graph-toggle" class="btn primary" type="button" aria-expanded="false" data-i18n="Knowledge graph">Knowledge graph</button>
                       <button id="files-toggle" class="btn" type="button" aria-expanded="false" data-i18n="Files">Files</button>
                     </div>
                   </header>
@@ -272,7 +272,7 @@
                   </section>
 
                   <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation" data-i18n-aria-label="Course atom navigation">
-                    <div class="atom-navigator-heading"><strong id="atom-navigator-title">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
+                    <div class="atom-navigator-heading"><strong id="atom-navigator-title" data-i18n="Course atoms">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
                     <div id="atom-strip" class="atom-strip"></div>
                   </section>
                   <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms" data-i18n-aria-label="All course atoms"></section>
@@ -325,9 +325,36 @@
                   <p id="db-status" class="db-status checking"><i aria-hidden="true"></i><span id="db-status-label" data-i18n="Checking storage…">Checking storage…</span></p>
                   <script>
                     window.storageReady = false;
+                    const trStorage = (key, vars) => {
+                      if (typeof window.t === 'function') return window.t(key, vars);
+                      let out = key;
+                      if (vars) for (const name of Object.keys(vars)) out = out.split('{' + name + '}').join(String(vars[name]));
+                      return out;
+                    };
+                    (function initStorageStatus() {
+                      const status = document.getElementById('db-status');
+                      const label = document.getElementById('db-status-label');
+                      const state = { kind: 'checking', message: '' };
+                      const render = () => {
+                        if (state.kind === 'ok') {
+                          status.className = 'db-status ok';
+                          label.textContent = trStorage('Storage + Neo4j connected');
+                        } else if (state.kind === 'bad') {
+                          status.className = 'db-status bad';
+                          label.textContent = trStorage('Storage not ready: {message}', { message: state.message });
+                        } else {
+                          status.className = 'db-status checking';
+                          label.textContent = trStorage('Checking storage…');
+                        }
+                      };
+                      if (document && typeof document.addEventListener === 'function') document.addEventListener('uilanguagechange', render);
+                      window.__renderStorageStatus = render;
+                      window.__storageStatusState = state;
+                    })();
                     (async () => {
                       const status = document.getElementById('db-status');
                       const label = document.getElementById('db-status-label');
+                      const state = window.__storageStatusState;
                       let timeout;
                       try {
                         const result = await Promise.race([
@@ -335,16 +362,14 @@
                             response, body: await response.json().catch(() => ({}))
                           })),
                           new Promise((resolve, reject) => {
-                            timeout = setTimeout(() => reject(new Error('Storage check timed out after 15 seconds.')), 15000);
+                            timeout = setTimeout(() => reject(new Error(trStorage('Storage check timed out after 15 seconds.'))), 15000);
                           })
                         ]);
-                        if (!result.response.ok || !result.body.ok) throw new Error(result.body.error || 'Storage check failed.');
+                        if (!result.response.ok || !result.body.ok) throw new Error(result.body.error || trStorage('Storage check failed.'));
                         window.storageReady = true;
-                        status.className = 'db-status ok';
-                        label.textContent = 'Storage + Neo4j connected';
+                        state.kind = 'ok'; window.__renderStorageStatus();
                       } catch (error) {
-                        status.className = 'db-status bad';
-                        label.textContent = `Storage not ready: ${error.message}`;
+                        state.kind = 'bad'; state.message = error.message; window.__renderStorageStatus();
                         if (typeof errorNotification === 'function') errorNotification(label.textContent);
                         else window.addEventListener('load', () => errorNotification(label.textContent), { once: true });
                       } finally { label.removeAttribute('data-i18n'); clearTimeout(timeout); }
@@ -372,7 +397,7 @@
                     <span data-i18n="CSV, JSON, or GraphML · up to 20 MB">CSV, JSON, or GraphML · up to 20 MB</span>
                   </div>
                   <section id="processing-progress" class="processing-progress" aria-live="polite" hidden>
-                    <div class="progress-heading"><strong id="progress-stage">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
+                    <div class="progress-heading"><strong id="progress-stage" data-i18n="Preparing upload">Preparing upload</strong><span><span id="progress-elapsed">0:00</span> · <span id="progress-percent">0%</span></span></div>
                     <progress id="progress-bar" max="100" value="0" aria-label="Graph processing progress" data-i18n-aria-label="Graph processing progress"></progress>
                     <p id="progress-message" data-i18n="Waiting to start.">Waiting to start.</p>
                     <ol id="progress-log" class="progress-log" aria-live="polite"></ol>
@@ -457,7 +482,7 @@
               <section id="context-course" class="context-section">
                 <div id="context-progress" class="context-block"></div>
                 <div class="context-block">
-                  <div class="context-block-head"><h3 data-i18n="Course outline">Course outline</h3></div>
+                  <div class="context-block-head"><h3 data-i18n="Course outline">Course outline</h3><button id="outline-open-graph" class="btn" type="button" data-i18n="Knowledge graph">Knowledge graph</button></div>
                   <section id="roadmap-panel" class="roadmap-panel">
                     <p id="roadmap-caption" class="context-caption" data-i18n="Choose a document to see its atoms.">Choose a document to see its atoms.</p>
                     <div id="roadmap-list" class="roadmap-list"></div>
@@ -486,6 +511,9 @@
     <script src="/vendor/katex/katex.min.js"></script>
     <script src="/vendor/purify.min.js"></script>
     <script src="/scripts/course-rendering.js"></script>
+    <script src="/scripts/elk-api.js"></script>
+    <script src="/scripts/knowledge-graph-layout.js"></script>
+    <script src="/scripts/knowledge-graph.js"></script>
     <script src="/scripts/app-events.js"></script>
     <script src="/scripts/assessments.js"></script>
     <script src="/scripts/chat-and-uploads.js?v=20261222-redesign"></script>

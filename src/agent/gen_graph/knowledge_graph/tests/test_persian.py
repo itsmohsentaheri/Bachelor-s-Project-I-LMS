@@ -45,7 +45,7 @@ def test_chunk_boundaries_preserve_persian(tmp_path, monkeypatch):
     writer.add_blank_page(width=100, height=100)
     writer.write(path)
     source = "شبکه های کامپیوتری و یادگیری فارسی " * 8
-    monkeypatch.setattr(chunk_pdf, "page_text", lambda *args: source)
+    monkeypatch.setattr(chunk_pdf, "extract_page", lambda *args, **kwargs: (source, {"quality_status": "ok"}))
     class ByteTokenizer:
         def encode(self, text):
             return list(text.encode("utf-8"))
@@ -68,9 +68,10 @@ def test_ocr_fallback_and_extracted_text(monkeypatch, tmp_path):
         return SimpleNamespace(stdout="متن فارسی".encode())
     monkeypatch.setattr(pdf_text.subprocess, "run", run)
     assert pdf_text.page_text(SimpleNamespace(extract_text=lambda: ""), tmp_path / "scan.pdf", 0) == "متن فارسی"
-    assert calls[0][0] == "pdftoppm" and calls[1][0] == "tesseract"
+    ocr_calls = [command for command in calls if "--version" not in command]
+    assert ocr_calls[0][0] == "pdftoppm" and ocr_calls[1][0] == "tesseract"
     assert pdf_text.page_text(SimpleNamespace(extract_text=lambda: "متن"), tmp_path / "text.pdf", 0) == "متن"
-    assert len(calls) == 2
+    assert len([command for command in calls if "--version" not in command]) == 2
 
 
 def test_persian_presentation_forms_preserve_zwnj_and_line_breaks(monkeypatch, tmp_path):
@@ -95,7 +96,10 @@ def test_chunking_preserves_page_line_breaks(tmp_path, monkeypatch):
     writer = PdfWriter()
     writer.add_blank_page(width=100, height=100)
     writer.write(path)
-    monkeypatch.setattr(chunk_pdf, "page_text", lambda *args: "خط اول\n\nخط دوم")
+    monkeypatch.setattr(
+        chunk_pdf, "extract_page",
+        lambda *args, **kwargs: ("خط اول\n\nخط دوم", {"quality_status": "ok"}),
+    )
     class ByteTokenizer:
         def encode(self, text):
             return list(text.encode("utf-8"))

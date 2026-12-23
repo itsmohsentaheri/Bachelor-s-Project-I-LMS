@@ -82,7 +82,7 @@ agentForm.addEventListener('submit', async event => {
         chapters: (scoped.chapters || []).map(chapter => ({ title: chapter.title, atom_ids: chapter.atom_ids || [] })),
       };
       saveWorkspace();
-      courseNotification(`Learning scope updated: ${scoped.atoms.length} atoms included; ${scoped.excluded_atoms?.length || 0} marked outside your scope.`);
+      courseNotification(window.t('Learning scope updated: {included} atoms included; {excluded} marked outside your scope.', { included: scoped.atoms.length, excluded: scoped.excluded_atoms?.length || 0 }));
       if (activeChatId === chat.id) {
         renderCourse(); renderRoadmap(); renderRoadmapPreview();
         if (window.lmsShell?.getView?.() === 'graph') loadGraph(true);
@@ -90,8 +90,8 @@ agentForm.addEventListener('submit', async event => {
       }
     }
   } catch (error) {
-    chat.messages.push({ role: 'assistant', content: `Could not get an answer: ${error.message}` });
-    errorNotification(`Could not get an answer: ${error.message}`);
+    chat.messages.push({ role: 'assistant', content: window.t('Could not get an answer: {message}', { message: error.message }) });
+    errorNotification(window.t('Could not get an answer: {message}', { message: error.message }));
   } finally {
     pendingChats.delete(chat.id);
     saveWorkspace();
@@ -127,112 +127,7 @@ function graphFromRoadmap(data) {
 }
 
 async function loadGraph(showErrors = true, selectedNodeId = null) {
-  const chat = activeChat();
-  const content = document.getElementById('graph-content');
-  const caption = document.getElementById('graph-caption');
-  if (!chat?.documentId) {
-    content.innerHTML = '<div class="empty-state">Choose a processed document in the agent chat first.</div>';
-    caption.textContent = 'Select a processed document to inspect its topics and prerequisites.';
-    return;
-  }
-  const key = chat.documentId;
-  let graph = roadmap?.document_id === chat.documentId && roadmap?.onboarding?.status === 'complete'
-    ? graphFromRoadmap(roadmap) : graphCache.get(key);
-  if (!graph) {
-    if (graphLoads.has(key)) return;
-    graphLoads.add(key);
-    caption.textContent = 'Loading graph topics…';
-    content.replaceChildren(loadingState('Loading graph topics…'));
-    try {
-      const response = await fetch('/api/agent/graph', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ document_id: chat.documentId }) });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'The graph request failed.');
-      graph = body.graph;
-      if (!graph || !Array.isArray(graph.topics)) throw new Error('The graph response did not contain any topics.');
-      graphCache.set(key, graph);
-    } catch (error) {
-      if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
-      errorNotification(error.message);
-      caption.textContent = showErrors ? error.message : 'The graph could not be loaded.';
-      const retry = courseButton('Retry', () => loadGraph(true, selectedNodeId));
-      const message = document.createElement('div');
-      message.className = 'empty-state';
-      message.textContent = caption.textContent;
-      content.replaceChildren(message, retry);
-      return;
-    } finally { graphLoads.delete(key); }
-  }
-  try {
-    if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
-    const selectedTopic = graph.topics.find(topic => topic.node_id === selectedNodeId);
-    const excludedById = new Map((roadmap?.excluded_atoms || []).map(atom => [atom.node_id, atom]));
-    const edges = selectedTopic ? graph.prerequisites.filter(edge => edge.topic === selectedTopic.title || edge.prerequisite === selectedTopic.title) : graph.prerequisites;
-    caption.textContent = selectedTopic ? `${selectedTopic.title} · ${edges.length} related links`
-      : `${graph.course || 'Course'} · ${graph.topics.length} topics · ${edges.length} prerequisite links`;
-    const list = document.createElement('div');
-    list.className = 'graph-topic-list';
-    if (selectedTopic) {
-      list.append(courseButton('Back to topic names', () => renderGraphPreview()));
-      if (!excludedById.has(selectedTopic.node_id)) {
-        list.append(courseButton('Open this atom in the course', () => {
-          selectAtom(selectedTopic.node_id);
-          window.lmsShell?.setView?.('course');
-          saveChatView();
-        }, true));
-      }
-    }
-    for (const topic of selectedTopic ? [selectedTopic] : graph.topics) {
-      const row = document.createElement('article');
-      const exclusion = excludedById.get(topic.node_id);
-      row.className = `graph-topic${exclusion ? ' excluded' : ''}`;
-      if (!selectedTopic) {
-        row.classList.add('graph-topic-selectable');
-        row.setAttribute('role', 'button');
-        row.setAttribute('tabindex', '0');
-        row.setAttribute('aria-label', topic.title || 'Untitled topic');
-        const openTopic = () => loadGraph(true, topic.node_id);
-        row.addEventListener('click', openTopic);
-        row.addEventListener('keydown', event => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          openTopic();
-        });
-      }
-      const title = document.createElement('strong');
-      title.textContent = topic.title || 'Untitled topic';
-      const objective = document.createElement('p');
-      objective.textContent = topic.learning_objective || topic.topic || '';
-      row.append(title, objective);
-      if (exclusion) {
-        const badge = document.createElement('span');
-        badge.className = 'scope-badge';
-        badge.textContent = 'This atom is not needed';
-        badge.title = exclusion.reason || 'Outside the learner’s requested scope.';
-        row.append(badge);
-      }
-      list.append(row);
-    }
-    if (edges.length) {
-      const heading = document.createElement('h3');
-      heading.className = 'graph-edge-heading';
-      heading.textContent = 'Prerequisites';
-      list.append(heading);
-      for (const edge of edges) {
-        const row = document.createElement('div');
-        row.className = 'graph-edge';
-        row.textContent = `${edge.prerequisite} → ${edge.topic}`;
-        list.append(row);
-      }
-    }
-    content.replaceChildren(list);
-  } catch (error) {
-    if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
-    errorNotification(error.message);
-    renderGraphPreview();
-    caption.textContent = showErrors ? error.message : 'Graph is not available yet.';
-  }
+  return window.knowledgeGraph.load(showErrors, selectedNodeId);
 }
 
 document.getElementById('files-toggle').addEventListener('click', event => {
@@ -244,6 +139,7 @@ document.getElementById('graph-toggle').addEventListener('click', event => {
   if (activeChat()?.documentId) loadGraph(true);
   window.lmsShell?.openGraph?.();
 });
+document.getElementById('outline-open-graph').addEventListener('click', () => window.lmsShell?.openGraph?.());
 document.getElementById('roadmap-toggle').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-expanded', 'true');
   if (roadmap) renderRoadmap();
