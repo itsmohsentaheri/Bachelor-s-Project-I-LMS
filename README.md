@@ -14,6 +14,25 @@ two outputs:
 Both outputs feed an agent-led tutor that teaches units of related atoms through
 standard lessons and tests or interactive lessons.
 
+## Knowledge graph explorer
+
+The course workspace provides an interactive view of the persisted Neo4j graph,
+using the same atom IDs as the teaching runtime. Topic structure groups atoms
+by their stored topic membership; dependency layout emphasizes prerequisite
+direction; and focused atom view shows a selected atom's prerequisite chain
+and direct dependents. The explorer distinguishes actual and candidate
+prerequisite links and shows available learner progress without changing course
+progression or mastery. Atoms can be opened from their details when available.
+
+Search, filters, relationship toggles, zoom, pan, and an overview fit control
+support navigation in English (left-to-right) and Persian (right-to-left).
+The readable default view may require scrolling. Topic grouping can make some
+cross-topic links run against the overall layout direction; their arrowheads
+still show the stored direction, and dependency layout removes the grouping
+constraint. Cycles are reported when present. See
+[`src/frontend/README.md`](src/frontend/README.md#knowledge-graph-workspace)
+for implementation details.
+
 Project documents, including the presentation and engineer onboarding guide,
 are available in [docs/documents](docs/documents/).
 

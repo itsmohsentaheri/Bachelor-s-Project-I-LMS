@@ -254,7 +254,7 @@
                     <div class="course-header-actions">
                       <button id="help-toggle" class="btn" type="button" aria-expanded="false" data-i18n="Ask the assistant">Ask the assistant</button>
                       <button id="roadmap-toggle" class="btn" type="button" aria-expanded="true" data-i18n="Outline">Outline</button>
-                      <button id="graph-toggle" class="btn" type="button" aria-expanded="false" data-i18n="Graph">Graph</button>
+                      <button id="graph-toggle" class="btn primary" type="button" aria-expanded="false" data-i18n="Knowledge graph">Knowledge graph</button>
                       <button id="files-toggle" class="btn" type="button" aria-expanded="false" data-i18n="Files">Files</button>
                     </div>
                   </header>
@@ -482,7 +482,7 @@
               <section id="context-course" class="context-section">
                 <div id="context-progress" class="context-block"></div>
                 <div class="context-block">
-                  <div class="context-block-head"><h3 data-i18n="Course outline">Course outline</h3></div>
+                  <div class="context-block-head"><h3 data-i18n="Course outline">Course outline</h3><button id="outline-open-graph" class="btn" type="button" data-i18n="Knowledge graph">Knowledge graph</button></div>
                   <section id="roadmap-panel" class="roadmap-panel">
                     <p id="roadmap-caption" class="context-caption" data-i18n="Choose a document to see its atoms.">Choose a document to see its atoms.</p>
                     <div id="roadmap-list" class="roadmap-list"></div>
@@ -511,6 +511,9 @@
     <script src="/vendor/katex/katex.min.js"></script>
     <script src="/vendor/purify.min.js"></script>
     <script src="/scripts/course-rendering.js"></script>
+    <script src="/scripts/elk-api.js"></script>
+    <script src="/scripts/knowledge-graph-layout.js"></script>
+    <script src="/scripts/knowledge-graph.js"></script>
     <script src="/scripts/app-events.js"></script>
     <script src="/scripts/assessments.js"></script>
     <script src="/scripts/chat-and-uploads.js?v=20261222-redesign"></script>

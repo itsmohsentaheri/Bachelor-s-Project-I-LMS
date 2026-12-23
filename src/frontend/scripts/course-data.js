@@ -1,4 +1,8 @@
 ﻿function renderGraphPreview() {
+  if (window.lmsShell?.getView?.() === 'graph' && activeChat()?.documentId) {
+    void loadGraph(false);
+    return;
+  }
   const chat = activeChat();
   const outline = cachedOutline(chat);
   const content = document.getElementById('graph-content');

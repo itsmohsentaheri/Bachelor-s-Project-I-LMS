@@ -809,6 +809,88 @@ def read(document_id: str, chat_id: str) -> dict:
         return _public(state, graph)
 
 
+def graph_view(document_id: str, chat_id: str) -> dict:
+    """Return stored graph entities with the teaching runtime's current state."""
+    from knowledge_graph.stages.stage_08_review_publish import neo4j_store
+
+    graph = _load_graph(document_id)
+    with neo4j_store.open_session() as session:
+        records = session.run(
+            "MATCH (a:Atom {graph_version: $version})-[:IN_TOPIC]->"
+            "(t:Topic {graph_version: $version}) "
+            "RETURN a.node_id AS atom_id, t.title AS topic ORDER BY t.toc_order, a.toc_order",
+            version=graph["version"],
+        )
+        memberships = [dict(record) for record in records]
+        topic_records = session.run(
+            "MATCH (t:Topic {graph_version: $version}) RETURN t.title AS title "
+            "ORDER BY t.toc_order, t.title", version=graph["version"],
+        )
+        topics = [dict(record) for record in topic_records]
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        public = _public(state, graph)
+        mastery = {}
+        try:
+            path_record = json.loads((_path(document_id, chat_id).parents[2] / 'user_path.json').read_text(encoding='utf-8'))
+            if path_record.get('chat_id') == chat_id:
+                profile = (path_record.get('documents') or {}).get(document_id) or {}
+                mastery = {item['node_id']: item for item in profile.get('topics', [])
+                           if isinstance(item, dict) and isinstance(item.get('node_id'), str)
+                           and item.get('status') in ('mastered', 'developing', 'needs_review', 'unassessed')}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        planned = {item["node_id"]: item for item in public["atoms"]}
+        chapters = {chapter['title']: chapter for chapter in public['chapters']}
+        excluded = {item["node_id"]: item for item in public["excluded_atoms"]}
+        selected_ids = set(planned)
+        active_edges = _candidate_edges(graph) if (_is_linear(graph) or _onboarding_complete(state)) else []
+        active_pairs = {(edge.get("prerequisite_id"), edge.get("dependent_id"))
+                        for edge in active_edges if edge.get("prerequisite_id") in selected_ids
+                        and edge.get("dependent_id") in selected_ids}
+        nodes = []
+        for topic in topics:
+            title = topic.get("title")
+            if isinstance(title, str):
+                nodes.append({"id": f"topic:{title}", "type": "topic", "title": title})
+        for atom in graph["topics"]:
+            node_id = atom.get("node_id")
+            if not node_id:
+                continue
+            item = planned.get(node_id)
+            saved = state["atoms"].get(node_id, {})
+            chapter = chapters.get(item['chapter'], {}) if item else {}
+            placement = chapter.get('node_placement') or {}
+            blocked_id = placement.get('blocked_id')
+            blocked = bool(blocked_id and blocked_id != node_id
+                           and state['atoms'].get(blocked_id, {}).get('status') != 'complete')
+            placement_test = bool(chapter.get('placement') or (placement.get('active') and placement.get('test')))
+            available = bool(item and not item['locked'] and not blocked and not placement_test
+                             and (_is_linear(graph) or _onboarding_complete(state)))
+            nodes.append({"id": node_id, "type": "atom", "title": atom.get("title") or node_id,
+                          "objective": atom.get("learning_objective") or "", "topic": atom.get("topic") or "",
+                          "chapter": item.get("chapter") if item else None,
+                          "status": saved.get("status"), "score": saved.get("score"),
+                          "mastery": (mastery.get(node_id) or {}).get("status"),
+                          "source_refs": atom.get("chunk_ids") or [],
+                          "available": available, "placement_blocked": blocked or placement_test,
+                          "in_plan": bool(item), "excluded_reason": (excluded.get(node_id) or {}).get("reason")})
+        ids = {node["id"] for node in nodes}
+        edges = [{"source": row["atom_id"], "target": f"topic:{row['topic']}", "type": "IN_TOPIC"}
+                 for row in memberships if row.get("atom_id") in ids and f"topic:{row.get('topic')}" in ids]
+        for key, edge_type in (("prerequisites", "PREREQUISITE_OF"),
+                               ("candidate_prerequisites", "CANDIDATE_PREREQUISITE_OF")):
+            for edge in graph.get(key) or []:
+                source, target = edge.get("prerequisite_id"), edge.get("dependent_id")
+                if source in ids and target in ids:
+                    edges.append({"source": source, "target": target, "type": edge_type,
+                                  "active": (source, target) in active_pairs,
+                                  "rationale": edge.get("rationale") or ""})
+        return {"document_id": document_id, "version": graph["version"], "course": graph.get("course"),
+                "nodes": nodes, "edges": edges, "progress": public["progress"],
+                "onboarding": public["onboarding"]["status"]}
+
+
 def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:
     graph = _load_graph(document_id)
     with course_lock(_path(document_id, chat_id)):

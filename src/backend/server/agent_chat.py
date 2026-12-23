@@ -70,7 +70,7 @@ def _main() -> None:
         set_teaching_language(request["language"])
     document_id = request.get("document_id")
     action = request.get('action')
-    graph_read = action in ('outline', 'graph', 'roadmap', 'skip_opening',
+    graph_read = action in ('outline', 'graph', 'graph_view', 'roadmap', 'skip_opening',
                             'onboarding_start', 'onboarding_reply', 'onboarding_build', 'placement_start', 'placement_submit', 'placement_nodes_start', 'placement_nodes_submit')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
     if chunk_store.has_document(document_id):
@@ -95,7 +95,7 @@ def _main() -> None:
             result = assess(document_id, chat_id, request.get("quiz_id", ""), request.get("answers", []))
         print(json.dumps({"ok": True, **result}, ensure_ascii=False))
         return
-    if request.get("action") in ("roadmap", "teach", "teach_unit", "teaching_plan", "interactive_start", "interactive_continue", "interactive_answer", "interactive_clarify", "expand_atom",
+    if request.get("action") in ("graph_view", "roadmap", "teach", "teach_unit", "teaching_plan", "interactive_start", "interactive_continue", "interactive_answer", "interactive_clarify", "expand_atom",
                                  "atom_test", "atom_submit", "socratic_test", "socratic_reply",
                                  "chapter_quiz", "chapter_submit",
                                  "onboarding_start", "onboarding_reply", "onboarding_build", "placement_start", "placement_submit", "placement_nodes_start", "placement_nodes_submit",
@@ -111,7 +111,9 @@ def _main() -> None:
                 if "language" in request and request["language"] != saved_language:
                     raise ValueError("The interactive session language cannot be changed; resume in its original language.")
                 set_teaching_language(saved_language)
-        if action == "roadmap":
+        if action == "graph_view":
+            result = {"graph": course.graph_view(document_id, chat_id)}
+        elif action == "roadmap":
             result = course.read(document_id, chat_id)
         elif action == "skip_opening":
             result = course.skip_opening(document_id, chat_id)
