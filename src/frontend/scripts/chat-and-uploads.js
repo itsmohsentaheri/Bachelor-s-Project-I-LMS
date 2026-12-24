@@ -3,11 +3,13 @@
 function renderChats() {
   chatList.replaceChildren();
   for (const chat of chats) {
+    const row = document.createElement('div');
+    row.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
     const button = document.createElement('button');
-    button.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
+    button.className = 'chat-item-open';
     button.type = 'button';
     const title = chat.title && chat.title !== 'New chat' ? chat.title : (window.t ? window.t('New chat') : 'New chat');
-    button.dataset.title = title;
+    row.dataset.title = title;
     button.title = title;
     const titleNode = document.createElement('span');
     titleNode.className = 'chat-item-title';
@@ -24,9 +26,39 @@ function renderChats() {
       activateChat(chat.id);
       window.lmsShell?.setView?.('chat');
     });
-    chatList.append(button);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'chat-item-delete';
+    const label = window.t('Delete chat: {title}', { title });
+    remove.setAttribute('aria-label', label);
+    remove.title = label;
+    remove.textContent = '×';
+    remove.addEventListener('click', () => deleteChat(chat.id));
+    row.append(button, remove);
+    chatList.append(row);
   }
   window.lmsShell?.applyChatSearch?.();
+}
+
+function deleteChat(id) {
+  const chat = chats.find(entry => entry.id === id);
+  if (!chat) return;
+  if (pendingChats.has(id) || (id === activeChatId && courseBusy) ||
+      uploads.some(item => item.chatId === id && item.state === 'Processing')) {
+    errorNotification(window.t('Wait for this chat’s current activity to finish before deleting it.'));
+    return;
+  }
+  if (!window.confirm(window.t('Delete this chat from this browser? Uploaded files and course progress will be kept.'))) return;
+  const wasActive = id === activeChatId;
+  chats = chats.filter(entry => entry.id !== id);
+  if (wasActive) {
+    activeChatId = '';
+    if (chats.length) activateChat(chats[0].id, true);
+    else createChat('New chat');
+  } else {
+    saveWorkspace();
+    renderChats();
+  }
 }
 
 function renderAgentMessages() {

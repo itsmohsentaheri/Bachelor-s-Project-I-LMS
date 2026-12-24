@@ -291,6 +291,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
 
     _stage("Chunking uploaded PDF")
     source_id = chunk_pdf.document_id(pdf_path)
+    os.environ["LMS_EVENT_DOCUMENT_ID"] = source_id
     _progress("Chunking uploaded PDF", 12, "Reading PDF pages and extracting text.")
     chunks = chunk_pdf.extract_chunks(
         pdf_path,

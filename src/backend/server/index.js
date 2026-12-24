@@ -174,7 +174,7 @@ async function readJson(req, maxBytes = maxAgentRequest) {
   catch { throw Object.assign(new Error('Send a valid JSON request.'), { status: 400 }); }
 }
 
-function runAgentRequest(payload) {
+function runAgentRequest(payload, script = 'agent_chat.py') {
   return new Promise((resolve, reject) => {
     const python = findPython();
     const agent = path.resolve(project, 'src', 'agent');
@@ -184,7 +184,7 @@ function runAgentRequest(payload) {
       BACHELOR_PROJECT_DIR: project,
       PYTHONPATH: [agent, genGraph, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter)
     };
-    const child = spawn(python, [path.join(root, 'agent_chat.py')], { cwd: project, env, windowsHide: true });
+    const child = spawn(python, [path.join(root, script)], { cwd: project, env, windowsHide: true });
     let stdout = '';
     let stderr = '';
     let outputTooLarge = false;
@@ -463,6 +463,7 @@ const { createRequestHandler } = require('./routes');
 const server = http.createServer(createRequestHandler({
   databaseStatus, fileUrl, fs, jobs, json, maxUpload, processUpload,
   project, publicFiles, readJson, root, runAgentRequest, runGraphImport,
+  deleteCourse: payload => runAgentRequest(payload, 'delete_course.py'),
   storedFile, types, validFileId
 }));
 

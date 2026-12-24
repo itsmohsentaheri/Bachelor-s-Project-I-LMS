@@ -42,7 +42,7 @@
   --radius-full: 999px;
 
   /* Layout */
-  --sidebar-w: 272px;
+  --sidebar-w: 300px;
   --sidebar-w-collapsed: 72px;
   --topbar-h: 64px;
   --context-w: 328px;
@@ -458,7 +458,7 @@ svg { max-width: 100%; }
 
 .nav-item .icon { width: 18px; height: 18px; }
 
-.sidebar-section { padding: 8px 0 4px; }
+.sidebar-section { min-width: 0; padding: 8px 0 4px; }
 
 .sidebar-section-head {
   display: flex;
@@ -548,16 +548,36 @@ svg { max-width: 100%; }
 
 .chat-item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
   width: 100%;
-  padding: 8px 9px;
-  border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   text-align: start;
   transition: background 0.15s ease, color 0.15s ease;
+}
+
+.chat-item-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+.chat-item-delete {
+  flex: none;
+  padding: 4px 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
 }
 
 .chat-item:hover { background: var(--surface-hover); }
@@ -582,20 +602,42 @@ svg { max-width: 100%; }
 
 .chat-item.active .chat-item-meta { color: var(--accent-text); opacity: 0.8; }
 
-.course-list { display: grid; gap: 2px; padding: 0 2px; }
+.course-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; padding: 0 2px; }
 
 .course-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
   width: 100%;
-  padding: 8px 9px;
-  border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   text-align: start;
   transition: background 0.15s ease;
+}
+
+.course-item-open {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+.course-item-delete {
+  flex: none;
+  padding: 5px 7px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
 }
 
 .course-item:hover { background: var(--surface-hover); }

@@ -2,12 +2,24 @@
 
 function createRequestHandler(dependencies) {
   const {
-    databaseStatus, fileUrl, fs, jobs, json, maxUpload, processUpload,
+    databaseStatus, deleteCourse, fileUrl, fs, jobs, json, maxUpload, processUpload,
     project, publicFiles, readJson, root, runAgentRequest, runGraphImport,
     storedFile, types, validFileId
   } = dependencies;
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/api/course') {
+      if (req.method !== 'DELETE') return json(res, 405, { error: 'Use DELETE to delete a course.' });
+      try {
+        const payload = await readJson(req);
+        if (!/^[a-f0-9]{64}$/.test(payload.document_id || '') || !Array.isArray(payload.file_ids) ||
+            payload.file_ids.length > 1000 || payload.file_ids.some(id => typeof id !== 'string' || !validFileId(id))) {
+          return json(res, 400, { error: 'Invalid course deletion request.' });
+        }
+        await deleteCourse(payload);
+        return json(res, 200, { ok: true });
+      } catch (error) { return json(res, error.status || 500, { error: error.message || 'Could not delete course.' }); }
+    }
     if (url.pathname === '/api/file') {
       const id = url.searchParams.get('id') || '';
       const kind = url.searchParams.get('kind') || '';

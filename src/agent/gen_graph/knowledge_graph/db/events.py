@@ -22,6 +22,9 @@ def log_event(
     prompt_version: Optional[str] = None,
 ) -> int:
     """Insert one row into `events` and return its event_id."""
+    document_id = os.environ.get("LMS_EVENT_DOCUMENT_ID")
+    if document_id:
+        payload = {**payload, "document_id": document_id}
     if local_storage.enabled():
         with local_storage.connect() as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS events (event_id INTEGER PRIMARY KEY, type TEXT NOT NULL, payload TEXT NOT NULL, learner_id TEXT, graph_version INTEGER, model_version TEXT, prompt_version TEXT)")

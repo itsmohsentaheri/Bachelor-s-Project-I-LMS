@@ -25,3 +25,15 @@ def test_local_files_and_events_round_trip(tmp_path, monkeypatch):
     event_id = log_event("test", {"text": "فارسی"})
     with local_storage.connect() as connection:
         assert connection.execute("SELECT type, payload FROM events WHERE event_id = ?", (event_id,)).fetchone()[0] == "test"
+
+
+def test_events_record_document_identity(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setenv("LMS_STORAGE", "sqlite")
+    monkeypatch.setenv("BACHELOR_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("LMS_EVENT_DOCUMENT_ID", "a" * 64)
+    event_id = log_event("test", {"text": "course data"})
+    with local_storage.connect() as connection:
+        payload = connection.execute("SELECT payload FROM events WHERE event_id = ?", (event_id,)).fetchone()[0]
+    assert json.loads(payload)["document_id"] == "a" * 64

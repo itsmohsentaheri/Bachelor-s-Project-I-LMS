@@ -359,10 +359,11 @@ function shellRenderCourseList() {
     return;
   }
   for (const entry of entries) {
-    const button = shellEl('button', 'course-item');
+    const row = shellEl('div', 'course-item');
+    const button = shellEl('button', 'course-item-open');
     button.type = 'button';
     const active = entry.chatId && entry.chatId === (typeof activeChatId !== 'undefined' ? activeChatId : '');
-    button.classList.toggle('active', Boolean(active));
+    row.classList.toggle('active', Boolean(active));
     if (active) button.setAttribute('aria-current', 'true');
     const icon = shellEl('span', 'course-item-icon', shellInitial(entry.title));
     icon.setAttribute('aria-hidden', 'true');
@@ -380,7 +381,62 @@ function shellRenderCourseList() {
     }
     button.append(icon, body);
     button.addEventListener('click', () => shellOpenCourseForDocument(entry.docId, entry.chatId));
-    list.append(button);
+    const remove = shellEl('button', 'course-item-delete', shellT('Delete'));
+    remove.type = 'button';
+    const label = shellT('Delete course: {title}', { title: entry.title });
+    remove.setAttribute('aria-label', label);
+    remove.title = label;
+    remove.addEventListener('click', () => shellDeleteCourse(entry, remove));
+    row.append(button, remove);
+    list.append(row);
+  }
+}
+
+async function shellDeleteCourse(entry, button) {
+  const relatedChats = shellAllChats().filter(chat => chat.documentId === entry.docId);
+  const chatIds = new Set(relatedChats.map(chat => chat.id));
+  const relatedUploads = shellAllUploads().filter(item => item.result?.documentId === entry.docId || chatIds.has(item.chatId));
+  if (relatedChats.some(chat => pendingChats.has(chat.id)) ||
+      (chatIds.has(activeChatId) && courseBusy) || relatedUploads.some(item => item.state === 'Processing')) {
+    errorNotification(shellT('Wait for this course’s current activity to finish before deleting it.'));
+    return;
+  }
+  if (!window.confirm(shellT('Permanently delete this course and all its chats, files, graph, and progress? This cannot be undone.'))) return;
+  button.disabled = true;
+  try {
+    for (const item of relatedUploads) {
+      await deleteStoredFile(`${item.id}:source`);
+      await deleteStoredFile(`${item.id}:result`);
+    }
+    const ids = [...new Set([...chatIds, ...relatedUploads.map(item => item.id)])];
+    const response = await fetch('/api/course', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document_id: entry.docId, file_ids: ids }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || shellT('Could not delete course.'));
+    const wasActive = chatIds.has(activeChatId);
+    chats = chats.filter(chat => !chatIds.has(chat.id));
+    savedDocs = savedDocs.filter(doc => doc.id !== entry.docId);
+    uploads = uploads.filter(item => !relatedUploads.includes(item));
+    roadmapCache.clear();
+    graphCache.clear();
+    if (wasActive) {
+      activeChatId = '';
+      if (chats.length) activateChat(chats[0].id, true);
+      else createChat('New chat');
+    } else {
+      saveWorkspace();
+      renderChats();
+      renderFiles();
+      shellOnActiveChatChanged();
+    }
+    renderDocumentOptions();
+    shellRenderCourseList();
+    if (shellState.view === 'dashboard') shellRenderDashboard();
+  } catch (error) {
+    button.disabled = false;
+    errorNotification(shellT('Could not delete course: {message}', { message: error.message }));
   }
 }
 

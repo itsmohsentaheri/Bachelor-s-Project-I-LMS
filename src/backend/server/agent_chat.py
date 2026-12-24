@@ -75,6 +75,7 @@ def _main() -> None:
     graph_read = action in ('outline', 'graph', 'graph_view', 'roadmap', 'skip_opening',
                             'onboarding_start', 'onboarding_reply', 'onboarding_build', 'placement_start', 'placement_submit', 'placement_nodes_start', 'placement_nodes_submit')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
+    os.environ["LMS_EVENT_DOCUMENT_ID"] = document_id
     if chunk_store.has_document(document_id):
         chunks = chunk_store.load_chunks(document_id)
         set_document_language(detect_language(chunk.get("content", "") for chunk in chunks))
