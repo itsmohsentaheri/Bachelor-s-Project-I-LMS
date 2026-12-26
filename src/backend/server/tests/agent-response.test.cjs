@@ -8,6 +8,18 @@ const vm = require('node:vm');
 
 const serverSource = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
 const requestSource = serverSource.slice(serverSource.indexOf('function runAgentRequest('), serverSource.indexOf('\nfunction runGraphImport('));
+const readJsonSource = serverSource.slice(serverSource.indexOf('async function readJson('), serverSource.indexOf('\nfunction runAgentRequest('));
+
+test('preserves Persian answers when HTTP chunks split UTF-8 characters', async () => {
+  const context = vm.createContext({ Buffer, maxAgentRequest: 1024 * 1024 });
+  vm.runInContext(readJsonSource, context);
+  const answer = 'می‌توان گرادیان را در نقطهٔ ۲ محاسبه کرد. 🌱';
+  const bytes = Buffer.from(JSON.stringify({ answer }), 'utf8');
+  async function* request() {
+    for (const byte of bytes) yield Buffer.from([byte]);
+  }
+  assert.equal((await context.readJson(request())).answer, answer);
+});
 
 function runner(output) {
   const context = vm.createContext({

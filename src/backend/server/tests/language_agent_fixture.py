@@ -39,6 +39,8 @@ def create(**kwargs):
     elif "Interactive diagnosis prompt" in system:
         result = {"verdict": "incorrect", "feedback": "دوباره بررسی کنید", "confidence": 0.8,
                   "misconception_id": "wrong_gradient", "follow_up": "چرا؟"}
+    elif "fair learning-assessment grader" in system:
+        result = {"score": 100, "feedback": "پاسخ درست است."}
     else:
         atom_ids = [atom["node_id"] for atom in user["atoms"]]
         result = {"title": "Lesson", "sections": [{"title": "Section", "atom_ids": atom_ids,
