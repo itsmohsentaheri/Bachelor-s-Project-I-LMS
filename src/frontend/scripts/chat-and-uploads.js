@@ -143,7 +143,7 @@ function socraticMessage(label, content, kind) {
 
 function renderAtomTestHistory(parent, atom) {
   const history = Array.isArray(atom.test_history) ? atom.test_history : [];
-  const attempts = history.length ? history : (atomResult?.review ? [atomResult] : []);
+  const attempts = history;
   attempts.forEach((attempt, attemptIndex) => {
     const section = document.createElement('section'); section.className = 'atom-test-review';
     const heading = document.createElement('h3');
@@ -170,15 +170,10 @@ function renderAtomTestHistory(parent, atom) {
     });
     parent.append(section);
   });
-  if (attempts.length && atom.status !== 'complete') {
-    const hint = document.createElement('p');
-    hint.textContent = window.t('Score at least 80% to complete this atom. Review the explanation and retest.');
-    parent.append(hint);
-  }
 }
 
 function appendNextAtomButton(parent, atom) {
-  if (atom.status !== 'complete') return;
+  if (!atom.lesson && atom.status !== 'complete') return;
   const index = roadmap?.atoms.findIndex(item => item.node_id === atom.node_id) ?? -1;
   const next = index < 0 ? null : roadmap.atoms.slice(index + 1).find(item => !item.locked && item.status !== 'complete');
   if (next) parent.append(courseButton(window.t('Next atom: {title}', { title: next.title }), () => selectAtom(next.node_id), true));

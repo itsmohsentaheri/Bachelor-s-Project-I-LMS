@@ -798,14 +798,14 @@ function renderUnitCourse(atom, chapter, unit) {
   } else {
     controls.append(courseButton('Rework · explain again', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
     if (!atom.test && interactive?.status !== 'completed') {
-      controls.append(courseButton(atom.status === 'complete' ? 'Retake standard test' : 'Standard test', () => courseAction('atom_test')));
+      controls.append(courseButton('Practice questions', () => courseAction('atom_test')));
       if (atom.socratic_eligible) controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
     }
   }
   const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
   if (unit.lesson && weak) controls.append(courseButton('Explain this concept more', () => courseAction('expand_atom', { node_id: atom.node_id, reason: 'review' })));
   card.append(controls);
-  appendCourseActionError(card, ['teach_unit', 'expand_atom', 'atom_test', 'socratic_test']);
+  appendCourseActionError(card, ['teach_unit', 'expand_atom', 'atom_test', 'socratic_test', 'unit_test', 'unit_submit']);
   if (atom.expansion) renderExpansion(card, atom.expansion);
   if (atom.test) {
     if (atom.test.mode === 'socratic') {
@@ -817,7 +817,7 @@ function renderUnitCourse(atom, chapter, unit) {
       return;
     }
     const form = document.createElement('div'); form.className = 'atom-test';
-    const testHeading = document.createElement('h3'); testHeading.textContent = window.t('Atom test · {count} questions', { count: atom.test.questions.length }); form.append(testHeading);
+    const testHeading = document.createElement('h3'); testHeading.textContent = window.t('Practice questions · {count} questions', { count: atom.test.questions.length }); form.append(testHeading);
     atom.test.questions.forEach((q, qIndex) => {
       const block = document.createElement('fieldset');
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = window.t(q.origin === 'book' ? 'From the book' : 'Generated from the book text'); block.append(origin); }
@@ -830,6 +830,36 @@ function renderUnitCourse(atom, chapter, unit) {
   }
   renderAtomTestHistory(card, atom);
   appendNextAtomButton(card, atom);
+  if (unit.lesson || interactive?.status === 'completed') {
+    const assessment = document.createElement('section'); assessment.className = 'atom-test';
+    const heading = document.createElement('h3'); heading.textContent = window.t('Unit test'); assessment.append(heading);
+    const hint = document.createElement('p'); hint.textContent = window.t('Score at least 70% to complete this unit and unlock the next one.'); assessment.append(hint);
+    if (unit.assessment_score != null) {
+      const score = document.createElement('p'); score.textContent = window.t('Last unit test score: {score}%', { score: unit.assessment_score }); assessment.append(score);
+    }
+    for (const [index, item] of (unit.assessment_review || []).entries()) {
+      const row = document.createElement('div'); row.className = 'quiz-review-row';
+      appendMarkdown(row, `${index + 1}. ${item.question || ''} ${window.t('Your answer: {selected} · Correct: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation || ''}`);
+      assessment.append(row);
+    }
+    if (unit.assessment) {
+      if (unitAnswerTestId !== unit.assessment.id) {
+        unitAnswerTestId = unit.assessment.id;
+        unitAnswers = Array(unit.assessment.questions.length).fill('');
+      }
+      unit.assessment.questions.forEach((question, index) => {
+        const block = document.createElement('fieldset');
+        renderAssessmentQuestion(block, question, index, 'unit', unitAnswers, renderCourse);
+        assessment.append(block);
+      });
+      const submit = courseButton('Submit unit test', () => courseAction('unit_submit', { unit_id: unit.unit_id, test_id: unit.assessment.id, answers: unitAnswers }), true);
+      submit.disabled = courseBusy || unitAnswers.filter(answer => String(answer || '').trim()).length !== unit.assessment.questions.length;
+      assessment.append(submit);
+    } else if (unit.status !== 'complete') {
+      assessment.append(courseButton('Start unit test', () => courseAction('unit_test', { unit_id: unit.unit_id }), true));
+    }
+    card.append(assessment);
+  }
   appendChapterQuiz(card, chapter);
   courseView.append(card);
 }

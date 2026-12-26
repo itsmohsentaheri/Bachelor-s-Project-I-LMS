@@ -241,7 +241,7 @@ class CourseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "40% or less"):
             course.socratic_test(document_id, chat_id, "atom-1")
 
-  def test_atom_requires_teaching_and_passing_agent_test(self):
+  def test_atom_practice_does_not_complete_the_unit(self):
     graph = {"course": "Example", "mode": "linear", "topics": [
         {"node_id": "atom-1", "title": "One", "learning_objective": "Understand one"},
         {"node_id": "atom-2", "title": "Two", "learning_objective": "Understand two"}]}
@@ -262,13 +262,21 @@ class CourseTest(unittest.TestCase):
         public_test = course.test(document_id, chat_id, "atom-1")["atoms"][0]["test"]
         self.assertNotIn("answer", public_test["questions"][0])
         result = course.submit(document_id, chat_id, "atom-1", public_test["id"], ["B", "B", "B"])
-        self.assertEqual(result["atoms"][0]["status"], "needs_review")
+        self.assertEqual(result["atoms"][0]["status"], "taught")
         self.assertFalse(result["ready_for_final"])
         test_id = course.test(document_id, chat_id, "atom-1")["atoms"][0]["test"]["id"]
-        self.assertEqual(course.submit(document_id, chat_id, "atom-1", test_id, ["A"] * 3)["atoms"][0]["status"], "complete")
+        result = course.submit(document_id, chat_id, "atom-1", test_id, ["A"] * 3)
+        self.assertEqual(result["atoms"][0]["status"], "taught")
+        unit_id = result["atoms"][0]["unit_id"]
+        test = course.unit_test(document_id, chat_id, unit_id)["chapters"][0]["units"][0]["assessment"]
+        course.unit_submit(document_id, chat_id, unit_id, test["id"], ["A"] * len(test["questions"]))
         course.teach(document_id, chat_id, "atom-2")
         test_id = course.test(document_id, chat_id, "atom-2")["atoms"][1]["test"]["id"]
         result = course.submit(document_id, chat_id, "atom-2", test_id, ["A"] * 3)
+        unit_id = result["atoms"][1]["unit_id"]
+        tested = course.unit_test(document_id, chat_id, unit_id)
+        test = next(unit for unit in tested["chapters"][0]["units"] if unit["unit_id"] == unit_id)["assessment"]
+        result = course.unit_submit(document_id, chat_id, unit_id, test["id"], ["A"] * len(test["questions"]))
         self.assertFalse(result["ready_for_final"])
         chapter = result["chapters"][0]
         quiz = course.chapter_quiz(document_id, chat_id, chapter["title"])["chapters"][0]["quiz"]
@@ -315,6 +323,9 @@ class CourseTest(unittest.TestCase):
             atom = next(a for a in course.read(document_id, chat_id)["atoms"]
                         if a["node_id"] == node_id)
             course.submit(document_id, chat_id, node_id, atom["test"]["id"], ["A"] * 3)
+            tested = course.unit_test(document_id, chat_id, atom["unit_id"])
+            test = next(unit for unit in tested["chapters"][0]["units"] if unit["unit_id"] == atom["unit_id"])["assessment"]
+            course.unit_submit(document_id, chat_id, atom["unit_id"], test["id"], ["A"] * len(test["questions"]))
 
         roadmap = course.read(document_id, chat_id)
         self.assertTrue(roadmap["chapters"][0]["complete"])
@@ -336,6 +347,9 @@ class CourseTest(unittest.TestCase):
         atom = next(a for a in course.read(document_id, chat_id)["atoms"]
                     if a["node_id"] == "b1")
         course.submit(document_id, chat_id, "b1", atom["test"]["id"], ["A"] * 3)
+        tested = course.unit_test(document_id, chat_id, atom["unit_id"])
+        test = tested["chapters"][1]["units"][0]["assessment"]
+        course.unit_submit(document_id, chat_id, atom["unit_id"], test["id"], ["A"] * len(test["questions"]))
         quiz = course.chapter_quiz(document_id, chat_id, "Chapter 2")
         chapter_quiz = quiz["chapters"][1]["quiz"]
         result = course.chapter_submit(document_id, chat_id, "Chapter 2",

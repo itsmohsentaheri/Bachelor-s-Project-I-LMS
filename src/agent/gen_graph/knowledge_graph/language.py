@@ -58,8 +58,17 @@ def language_instruction(language: str | None = None) -> str:
     if language not in {"fa", "en"}:
         return ""
     name = "Persian (فارسی)" if language == "fa" else "English"
-    return (f"Write all learner-facing text in {name}, regardless of the source document language. "
+    instruction = (f"Write all learner-facing text in {name}, regardless of the source document language. "
             "Keep JSON keys, IDs, exact source quotations, and technical notation unchanged; "
             "use original technical terms when helpful. Accept mixed Persian and English technical terminology "
             "and do not penalize spelling or grammar unless language is the learning objective. "
             "Use natural academic Persian when Persian is selected; preserve mathematical notation in LaTeX.")
+    if language == "fa":
+        instruction += (
+            " In Persian learner-facing text, use standard Persian spelling and punctuation. "
+            "Before responding, check for and remove stray or corrupted characters, replacement characters, "
+            "unrelated foreign-script characters, and accidental escape sequences or formatting artifacts. "
+            "Keep intentional English technical terms, mathematical symbols, valid Markdown and LaTeX, "
+            "JSON syntax, and exact quotations when needed."
+        )
+    return instruction

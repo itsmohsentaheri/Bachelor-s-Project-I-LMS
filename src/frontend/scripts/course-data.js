@@ -411,6 +411,7 @@ async function courseAction(action, extra = {}) {
     }
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
+    if (action === 'unit_submit') { unitAnswers = []; unitAnswerTestId = null; }
     renderRoadmap();
   } catch (error) { courseActionError = { action, nodeId, message: error.message }; errorNotification(error.message); }
   finally { courseBusy = false; activeCourseAction = null; renderCourse(); }

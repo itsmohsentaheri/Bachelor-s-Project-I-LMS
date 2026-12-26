@@ -39,6 +39,7 @@ _transaction = ContextVar("course_transaction", default=None)
 
 MIN_ATOM_TEST_SIZE = 3
 PASS_SCORE = 80
+UNIT_PASS_SCORE = 70
 SOCRATIC_MAX_SCORE = 40
 _LOGGER = logging.getLogger(__name__)
 
@@ -260,6 +261,10 @@ def _chapter_unlocked(state: dict, graph: dict, index: int) -> bool:
 
 
 def _chapter_complete(state: dict, chapter: dict) -> bool:
+    plan = (state.get("teaching_plans") or {}).get(chapter["title"])
+    if plan and plan.get("units"):
+        return all((state.get("teaching_units", {}).get(unit["unit_id"]) or {}).get("status") == "complete"
+                   for unit in plan["units"])
     return bool(chapter["atoms"]) and all(
         state["atoms"][topic["node_id"]]["status"] == "complete"
         for topic in chapter["atoms"]
@@ -267,10 +272,7 @@ def _chapter_complete(state: dict, chapter: dict) -> bool:
 
 
 def _interactive_chapter_complete(state: dict, chapter: dict) -> bool:
-    return _chapter_complete(state, chapter) and any(
-        state["atoms"][topic["node_id"]].get("completion_source") == "interactive"
-        for topic in chapter["atoms"]
-    )
+    return False
 
 
 def _state(document_id: str, chat_id: str, graph: dict) -> dict:
@@ -330,7 +332,7 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             session = unit_state.get("interactive") or {}
             lesson = unit_state.get(session.get("lesson_key", "lesson")) or {}
             if session.get("status") == "completed" and lesson.get("validated") and any(
-                state["atoms"].get(node_id, {}).get("status") != "complete" for node_id in unit.get("atom_ids", [])
+                state["atoms"].get(node_id, {}).get("status") not in ("taught", "testing", "complete") for node_id in unit.get("atom_ids", [])
             ):
                 _complete_interactive_unit(state, unit)
                 migrated_interactive = True
@@ -515,7 +517,7 @@ def _recompute_unit_status(state: dict, unit: dict) -> None:
     if unit_state is None:
         return
     atoms = [state["atoms"][node_id] for node_id in unit.get("atom_ids") or [] if node_id in state["atoms"]]
-    if atoms and all(atom.get("status") == "complete" for atom in atoms):
+    if unit_state.get("status") == "complete" or unit_state.get("assessment_passed"):
         unit_state["status"] = "complete"
         unit_state["completed_at"] = unit_state.get("completed_at") or _now()
     elif any(atom.get("status") not in (None, "not_started") for atom in atoms):
@@ -528,7 +530,7 @@ def _complete_interactive_unit(state: dict, unit: dict) -> None:
     for node_id in unit.get("atom_ids") or []:
         item = state["atoms"].get(node_id)
         if item is not None and item.get("status") != "complete":
-            item.update({"status": "complete", "completion_source": "interactive", "test": None})
+            item.update({"status": "taught", "completion_source": "interactive", "test": None})
     _recompute_unit_status(state, unit)
 
 
@@ -570,6 +572,9 @@ def _public_units(state: dict, plan: dict | None) -> list[dict] | None:
                       "lesson": unit_state.get("lesson"),
                       "expanded": bool(unit_state.get("expanded")),
                       "expansions": unit_state.get("expansions", 0),
+                      "assessment": _public_test(unit_state.get("assessment")),
+                      "assessment_score": unit_state.get("assessment_score"),
+                      "assessment_review": unit_state.get("assessment_review"),
                       "interactive": _public_interactive(unit_state.get("interactive"))})
     return units
 
@@ -1124,9 +1129,9 @@ def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear:
     question_count = max(MIN_ATOM_TEST_SIZE, content_count, time_count, difficulty_count)
     questions = book_questions.build_questions(
         source, book_text, _complete, question_count, topic["title"])
-    if len(questions) < MIN_ATOM_TEST_SIZE:
+    if len(questions) < question_count:
         retry = book_questions.build_questions(
-            source, book_text, _complete, MIN_ATOM_TEST_SIZE, topic["title"])
+            source, book_text, _complete, question_count - len(questions), topic["title"])
         seen = {str(question.get("question") or "").strip().casefold() for question in questions}
         for question in retry:
             key = str(question.get("question") or "").strip().casefold()
@@ -1895,7 +1900,8 @@ def socratic_reply(document_id: str, chat_id: str, node_id: str, test_id: str, a
         attempt = {"mode": "socratic", "score": final_score, "review": review, "submitted_at": _now()}
         item.setdefault("test_history", []).append(attempt)
         item.update({"score": final_score, "attempts": item.get("attempts", 0) + 1,
-                     "status": "complete" if final_score >= PASS_SCORE else "needs_review", "test": None})
+                     "status": ("complete" if final_score >= PASS_SCORE else "needs_review") if not item.get("unit_id") else
+                               ("complete" if item.get("completion_source") in ("unit_test", "placement") else "taught"), "test": None})
         update_user_path(chat_id, document_id, graph["topics"], "Socratic atom assessment submitted",
                          [{"node_id": node_id, "score": final_score,
                            "evidence": f"Socratic assessment: {final_score}% average across {len(review)} questions."}],
@@ -1931,7 +1937,8 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
         history = item.setdefault("test_history", [])
         history.append(attempt)
         item.update({"score": score, "attempts": item.get("attempts", 0) + 1,
-                     "status": "complete" if score >= PASS_SCORE else "needs_review", "test": None})
+                     "status": ("complete" if score >= PASS_SCORE else "needs_review") if not item.get("unit_id") else
+                               ("complete" if item.get("completion_source") in ("unit_test", "placement") else "taught"), "test": None})
         update_user_path(chat_id, document_id, graph["topics"], "Atom test submitted",
                          [{"node_id": node_id, "score": score, "evidence": f"Agent test: {score}% across {len(review)} questions."}], graph.get("course"))
         unit_id = item.get("unit_id")
@@ -1943,6 +1950,64 @@ def submit(document_id: str, chat_id: str, node_id: str, test_id: str, answers: 
                 _recompute_unit_status(state, unit)
         _save(document_id, chat_id, state)
         return {**_public(state, graph), "result": attempt}
+
+
+def _assessment_unit(state, graph, unit_id):
+    for chapter in _chapters_for(state, graph):
+        plan = (state.get("teaching_plans") or {}).get(chapter["title"])
+        unit = planner.unit_by_id(plan, unit_id) if plan else None
+        if unit:
+            if not _chapter_unlocked(state, graph, chapter["index"]) or _unit_locked(state, plan, unit_id):
+                raise ValueError("Complete the previous unit before taking this test.")
+            return chapter, unit, state["teaching_units"][unit_id]
+    raise ValueError("This unit is not part of your course plan.")
+
+
+def unit_test(document_id: str, chat_id: str, unit_id: str) -> dict:
+    graph = _load_graph(document_id)
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        chapter, unit, unit_state = _assessment_unit(state, graph, unit_id)
+        if not unit_state.get("lesson") and (unit_state.get("interactive") or {}).get("status") != "completed":
+            raise ValueError("Study the unit before taking its test.")
+        if not unit_state.get("assessment"):
+            questions = []
+            seen = set()
+            for node_id in unit.get("atom_ids") or []:
+                for question in _atom_questions(document_id, _topic(graph, node_id), chapter, False):
+                    key = str(question.get("question") or "").strip().casefold()
+                    if key and key not in seen:
+                        seen.add(key)
+                        questions.append(question)
+            if not questions:
+                raise ValueError("The assessment agent could not prepare the unit test. Please retry.")
+            unit_state["assessment"] = {"id": secrets.token_urlsafe(18), "questions": questions}
+        _save(document_id, chat_id, state)
+        return _public(state, graph)
+
+
+def unit_submit(document_id: str, chat_id: str, unit_id: str, test_id: str, answers: list) -> dict:
+    graph = _load_graph(document_id)
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        chapter, unit, unit_state = _assessment_unit(state, graph, unit_id)
+        assessment = unit_state.get("assessment") or {}
+        if not assessment or assessment.get("id") != test_id:
+            raise ValueError("This unit test is no longer active.")
+        questions = assessment["questions"]
+        if not isinstance(answers, list) or len(answers) != len(questions) or any(not str(answer or "").strip() or len(str(answer)) > 5000 for answer in answers):
+            raise ValueError("Answer every question before submitting the unit test.")
+        review = [_review_answer(question, answer) for question, answer in zip(questions, answers)]
+        average = sum(item["score"] for item in review) / len(review)
+        passed = average >= UNIT_PASS_SCORE
+        unit_state.update({"assessment": None, "assessment_score": round(average, 1),
+                           "assessment_review": review, "assessment_passed": passed})
+        if passed:
+            for node_id in unit.get("atom_ids") or []:
+                state["atoms"][node_id].update({"status": "complete", "completion_source": "unit_test", "test": None})
+        _recompute_unit_status(state, unit)
+        _save(document_id, chat_id, state)
+        return {**_public(state, graph), "result": {"score": round(average, 1), "passed": passed, "review": review}}
 
 
 def chapter_quiz(document_id: str, chat_id: str, chapter_title: str) -> dict:
