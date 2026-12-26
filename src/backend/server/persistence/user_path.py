@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import RLock
 
 _CHAT_ID = re.compile(r"[A-Za-z0-9_-]{8,80}\Z")
-_PROJECT_ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])).resolve()
+_PROJECT_ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])).resolve()
 _RECORDS_DIR = _PROJECT_ROOT / ".agent_chats"
 _LOCK = RLock()
 

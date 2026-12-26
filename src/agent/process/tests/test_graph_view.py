@@ -7,7 +7,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
                 str(Path(__file__).resolve().parents[2] / 'gen_graph'),
                 str(Path(__file__).resolve().parents[3] / 'backend' / 'server')]
 
-from process.stages import stage_02_03_course as course
+from process.stages.stage_02_adaptive_teaching import course
 
 
 def test_graph_view_preserves_relationships_and_runtime_state(tmp_path):

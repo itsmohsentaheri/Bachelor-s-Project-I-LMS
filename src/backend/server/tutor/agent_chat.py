@@ -14,47 +14,19 @@ for _stream in (sys.stdin, sys.stdout, sys.stderr):
     if reconfigure:
         reconfigure(encoding="utf-8", errors="strict" if _stream is sys.stdin else "replace")
 
-project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])).resolve()
+project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])).resolve()
 agent_root = project / "src" / "agent"
 graph_package = agent_root / "gen_graph"
 sys.path.insert(0, str(agent_root))
 sys.path.insert(0, str(graph_package))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent_tools import allowed_tools, authorize_document, dispatch_tool, load_outline
+from tutor.agent_tools import allowed_tools, authorize_document, dispatch_tool, load_outline
 from tools import TOOL_DEFINITIONS
-from knowledge_graph import chunk_store
+from process.model_client import tutor_client as _client
+from knowledge_graph.sources import chunk_store
 from knowledge_graph.language import (detect_language, language_instruction, set_document_language,
                                       set_teaching_language, teaching_language_context, validate_teaching_language)
-
-
-def _client():
-    from dotenv import load_dotenv
-    from openai import OpenAI
-
-    load_dotenv(project / ".env")
-    source = (os.getenv("SOURCE") or "cloudflare").strip().lower()
-    if source == "gapgpt":
-        base_url = (os.getenv("AGENT_BASE_URL") or "https://api.gapgpt.app/v1").strip()
-        api_key = os.getenv("AGENT_API_KEY") or os.getenv("AGENT_API_TOKEN") or ""
-        model = os.getenv("AGENT_MODEL") or ""
-        if not api_key:
-            raise RuntimeError("Set AGENT_API_KEY in .env to use GapGPT.")
-        if not model:
-            raise RuntimeError("Set AGENT_MODEL in .env to use GapGPT.")
-    elif source == "cloudflare":
-        account_id = (os.getenv("AGENT_CLOUDFLARE_ACCOUNT_ID") or os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
-        if not account_id or account_id.lower() == "your-account-id" or "<" in account_id:
-            raise RuntimeError("Set CLOUDFLARE_ACCOUNT_ID in .env to use Cloudflare.")
-        base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-        api_key = os.getenv("CLOUDFLARE_AUTH_TOKEN") or os.getenv("CLOUDFLARE_API_TOKEN") or ""
-        model = os.getenv("AGENT_CLOUDFLARE_MODEL") or os.getenv("LLM_MODEL") or "@cf/openai/gpt-oss-20b"
-        if not api_key:
-            raise RuntimeError("Set CLOUDFLARE_AUTH_TOKEN in .env to use Cloudflare.")
-    else:
-        raise RuntimeError("SOURCE must be either 'gapgpt' or 'cloudflare'.")
-
-    return OpenAI(base_url=base_url, api_key=api_key), model
 
 
 def _main() -> None:
@@ -88,7 +60,7 @@ def _main() -> None:
     if tracked:
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
             raise ValueError("A valid chat id is required for the learning record.")
-        import learning_history
+        from persistence import learning_history
         activity_id = learning_history.begin(request)
         output = io.StringIO()
         try:
@@ -110,7 +82,7 @@ def _dispatch(request, authorized, document_id):
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
             raise ValueError('A valid chat id is required for resource discovery.')
-        from resource_discovery import discover
+        from tutor.resource_discovery import discover
         result = discover(load_outline(document_id, chat_id))
         print(json.dumps({'ok': True, **result}, ensure_ascii=False))
         return
@@ -121,7 +93,7 @@ def _dispatch(request, authorized, document_id):
         print(json.dumps({'ok': True, 'outline': load_outline(document_id, chat_id)}, ensure_ascii=False))
         return
     if request.get("action") in ("quiz_generate", "quiz_submit", "final_quiz_generate", "final_quiz_submit"):
-        from process.stages.stage_01_quiz import assess, generate
+        from process.stages.stage_01_placement.quiz import assess, generate
         chat_id = request.get("chat_id")
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
             raise ValueError("A valid chat id is required for the quiz.")
@@ -136,7 +108,7 @@ def _dispatch(request, authorized, document_id):
                                  "chapter_quiz", "chapter_submit",
                                  "onboarding_start", "onboarding_reply", "onboarding_build", "placement_start", "placement_submit", "placement_nodes_start", "placement_nodes_submit",
                                  "skip_opening"):
-        from process.stages import stage_02_03_course as course
+        from process.stages.stage_02_adaptive_teaching import course
         chat_id = request.get("chat_id")
         if not isinstance(chat_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", chat_id):
             raise ValueError("A valid chat id is required for the roadmap.")

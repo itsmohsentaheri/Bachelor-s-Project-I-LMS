@@ -7,15 +7,15 @@ import re
 from pathlib import Path
 from typing import Any
 
-from agent_tools import authorize_document
-from knowledge_graph import chunk_store
+from tutor.agent_tools import authorize_document
+from knowledge_graph.sources import chunk_store
 from knowledge_graph.language import teaching_language, language_instruction
 from process.stages.stage_03_assessment import book_questions
 
 
 def _llm():
-    from agent_chat import _client
-    return _client()
+    from process.model_client import tutor_client
+    return tutor_client()
 
 
 def _all_text(document_id: str) -> tuple[str, str]:
@@ -45,7 +45,7 @@ def _json(raw: str) -> dict[str, Any]:
 
 
 def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, Any]:
-    from process.stages.stage_02_03_course import read
+    from process.stages.stage_02_adaptive_teaching.course import read
     course = read(document_id, chat_id)
     if final:
         if not course["ready_for_final"]:
@@ -56,7 +56,7 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
 
     def _embedded_text(atom_ids: set[str] | None = None) -> str:
         try:
-            from agent_tools import _load_graph
+            from tutor.agent_tools import _load_graph
 
             graph = _load_graph(document_id)
         except Exception:
@@ -128,7 +128,7 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
     if not cleaned:
         raise ValueError("The agent returned an invalid quiz. Please try again.")
     quiz_id = __import__("secrets").token_urlsafe(18)
-    base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id
+    base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[5])) / ".agent_chats" / chat_id / "documents" / document_id
     base.mkdir(parents=True, exist_ok=True)
     (base / f"quiz-{quiz_id}.json").write_text(json.dumps({"title": title, "questions": cleaned, "final": final}, ensure_ascii=False), encoding="utf-8")
     return {"quiz_id": quiz_id, "title": title, "questions": [{k: q[k] for k in ("question", "type", "options", "topic") if k in q} for q in cleaned]}
@@ -137,11 +137,11 @@ def generate(document_id: str, chat_id: str, final: bool = False) -> dict[str, A
 def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> dict[str, Any]:
     if not re.fullmatch(r"[A-Za-z0-9_-]{12,80}", quiz_id or ""):
         raise ValueError("This quiz session is invalid.")
-    base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id
+    base = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[5])) / ".agent_chats" / chat_id / "documents" / document_id
     path = base / f"quiz-{quiz_id}.json"
     quiz = json.loads(path.read_text(encoding="utf-8"))
     if quiz.get("final"):
-        from process.stages.stage_02_03_course import read
+        from process.stages.stage_02_adaptive_teaching.course import read
         if not read(document_id, chat_id)["ready_for_final"]:
             raise ValueError("Complete every atom before submitting the final quiz.")
     questions = quiz["questions"]
@@ -183,7 +183,7 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
         lines.extend(f"- {item}" for item in analysis.get(key, []) if isinstance(item, str))
     report_name = "final-quiz.md" if quiz.get("final") else "quiz.md"
     (base / report_name).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    from process.stages.stage_02_03_course import mark_quiz
+    from process.stages.stage_02_adaptive_teaching.course import mark_quiz
     mark_quiz(document_id, chat_id, bool(quiz.get("final")))
     path.unlink(missing_ok=True)
     return {"score": score, "total": len(reviewed), "review": [{"type": q.get("type", "multiple_choice"), "selected": q["selected"], "answer": q.get("answer", q.get("expected_answer", "")), "correct": q["correct"], "explanation": q.get("feedback", q.get("explanation", ""))} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}&kind={'final' if quiz.get('final') else 'opening'}"}

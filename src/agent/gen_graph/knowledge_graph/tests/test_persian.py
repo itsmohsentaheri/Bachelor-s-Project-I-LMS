@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from pypdf import PdfWriter
 
-from knowledge_graph import pdf_text
+from knowledge_graph.sources import pdf_text
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import CourseObjective
 from knowledge_graph.stages.stage_00_chunking import chunk_pdf

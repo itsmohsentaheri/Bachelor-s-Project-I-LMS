@@ -2,8 +2,8 @@ import json
 import multiprocessing
 import time
 
-from process.stages.course_lock import course_lock
-from process.stages import stage_02_03_course as course
+from process.stages.stage_02_adaptive_teaching.course_lock import course_lock
+from process.stages.stage_02_adaptive_teaching import course
 
 
 def increment(path, start, result):

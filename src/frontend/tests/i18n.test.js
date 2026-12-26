@@ -19,7 +19,7 @@ function createI18nDom(storage = {}) {
   );
   const { window } = dom;
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
-  window.eval(fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'i18n.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'core', 'i18n.js'), 'utf8'));
   return { dom, window, document: window.document };
 }
 
@@ -73,7 +73,7 @@ test('placeholders interpolate and unknown keys fall back to English', () => {
 });
 
 test('every t() key used by the scripts exists in the Persian dictionary', () => {
-  const i18nSource = fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'i18n.js'), 'utf8');
+  const i18nSource = fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'core', 'i18n.js'), 'utf8');
   const dictionarySource = i18nSource.slice(i18nSource.indexOf('PERSIAN_UI_STRINGS'), i18nSource.indexOf('function interpolateUITemplate'));
   const keys = new Set();
   for (const match of dictionarySource.matchAll(/"((?:[^"\\]|\\.)*)":\s*"/g)) {
@@ -83,7 +83,7 @@ test('every t() key used by the scripts exists in the Persian dictionary', () =>
   const keyPattern = /\bt\((['"])((?:\\.|(?!\1).)*)\1/g;
   const scriptDir = path.join(FRONTEND_ROOT, 'scripts');
   const missing = [];
-  for (const name of fs.readdirSync(scriptDir).filter(file => file.endsWith('.js') && file !== 'i18n.js')) {
+  for (const name of fs.readdirSync(scriptDir, { recursive: true }).filter(file => file.endsWith('.js') && path.basename(file) !== 'i18n.js')) {
     const source = fs.readFileSync(path.join(scriptDir, name), 'utf8');
     for (const match of source.matchAll(keyPattern)) {
       const key = match[2].replace(/\\'/g, "'");
@@ -99,7 +99,7 @@ test('the static page translates every data-i18n key', () => {
     { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true }
   );
   const { window } = dom;
-  window.eval(fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'i18n.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'core', 'i18n.js'), 'utf8'));
   window.setUILanguage('fa');
   const untranslated = [];
   for (const node of window.document.querySelectorAll('[data-i18n]')) {
@@ -110,7 +110,7 @@ test('the static page translates every data-i18n key', () => {
 });
 
 function persianDictionary() {
-  const i18nSource = fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'i18n.js'), 'utf8');
+  const i18nSource = fs.readFileSync(path.join(FRONTEND_ROOT, 'scripts', 'core', 'i18n.js'), 'utf8');
   const dictionarySource = i18nSource.slice(i18nSource.indexOf('PERSIAN_UI_STRINGS'), i18nSource.indexOf('function interpolateUITemplate'));
   const keys = new Set();
   for (const match of dictionarySource.matchAll(/"((?:[^"\\]|\\.)*)":\s*"/g)) {
@@ -124,7 +124,7 @@ test('every shellT, libraryLabel, t, and data-i18n key exists in the Persian dic
   const missing = [];
   const keyPattern = /\b(?:t|shellT|libraryLabel)\(\s*(['"])((?:\\.|(?!\1).)*)\1/g;
   const scriptDir = path.join(FRONTEND_ROOT, 'scripts');
-  for (const name of fs.readdirSync(scriptDir).filter(file => file.endsWith('.js') && file !== 'i18n.js')) {
+  for (const name of fs.readdirSync(scriptDir, { recursive: true }).filter(file => file.endsWith('.js') && path.basename(file) !== 'i18n.js')) {
     const source = fs.readFileSync(path.join(scriptDir, name), 'utf8');
     for (const match of source.matchAll(keyPattern)) {
       const key = match[2].replace(/\\'/g, "'");
@@ -194,7 +194,7 @@ test('English mode keeps UI keys in English', () => {
 
 test('no hardcoded English UI string assignments remain in the scripts', () => {
   const scriptDir = path.join(FRONTEND_ROOT, 'scripts');
-  const files = fs.readdirSync(scriptDir).filter(file => file.endsWith('.js') && file !== 'i18n.js');
+  const files = fs.readdirSync(scriptDir, { recursive: true }).filter(file => file.endsWith('.js') && path.basename(file) !== 'i18n.js');
   const assignment = /(?:\.(?:textContent|placeholder|title|ariaLabel)\s*=\s*|setAttribute\(\s*['"](?:aria-label|title|placeholder)['"]\s*,\s*)(['"])((?:\\.|(?!\1).)*)\1/g;
   const hits = [];
   for (const name of files) {
@@ -217,10 +217,11 @@ test('switching the full empty-state page to Persian leaves no English UI text',
   const { window } = dom;
   window.fetch = () => Promise.resolve({ ok: true, json: async () => ({}) });
   const order = [
-    'scripts/i18n.js', 'scripts/workspace-state.js', 'scripts/course-data.js',
+    'scripts/core/i18n.js', 'scripts/core/workspace-state.js', 'scripts/learning/course-api.js',
     'vendor/marked.umd.js', 'vendor/katex/katex.min.js', 'vendor/purify.min.js',
-    'scripts/course-rendering.js', 'scripts/app-events.js', 'scripts/assessments.js',
-    'scripts/chat-and-uploads.js', 'scripts/app-shell.js',
+    'scripts/learning/lesson-rendering.js', 'scripts/shell/app-events.js', 'scripts/learning/assessments.js',
+    'scripts/learning/course-navigation.js', 'scripts/library/uploads.js', 'scripts/library/files.js',
+    'scripts/chat/conversations.js', 'scripts/shell/app-shell.js',
   ];
   let bundle = '';
   for (const match of fs.readFileSync(path.join(FRONTEND_ROOT, 'index.html'), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) {

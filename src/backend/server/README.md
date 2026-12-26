@@ -4,14 +4,13 @@ This directory contains the Node.js HTTP server and the Python workers it launch
 
 ## Modules
 
-- `index.js` configures project paths and runtime helpers, spawns Python workers, handles uploads and job state, then starts the HTTP server.
-- `routes.js` maps API and static-file requests to their handlers. Static frontend files are explicitly allowlisted here.
-- `process_graph.py` validates runtime configuration, chunks and embeds PDFs, invokes the graph stages, and emits JSON progress events for Node.
-- `agent_chat.py` adapts chat, graph, roadmap, and quiz requests to the agent packages and emits a JSON response.
-- `agent_tools.py` authorizes and dispatches the model's tools using the request's chat/document scope.
-- `user_path.py` stores chat-scoped learning progress; `stored_files.py` reads and writes persisted file records.
-- `import_graph.py` parses supported graph formats, validates graph structure, and publishes imported graphs.
-- `check_database.py` performs the storage connectivity preflight.
+- `index.js` composes the modules and starts the HTTP server; `config.js` resolves project paths and Python.
+- `http/` handles routing, HTTP helpers, and the static asset allowlist.
+- `jobs/` handles PDF uploads and tracks processing progress.
+- `runtime/python.js` invokes Python workers and reads their responses.
+- `workers/` contains the Python entry points for PDF processing, graph import, stored files, storage checks, and course deletion.
+- `tutor/` bridges learning requests to the agent and authorizes model tools.
+- `persistence/` stores chat-scoped learner progress and activity.
 
 ## Setup
 
@@ -35,4 +34,4 @@ Request bodies and file sizes are bounded by the server. Agent endpoints validat
 
 ## Checks
 
-Run Python tests from the repository root with `pytest`. The Node server has no separate test framework configured; `node --check index.js` and `node --check routes.js` validate syntax, while request-level checks should run the server and exercise the API routes.
+From the repository root, run `uv run pytest` for the Python suite and `node --test src/backend/server/tests/*.test.cjs` for server and integration tests.

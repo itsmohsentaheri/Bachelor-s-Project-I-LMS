@@ -10,7 +10,7 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
-from knowledge_graph import chunk_store
+from knowledge_graph.sources import chunk_store
 from knowledge_graph.text import normalize_text
 
 

@@ -26,14 +26,14 @@ from pathlib import Path
 from contextvars import ContextVar
 from typing import Any
 
-from agent_tools import _fetch_chunks, _load_graph, _search_chunks
+from tutor.agent_tools import _fetch_chunks, _load_graph, _search_chunks
 from process.stages import book_questions, onboarding
-from process.stages.course_lock import course_lock
+from process.stages.stage_02_adaptive_teaching.course_lock import course_lock
 from process.stages.stage_02_adaptive_teaching import config as adaptive_config
 from process.stages.stage_02_adaptive_teaching import grouping, planner, teacher, interactive
-from process.stages.stage_01_quiz import _complete
+from process.stages.stage_01_placement.quiz import _complete
 from knowledge_graph.language import document_language, teaching_language, teaching_language_context, validate_teaching_language
-from user_path import update_user_path
+from persistence.user_path import update_user_path
 
 _transaction = ContextVar("course_transaction", default=None)
 
@@ -129,7 +129,7 @@ def _repair_lesson(user: str, raw: str, unit: dict,
 
 
 def _path(document_id: str, chat_id: str) -> Path:
-    return Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".agent_chats" / chat_id / "documents" / document_id / "course.json"
+    return Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[5])) / ".agent_chats" / chat_id / "documents" / document_id / "course.json"
 
 
 def _is_linear(graph: dict) -> bool:

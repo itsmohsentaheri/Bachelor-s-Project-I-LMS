@@ -10,11 +10,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])).resolve()
+ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])).resolve()
 load_dotenv(ROOT / ".env")
 sys.path.insert(0, str(ROOT / "src" / "agent" / "gen_graph"))
 
-from knowledge_graph import chunk_store
+from knowledge_graph.sources import chunk_store
 from knowledge_graph.db import local_storage
 from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 

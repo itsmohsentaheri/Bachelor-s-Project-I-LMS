@@ -12,8 +12,8 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
                 str(Path(__file__).resolve().parents[3] / "backend" / "server")]
 
 from process.stages import book_questions
-from process.stages import stage_01_quiz as quiz
-from process.stages import stage_02_03_course as course
+from process.stages.stage_01_placement import quiz
+from process.stages.stage_02_adaptive_teaching import course
 
 
 def mcq(question, answer="A"):

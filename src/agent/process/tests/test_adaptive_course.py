@@ -12,7 +12,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
                 str(Path(__file__).resolve().parents[2] / "gen_graph"),
                 str(Path(__file__).resolve().parents[3] / "backend" / "server")]
 
-from process.stages import stage_02_03_course as course
+from process.stages.stage_02_adaptive_teaching import course
 from process.stages.stage_02_adaptive_teaching import teacher
 
 
@@ -568,11 +568,11 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertEqual(unit["status"], "not_started")
 
     def test_graph_metadata_and_legacy_chunks_are_not_textbook_sources(self):
-        from knowledge_graph import chunk_store
+        from knowledge_graph.sources import chunk_store
         with patch.dict(os.environ, {"BACHELOR_PROJECT_DIR": str(Path(__file__).resolve().parents[4])}):
-            from import_graph import normalize, _metadata_chunks
-        from agent_tools import _fetch_chunks
-        import agent_tools
+            from workers.import_graph import normalize, _metadata_chunks
+        from tutor.agent_tools import _fetch_chunks
+        from tutor import agent_tools
         import csv
         document = "d" * 64
         atoms, _, _ = normalize([{"title": "Variance", "learning_objective": "Variance",
@@ -606,7 +606,7 @@ class AdaptiveCourseTest(unittest.TestCase):
             chunk_store.clear_cache()
 
     def test_legacy_pdf_chunk_identity_retains_document_provenance(self):
-        from knowledge_graph import chunk_store
+        from knowledge_graph.sources import chunk_store
         import csv
         document = "d" * 64
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"CHUNK_STORE_DIR": directory}):
@@ -622,8 +622,8 @@ class AdaptiveCourseTest(unittest.TestCase):
             chunk_store.clear_cache()
 
     def test_genuine_document_source_retains_page_and_content(self):
-        from knowledge_graph import chunk_store
-        from agent_tools import _fetch_chunks
+        from knowledge_graph.sources import chunk_store
+        from tutor.agent_tools import _fetch_chunks
         document = "d" * 64
         chunk_id = document[:16] + "_p3_c1"
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"CHUNK_STORE_DIR": directory}):

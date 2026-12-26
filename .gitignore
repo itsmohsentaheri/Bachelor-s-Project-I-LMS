@@ -25,6 +25,8 @@ dist/
 .tox/
 .nox/
 .cache/
+.uv-cache/
+.pytest-debug.log
 .pyre/
 .pytype/
 pip-wheel-metadata/
@@ -33,9 +35,11 @@ pip-wheel-metadata/
 .coverage*
 coverage.xml
 /htmlcov/
-/coverage/
-/test-results/
-/playwright-report/
+coverage/
+test-results/
+playwright-report/
+playwright/.cache/
+npm-debug.log*
 *.log
 *.tmp
 *.bak
@@ -60,6 +64,7 @@ Desktop.ini
 ~$*
 
 # Runtime uploads, learner state, and generated pipeline outputs
+*_work/
 /.graph_jobs/
 /.graph_imports/
 /.chunk_store/

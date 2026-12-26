@@ -5,8 +5,8 @@ This process assesses a learner against the complete text stored for one uploade
 ## Stages
 
 - `stages/stage_00_onboarding/onboarding.py` interviews knowledge-graph learners and builds their personalized prerequisite-aware chapter plan.
-- `stages/stage_01_quiz.py` creates a document-wide multiple-choice quiz, accepts the learner's selections after they finish, scores the result, and writes `.agent_chats/<chat>/documents/<document>/quiz.md`.
-- `stages/stage_02_03_course.py` follows the published atom order. With adaptive teaching enabled it plans **Teaching Units** (one or more related atoms) and writes one depth-aware lesson per unit. Atom questions are optional practice; a unit test covering its atoms requires at least 70% to unlock the next unit. Progress, plans, and active tests live in `.agent_chats/<chat>/documents/<document>/course.json`.
+- `stages/stage_01_placement/quiz.py` creates a document-wide multiple-choice quiz, accepts the learner's selections after they finish, scores the result, and writes `.agent_chats/<chat>/documents/<document>/quiz.md`.
+- `stages/stage_02_adaptive_teaching/course.py` follows the published atom order. With adaptive teaching enabled it plans **Teaching Units** (one or more related atoms) and writes one depth-aware lesson per unit. Atom questions are optional practice; a unit test covering its atoms requires at least 70% to unlock the next unit. Progress, plans, and active tests live in `.agent_chats/<chat>/documents/<document>/course.json`.
 - `stages/stage_02_adaptive_teaching/` scores atoms, groups them into units, chooses brief/standard/deep depth, validates plans, and builds/validates the unit lesson. See its `README.md` for the data flow and guarantees.
 - `stages/stage_03_assessment/book_questions.py` extracts questions the book already asks (numbered exercises, review questions, question sentences). Atom tests and chapter quizzes use those first; only when the book has no usable question does the assessment agent write one from the book's own text.
 

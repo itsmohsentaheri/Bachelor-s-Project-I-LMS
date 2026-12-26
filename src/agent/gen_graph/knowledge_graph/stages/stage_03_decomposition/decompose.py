@@ -7,7 +7,7 @@ import unicodedata
 from pathlib import Path
 from typing import Optional
 
-from knowledge_graph import chunk_store
+from knowledge_graph.sources import chunk_store
 from knowledge_graph.text import normalize_text
 from .decompose_prompts import DECOMPOSE_SYSTEM, build_decompose_messages
 from knowledge_graph.llm.client import call_llm

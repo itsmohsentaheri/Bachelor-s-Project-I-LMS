@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Literal, Optional, Union
 
 from pypdf import PdfReader
-from knowledge_graph.pdf_text import page_text
+from knowledge_graph.sources.pdf_text import page_text
 from knowledge_graph.language import detect_language
 from knowledge_graph.text import normalize_text
 

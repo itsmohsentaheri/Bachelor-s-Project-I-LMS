@@ -1,6 +1,6 @@
 # Stage 8: Publish and export
 
-**Code:** This directory's `freeze.py`, `neo4j_store.py`, and `review.py`; orchestrated in `src/backend/server/process_graph.py`.
+**Code:** This directory's `freeze.py`, `neo4j_store.py`, and `review.py`; orchestrated in `src/backend/server/workers/process_graph.py`.
 
 **Work:** The web flow deduplicates atoms, assigns stable node IDs, stores a versioned graph in Neo4j, then exports a CSV for download. It calls the freeze helpers directly; it does not run the separate human review workflow (`review.run`) or freeze CLI gate (`freeze.run`).
 

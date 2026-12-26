@@ -1,6 +1,6 @@
 import json
 
-from knowledge_graph.atom_sources import (
+from knowledge_graph.sources.atom_sources import (
     SOURCE_COVERAGE_STATUSES,
     build_source_passage,
     build_source_passages,
@@ -221,7 +221,7 @@ def test_provenance_and_relevance_are_separate():
 
 def test_real_persian_document_retrieves_supporting_pages():
     from pathlib import Path
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
 
     document_id = "7c8ce74fa0d62eaf58c3e5e854720fcb110996820e30a156155e0f7e57afe74b"
     if not chunk_store.chunk_path(document_id).exists():
@@ -273,7 +273,7 @@ def test_real_persian_document_retrieves_supporting_pages():
 def test_real_persian_metadata_stage_accepts_supporting_and_rejects_wrong_pages(tmp_path, monkeypatch):
     import json
 
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
     from knowledge_graph.stages.stage_05_metadata import atom_meta as meta_module
 
     document_id = "7c8ce74fa0d62eaf58c3e5e854720fcb110996820e30a156155e0f7e57afe74b"

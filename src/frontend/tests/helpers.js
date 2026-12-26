@@ -12,11 +12,11 @@ function createFrontendDom() {
   });
   const { window } = dom;
   const scripts = [
-    'scripts/i18n.js',
+    'scripts/core/i18n.js',
     'vendor/marked.umd.js',
     'vendor/katex/katex.min.js',
     'vendor/purify.min.js',
-    'scripts/course-rendering.js',
+    'scripts/learning/lesson-rendering.js',
   ];
   for (const script of scripts) {
     window.eval(fs.readFileSync(path.join(FRONTEND_ROOT, script), 'utf8'));

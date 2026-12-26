@@ -10,7 +10,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
                 str(Path(__file__).resolve().parents[2] / 'gen_graph'),
                 str(Path(__file__).resolve().parents[3] / 'backend' / 'server')]
 
-import agent_tools
+from tutor import agent_tools
 
 
 class OutlineTest(unittest.TestCase):

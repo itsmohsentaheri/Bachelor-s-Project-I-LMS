@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createRequestHandler } = require('../routes');
+const { createRequestHandler } = require('../http/router');
 
 test('course deletion validates identifiers and delegates to storage', async () => {
   let payload = { document_id: 'a'.repeat(64), file_ids: ['chat-12345'] };

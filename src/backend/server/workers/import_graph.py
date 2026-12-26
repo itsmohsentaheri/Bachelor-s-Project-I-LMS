@@ -237,7 +237,7 @@ def main() -> None:
         edge_rows = freeze.build_edge_rows(edges, id_map, version)
         published = neo4j_store.store_graph(session, node_rows, edge_rows, version,
                                             course=course, kind="imported_graph", source_id=source_id)
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
     chunk_store.save_chunks(
         source_id,
         _metadata_chunks(nodes, chunk_ids),

@@ -1,6 +1,6 @@
 import json
 
-from knowledge_graph.atom_sources import build_source_passages
+from knowledge_graph.sources.atom_sources import build_source_passages
 from knowledge_graph.stages.stage_08_review_publish.freeze import (
     build_node_rows,
     check_gate,

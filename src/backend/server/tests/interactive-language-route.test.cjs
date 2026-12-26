@@ -7,12 +7,12 @@ const http = require('node:http');
 const vm = require('node:vm');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
-const { createRequestHandler } = require('../routes');
+const { createRequestHandler } = require('../http/router');
 
 const project = path.resolve(__dirname, '../../../..');
 const python = path.join(project, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const fixture = path.join(__dirname, 'language_agent_fixture.py');
-const frontend = fs.readFileSync(path.join(project, 'src/frontend/scripts/course-data.js'), 'utf8');
+const frontend = fs.readFileSync(path.join(project, 'src/frontend/scripts/learning/course-api.js'), 'utf8');
 
 function runPython(payload, directory, source) {
   return new Promise((resolve, reject) => {

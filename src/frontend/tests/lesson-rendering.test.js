@@ -6,7 +6,7 @@ const { createFrontendDom, renderMarkdown } = require('./helpers');
 
 test('next topic is offered only after completion and skips completed topics', () => {
   const { window, document } = createFrontendDom();
-  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat-and-uploads.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/learning/course-navigation.js'), 'utf8');
   const start = source.indexOf('function appendNextAtomButton(');
   const end = source.indexOf('function renderAtomNavigator()', start);
   assert.ok(start >= 0 && end > start);

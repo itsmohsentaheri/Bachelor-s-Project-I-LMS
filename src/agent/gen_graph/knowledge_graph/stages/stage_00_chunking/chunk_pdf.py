@@ -11,7 +11,7 @@ from pathlib import Path
 
 import tiktoken
 from pypdf import PdfReader
-from knowledge_graph.pdf_text import extract_page
+from knowledge_graph.sources.pdf_text import extract_page
 
 
 DEFAULT_CHUNK_SIZE = 500

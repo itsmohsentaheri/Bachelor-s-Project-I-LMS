@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def _directory() -> Path:
-    return Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3]))
+    return Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4]))
 
 
 def _connect():

@@ -1,6 +1,6 @@
 # Agent: tool contracts
 
-`tools/` defines the model-facing tool schemas and usage instructions. It does not implement database or filesystem access. Runtime implementations live in `src/backend/server/agent_tools.py`, and `agent_chat.py` supplies the selected chat/document context and enabled tool definitions to the model.
+`tools/` defines the model-facing tool schemas and usage instructions. It does not implement database or filesystem access. Runtime implementations live in `src/backend/server/tutor/agent_tools.py`, and `agent_chat.py` supplies the selected chat/document context and enabled tool definitions to the model.
 
 The tool set includes graph reads, evidence retrieval, per-chat learner progress reads/updates, roadmap/log file reads, and learner-selected scope changes. Tool calls must stay within the active document and chat. IDs and paths come from the authorized request context; the model must not choose a database connection or arbitrary file path.
 

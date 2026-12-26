@@ -19,7 +19,7 @@ import unicodedata
 import warnings
 from pathlib import Path
 
-from knowledge_graph.atom_sources import (
+from knowledge_graph.sources.atom_sources import (
     NUL_CHAR_DEGRADED_THRESHOLD,
     UNMAPPED_GLYPH_DEGRADED_THRESHOLD,
     effective_unmapped_glyph_ratio,

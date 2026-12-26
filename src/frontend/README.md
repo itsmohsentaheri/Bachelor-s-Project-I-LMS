@@ -5,17 +5,15 @@ The frontend is a static browser application served by `src/backend/server`. It 
 ## Files
 
 - `index.html` defines the workspace panels and loads the scripts in dependency order.
-- `styles.css` contains the design-system tokens (light/dark themes), layout, responsive rules, and component styling.
-- `scripts/i18n.js` loads first and provides the bilingual interface: the `t()` translation helper, the English/Persian string dictionary, the UI language switcher (persisted in `lms-ui-language`), and the light/dark theme switcher (persisted in `lms-ui-theme`).
-- `scripts/workspace-state.js` initializes DOM references and browser state, persists chat metadata in localStorage, and keeps binary files in IndexedDB.
-- `scripts/chat-and-uploads.js` renders chats and files and handles upload state and processing progress.
-- `scripts/course-data.js` loads graph and roadmap data and sends course actions.
-- `scripts/course-rendering.js` renders lessons, units, chapters, and course navigation.
-- `scripts/assessments.js` renders and submits opening, atom, chapter, and final assessments.
-- `scripts/app-events.js` wires workspace controls, graph import/view behavior, and startup actions.
-- `scripts/app-shell.js` owns the application shell: global sidebar, routed views, contextual right panel, dashboard, library filters, chat search, settings dialog, and the `window.lmsShell` API used by the other scripts. It loads last so it can call the learning-engine functions declared earlier.
+- `styles.css` loads the files under `styles/` in cascade order. They separate design tokens, the shell, individual views, and responsive rules.
+- `scripts/core/` owns interface language, theme, and shared browser state.
+- `scripts/shell/` owns navigation, settings, workspace events, and the `window.lmsShell` API.
+- `scripts/chat/` manages conversations and the selected chat.
+- `scripts/library/` handles file actions, uploads, and processing progress.
+- `scripts/learning/` handles course requests, lessons, navigation, quizzes, and resource discovery.
+- `scripts/graph/` contains graph layout and the viewer shared by the Library and Learning.
 
-The scripts are regular browser scripts rather than ES modules. They execute in the listed order and share top-level declarations, so keep `index.html` ordering intact when changing or adding a script (`i18n.js` must stay first so `t()` exists for every later script). DOM event handlers are registered by the later scripts after shared state and functions have been declared.
+The browser loads classic scripts in dependency order from `index.html`. The shell initializes after the feature scripts.
 
 ## Application shell and views
 
@@ -44,7 +42,7 @@ The UI calls the backend for PDF processing, graph import, status and progress, 
 
 ## Local development
 
-Start the Node server from `src/backend/server` with `npm start`, then open `http://localhost:3000`. The server serves `index.html`, `styles.css`, and each script through an explicit static-file allowlist (`publicFiles` in `src/backend/server/index.js`). Add new static assets to that allowlist before referencing them from the page.
+Start the Node server from `src/backend/server` with `npm start`, then open `http://localhost:3000`. The server serves `index.html`, `styles.css`, and each script through an explicit static-file allowlist (`publicFiles` in `src/backend/server/http/assets.js`). Add new static assets to that allowlist before referencing them from the page.
 
 There is no dedicated frontend test runner configured beyond `node --test`:
 

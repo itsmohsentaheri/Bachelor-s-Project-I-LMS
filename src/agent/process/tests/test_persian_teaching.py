@@ -51,9 +51,9 @@ def test_persian_profile_and_prompt():
 
 
 def test_persian_pdf_source_retrieval_and_metadata_fallback(tmp_path, monkeypatch):
-    from agent_tools import _fetch_chunks
-    from knowledge_graph import chunk_store
-    from process.stages import stage_02_03_course as course
+    from tutor.agent_tools import _fetch_chunks
+    from knowledge_graph.sources import chunk_store
+    from process.stages.stage_02_adaptive_teaching import course
 
     document = "a" * 64
     document_chunk = document[:16] + "_p3_c1"

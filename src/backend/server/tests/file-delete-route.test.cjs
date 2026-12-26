@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createRequestHandler } = require('../routes');
+const { createRequestHandler } = require('../http/router');
 
 test('deleting a source PDF calls storage and rejects other file kinds', async () => {
   const calls = [];

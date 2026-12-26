@@ -6,7 +6,7 @@ const { JSDOM } = require('jsdom');
 
 function setup(responseOk = true) {
   const { window } = new JSDOM('<button id="delete"></button>', { url: 'http://localhost', runScripts: 'outside-only' });
-  const source = fs.readFileSync(path.join(__dirname, '../scripts/app-shell.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/shell/app-shell.js'), 'utf8');
   const deletion = source.slice(source.indexOf('async function shellDeleteCourse('), source.indexOf('/* ── Context panel'));
   window.confirm = () => true;
   window.fetch = async (_url, request) => {

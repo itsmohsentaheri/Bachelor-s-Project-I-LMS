@@ -6,7 +6,7 @@
 
 - `gen_graph/knowledge_graph/` builds, validates, and publishes a course graph or a linear reading path. Ordered pipeline implementations and prompt templates are grouped under `stages/`; shared paths, chunk storage, database support, and LLM client/schema code live at package level in `paths.py`, `chunk_store.py`, `db/`, and `llm/`.
 - `process/` contains learner-facing onboarding, quizzes, adaptive course planning, teaching, and book-grounded assessment. The stage entry points are under `process/stages/`.
-- `tools/` defines the tutor's tool schemas and guidance. Implementations and permission checks are in the backend's `agent_tools.py`.
+- `tools/` defines the tutor's tool schemas and guidance. Implementations and permission checks live in the backend's `tutor/agent_tools.py`. Shared PDF, chunk, and evidence code lives in `gen_graph/knowledge_graph/sources/`.
 
 ## Data flow
 

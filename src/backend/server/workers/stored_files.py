@@ -7,8 +7,8 @@ from dotenv import load_dotenv
 import psycopg
 
 
-load_dotenv(Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])) / ".env")
-project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3]))
+load_dotenv(Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])) / ".env")
+project = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4]))
 sys.path.insert(0, str(project / "src" / "agent" / "gen_graph"))
 from knowledge_graph.db import local_storage
 

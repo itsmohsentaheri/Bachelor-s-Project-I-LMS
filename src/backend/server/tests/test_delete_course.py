@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import pytest
 
-import delete_course
+from workers import delete_course
 
 
 class Result(list):

@@ -12,7 +12,7 @@ def test_local_files_and_events_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv("BACHELOR_PROJECT_DIR", str(tmp_path))
     root = Path(__file__).resolve().parents[4]
     environment = {**os.environ, "BACHELOR_PROJECT_DIR": str(tmp_path), "LMS_STORAGE": "sqlite", "PYTHONPATH": str(root / "src/agent/gen_graph")}
-    script = root / "src/backend/server/stored_files.py"
+    script = root / "src/backend/server/workers/stored_files.py"
     original = b"%PDF-1.4\nlocal file\x00"
     subprocess.run([sys.executable, str(script), "put", "test-id", "source", "شبکه.pdf"], input=original, env=environment, check=True)
     result = subprocess.run([sys.executable, str(script), "get", "test-id", "source"], env=environment, capture_output=True, check=True).stdout

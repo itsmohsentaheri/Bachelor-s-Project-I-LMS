@@ -1,7 +1,7 @@
 import pytest
 
-from knowledge_graph import chunk_lifecycle, chunk_store
-from knowledge_graph.atom_sources import build_source_passages
+from knowledge_graph.sources import chunk_lifecycle, chunk_store
+from knowledge_graph.sources.atom_sources import build_source_passages
 
 
 DOC = "a" * 64

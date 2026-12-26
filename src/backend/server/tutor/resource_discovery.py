@@ -7,7 +7,7 @@ from html import unescape
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from process.stages.stage_01_quiz import _complete, _json
+from process.stages.stage_01_placement.quiz import _complete, _json
 
 
 def _search(url, params):

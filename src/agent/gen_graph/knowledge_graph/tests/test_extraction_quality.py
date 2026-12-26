@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_graph import chunk_store, pdf_text
-from knowledge_graph.atom_sources import build_source_passage, extraction_metadata
+from knowledge_graph.sources import chunk_store, pdf_text
+from knowledge_graph.sources.atom_sources import build_source_passage, extraction_metadata
 from knowledge_graph.stages.stage_00_chunking import chunk_pdf
 
 

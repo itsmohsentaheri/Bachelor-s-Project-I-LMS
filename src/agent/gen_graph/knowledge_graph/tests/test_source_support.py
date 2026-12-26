@@ -2,13 +2,13 @@ import json
 
 import pytest
 
-from knowledge_graph.atom_sources import (
+from knowledge_graph.sources.atom_sources import (
     assess_objective_support,
     build_source_passages,
     component_support,
     objective_components,
 )
-from knowledge_graph.source_support import make_semantic_verifier
+from knowledge_graph.sources.source_support import make_semantic_verifier
 
 
 def chunk(chunk_id, page, text, quality="ok"):
@@ -609,7 +609,7 @@ def _persian_atom():
 def test_persian_pdf_end_to_end_retrieval_support_and_extraction_quality():
     from pypdf import PdfReader
 
-    from knowledge_graph import chunk_store, pdf_text
+    from knowledge_graph.sources import chunk_store, pdf_text
     from knowledge_graph.stages.stage_05_metadata.source_retrieval import hybrid_retrieve
 
     if not chunk_store.chunk_path(PERSIAN_DOC_ID).exists():

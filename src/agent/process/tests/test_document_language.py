@@ -2,9 +2,9 @@ from types import SimpleNamespace
 import io
 import json
 
-from knowledge_graph import chunk_store
+from knowledge_graph.sources import chunk_store
 from knowledge_graph.language import detect_language, set_document_language, teaching_language_context
-from process.stages import stage_01_quiz as quiz
+from process.stages.stage_01_placement import quiz
 
 
 def test_detects_document_language_from_content():
@@ -73,9 +73,9 @@ def test_stored_document_language_uses_chunk_content(tmp_path, monkeypatch):
 
 
 def test_agent_request_selects_language_from_document(monkeypatch, capsys):
-    import agent_chat
+    from tutor import agent_chat
     from knowledge_graph.language import document_language
-    from process.stages import stage_02_03_course as course
+    from process.stages.stage_02_adaptive_teaching import course
 
     document_id = "a" * 64
     monkeypatch.setattr(agent_chat, "authorize_document", lambda *args, **kwargs: {"title": "Course"})

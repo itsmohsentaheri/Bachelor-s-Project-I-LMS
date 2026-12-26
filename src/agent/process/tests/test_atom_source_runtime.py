@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 import pytest
 
-from knowledge_graph.atom_sources import build_source_passages
-from process.stages import stage_01_quiz
-from process.stages import stage_02_03_course as course
+from knowledge_graph.sources.atom_sources import build_source_passages
+from process.stages.stage_01_placement import quiz as stage_01_quiz
+from process.stages.stage_02_adaptive_teaching import course
 from process.stages.stage_02_adaptive_teaching import teacher
 
 
@@ -101,7 +101,7 @@ def test_degraded_extraction_is_surfaced_in_runtime_source(caplog):
 
 
 def test_quiz_generation_uses_embedded_sources(tmp_path, monkeypatch):
-    import agent_tools
+    from tutor import agent_tools
 
     monkeypatch.setenv("BACHELOR_PROJECT_DIR", str(tmp_path))
     topic = embedded_topic()
@@ -138,7 +138,7 @@ def test_quiz_generation_uses_embedded_sources(tmp_path, monkeypatch):
 
 
 def test_agent_read_db_falls_back_to_embedded_sources(monkeypatch):
-    import agent_tools
+    from tutor import agent_tools
 
     topic = embedded_topic()
     monkeypatch.setattr(agent_tools, "_load_graph", lambda document_id: {"topics": [topic]})

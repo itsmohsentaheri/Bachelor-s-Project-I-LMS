@@ -173,7 +173,7 @@ def _preflight() -> None:
             raise SystemExit(2)
 
     try:
-        from knowledge_graph import chunk_store
+        from knowledge_graph.sources import chunk_store
         chunk_store.store_dir().mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         _die("Checking chunk storage", f"Could not create the chunk store directory: {_short(exc)}")
@@ -221,7 +221,7 @@ def _preflight_neo4j() -> None:
 def _cleanup_chunk_store(session, source_id: str, atoms: list[dict], version: int,
                          neo4j_store) -> dict:
     """Make the temporary chunk CSV eligible for cleanup after a verified publish."""
-    from knowledge_graph import chunk_lifecycle
+    from knowledge_graph.sources import chunk_lifecycle
 
     try:
         other_ids = neo4j_store.referenced_chunk_ids(
@@ -242,7 +242,7 @@ def _cleanup_chunk_store(session, source_id: str, atoms: list[dict], version: in
 
 def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
                 mode: str = "knowledge_graph") -> None:
-    web_root = Path(__file__).resolve().parent
+    web_root = Path(__file__).resolve().parent.parent
     project_root = Path(os.environ.get("BACHELOR_PROJECT_DIR", web_root.parents[2])).resolve()
     package_src = project_root / "src" / "agent" / "gen_graph"
     if not (package_src / "knowledge_graph").is_dir():
@@ -263,7 +263,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     from knowledge_graph.stages.stage_01_syllabus import syllabus_extract
     from knowledge_graph.stages.stage_02_retrieval import vector_search
     from knowledge_graph.llm import client as llm_client
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
     from knowledge_graph.language import detect_language
 
     # Event logging appends to the events table; this job only reads chunks, so
@@ -358,7 +358,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     from knowledge_graph.stages.stage_03_decomposition import decompose
     from knowledge_graph.stages.stage_04_prerequisites import prereqs
     from knowledge_graph.stages.stage_05_metadata import atom_meta
-    from knowledge_graph.source_support import make_semantic_verifier
+    from knowledge_graph.sources.source_support import make_semantic_verifier
     from knowledge_graph.stages.stage_06_cross_branch import cross_branch
     from knowledge_graph.stages.stage_07_validation import validate
     from knowledge_graph.stages.stage_08_review_publish import freeze, neo4j_store, review

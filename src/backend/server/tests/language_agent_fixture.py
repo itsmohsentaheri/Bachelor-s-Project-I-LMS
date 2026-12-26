@@ -3,10 +3,10 @@ import json
 import os
 from types import SimpleNamespace
 
-import agent_chat
-from knowledge_graph import chunk_store
-from process.stages import stage_01_quiz as quiz
-from process.stages import stage_02_03_course as course
+from tutor import agent_chat
+from knowledge_graph.sources import chunk_store
+from process.stages.stage_01_placement import quiz
+from process.stages.stage_02_adaptive_teaching import course
 
 
 DOCUMENT = {"course": "Test", "mode": "linear", "version": 1,

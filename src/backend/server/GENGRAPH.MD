@@ -8,7 +8,7 @@ The backend accepts graph work and coordinates the pipeline. Graph algorithms an
 
 `POST /api/process/pause?id=<job-id>` stops the active processor. Resuming uploads the saved PDF again and uses the existing checkpoints; work after the most recent checkpoint may be repeated. The browser must remain open while a job is running to receive and register its completed result. After a reload, an interrupted job can be resumed from the library.
 
-The Node process launches `process_graph.py` with the PDF, output path, kind, course name, and mode. The worker emits newline-delimited JSON progress events on stdout and a structured `GRAPH_ERROR` on failure. The server updates job state, stores the resulting CSV and source where a valid chat ID is present, and returns the CSV with `X-Document-Id` and `X-Result-Url` headers.
+The Node process launches `workers/process_graph.py` with the PDF, output path, kind, course name, and mode. The worker emits newline-delimited JSON progress events on stdout and a structured `GRAPH_ERROR` on failure. The server updates job state, stores the resulting CSV and source where a valid chat ID is present, and returns the CSV with `X-Document-Id` and `X-Result-Url` headers.
 
 ## Modes and storage
 

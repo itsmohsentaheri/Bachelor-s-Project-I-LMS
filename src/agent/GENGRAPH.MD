@@ -1,6 +1,6 @@
 # Agent: knowledge-graph generation
 
-The graph package is `gen_graph/knowledge_graph/`. The backend invokes it through `src/backend/server/process_graph.py`; this document describes the Python domain pipeline and its data contracts.
+The graph package is `gen_graph/knowledge_graph/`. The backend invokes it through `src/backend/server/workers/process_graph.py`; this document describes the Python domain pipeline and its data contracts.
 
 ## Stage sequence
 

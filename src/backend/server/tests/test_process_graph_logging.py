@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from src.backend.server import process_graph
+from workers import process_graph
 
 
 def test_log_writes_utc_timestamp_and_elapsed_time(tmp_path, monkeypatch):

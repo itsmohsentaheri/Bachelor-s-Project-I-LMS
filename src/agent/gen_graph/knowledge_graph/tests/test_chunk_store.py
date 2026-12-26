@@ -3,7 +3,7 @@ import csv
 
 import pytest
 
-from knowledge_graph import chunk_store
+from knowledge_graph.sources import chunk_store
 
 
 @pytest.fixture()

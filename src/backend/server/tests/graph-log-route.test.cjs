@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { createRequestHandler } = require('../routes');
+const { createRequestHandler } = require('../http/router');
 
 test('graph log route downloads the generated text file as an attachment', async t => {
   const project = await fs.mkdtemp(path.join(os.tmpdir(), 'lms-graph-log-'));

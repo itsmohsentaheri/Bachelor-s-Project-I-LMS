@@ -20,8 +20,8 @@ import shutil
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from knowledge_graph import chunk_store
-from knowledge_graph.atom_sources import validate_source_passages
+from knowledge_graph.sources import chunk_store
+from knowledge_graph.sources.atom_sources import validate_source_passages
 
 
 RETENTION_POLICIES = ("keep", "archive", "purge")

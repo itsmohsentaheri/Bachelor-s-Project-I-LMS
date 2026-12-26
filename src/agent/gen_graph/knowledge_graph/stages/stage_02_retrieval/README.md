@@ -1,6 +1,6 @@
 # Stage 2: Embeddings and PDF retrieval
 
-**Code:** This directory's `vector_search.py` and the shared `knowledge_graph/chunk_store.py`; orchestration is in `src/backend/server/process_graph.py`.
+**Code:** This directory's `vector_search.py` and the shared `knowledge_graph/sources/chunk_store.py`; orchestration is in `src/backend/server/workers/process_graph.py`.
 
 **Work:** The backend has already stored this upload's chunks and their embeddings in a per-document CSV file (`.chunk_store/<document_id>.csv`). During decomposition and metadata enrichment, this stage embeds each topic query and retrieves only matching chunks from the current PDF with an in-process cosine search. Those chunks ground generated content and provide provenance.
 

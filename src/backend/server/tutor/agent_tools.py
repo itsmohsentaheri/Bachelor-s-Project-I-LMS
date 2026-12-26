@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from user_path import read_user_path as _read_user_path
-from user_path import update_user_path as _update_user_path
+from persistence.user_path import read_user_path as _read_user_path
+from persistence.user_path import update_user_path as _update_user_path
 
 
-_PROJECT_ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[3])).resolve()
+_PROJECT_ROOT = Path(os.environ.get("BACHELOR_PROJECT_DIR", Path(__file__).resolve().parents[4])).resolve()
 _AGENT_ROOT = _PROJECT_ROOT / "src" / "agent"
 _GRAPH_PACKAGE = _AGENT_ROOT / "gen_graph"
 if str(_GRAPH_PACKAGE) not in sys.path:
@@ -41,7 +41,7 @@ def authorize_document(document_id: str, allow_graph_only: bool = False) -> dict
     if not isinstance(document_id, str) or not re.fullmatch(r"[a-f0-9]{64}", document_id):
         raise PermissionError("This document is not available to the agent.")
 
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
 
     title = chunk_store.document_title(document_id)
     if title is None and not chunk_store.has_document(document_id):
@@ -176,7 +176,7 @@ def _search_chunks(document_id: str, query: str, limit: int = 5) -> list[dict[st
         raise ValueError("The chunk search query must be 1 to 1000 characters.")
     limit = max(1, min(int(limit), 8))
 
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
     from knowledge_graph.stages.stage_02_retrieval.vector_search import embed
 
     vector = embed(query)
@@ -189,7 +189,7 @@ def _fetch_chunks(document_id: str, chunk_ids: list[str]) -> list[dict[str, Any]
         raise ValueError("Request between 1 and 8 chunk IDs.")
     ids = list(dict.fromkeys(str(value)[:100] for value in chunk_ids))
 
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
 
     return [{"chunk_id": row["chunk_id"], "page": row["page_number"], "text": row["content"], "provenance": row.get("provenance", "unknown")}
             for row in chunk_store.fetch(document_id, ids)]
@@ -224,7 +224,7 @@ def _embedded_source_chunks(document_id: str) -> list[dict[str, Any]]:
 
 
 def _search_embedded(document_id: str, query: str, limit: int) -> list[dict[str, Any]]:
-    from knowledge_graph.atom_sources import atom_query_terms, score_passage
+    from knowledge_graph.sources.atom_sources import atom_query_terms, score_passage
 
     terms = atom_query_terms({"title": query})
     if not terms:
@@ -274,7 +274,7 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
     if name == "set_learning_scope":
         if not chat_id:
             raise PermissionError("A chat is required to save a personal learning scope.")
-        from process.stages import stage_02_03_course as course
+        from process.stages.stage_02_adaptive_teaching import course
         result = course.set_learning_scope(
             authorized_document_id, chat_id,
             arguments.get("include_through_node_id", ""),

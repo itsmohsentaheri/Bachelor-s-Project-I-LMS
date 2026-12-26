@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / 'src' / 'backend' / 'server'))
 sys.path.insert(0, str(ROOT / 'src' / 'agent'))
 sys.path.insert(0, str(ROOT / 'src' / 'agent' / 'gen_graph'))
 
-import resource_discovery
+from tutor import resource_discovery
 
 
 def test_discovery_uses_real_results_and_persian_summary(monkeypatch):

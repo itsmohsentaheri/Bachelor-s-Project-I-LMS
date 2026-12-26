@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 
-const source = fs.readFileSync(path.join(__dirname, '../scripts/knowledge-graph.js'), 'utf8');
-const layoutSource = fs.readFileSync(path.join(__dirname, '../scripts/knowledge-graph-layout.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../scripts/graph/viewer.js'), 'utf8');
+const layoutSource = fs.readFileSync(path.join(__dirname, '../scripts/graph/layout.js'), 'utf8');
 const ELK = require('elkjs/lib/elk.bundled');
 const settled = () => new Promise(resolve => setTimeout(resolve, 600));
 const fixture = { course: 'Course', version: 1, nodes: [

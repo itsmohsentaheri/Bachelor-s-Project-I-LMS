@@ -20,7 +20,7 @@ function setup() {
     function activateChat(id) { activeChatId = id; saveWorkspace(); renderChats(); }
     function createChat() { chats.push({ id: 'new', title: 'New chat' }); activeChatId = 'new'; saveWorkspace(); renderChats(); }
     function errorNotification(message) { window.lastError = message; }
-  ` + fs.readFileSync(path.join(__dirname, '../scripts/chat-and-uploads.js'), 'utf8').split('function renderAgentMessages()')[0] + `
+  ` + fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8').split('function renderAgentMessages()')[0] + `
     window.currentChatId = () => activeChatId;
     window.markPending = id => pendingChats.add(id);
   `);

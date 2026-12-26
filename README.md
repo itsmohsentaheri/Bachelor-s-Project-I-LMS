@@ -175,9 +175,9 @@ only when a PDF is processed or a CSV is downloaded.
 
 ## Layout
 
-- `src/frontend/` contains the browser interface.
-- `src/backend/server/` contains the Node.js web server, its Python processing
-  helpers, and server setup instructions.
+- `src/frontend/` contains the browser interface, with scripts grouped by feature and styles split by view.
+- `src/backend/server/` contains the Node.js web server, its Python workers,
+  and server setup instructions. HTTP, jobs, tutoring, and persistence are separate modules.
 - `src/agent/gen_graph/knowledge_graph/` contains the Python graph pipeline
   package.
 - `src/agent/process/` contains the tutor: onboarding, chapter teaching, atom
@@ -186,8 +186,7 @@ only when a PDF is processed or a CSV is downloaded.
 
 The pipeline package contains ten numbered stage directories in `stages/`; each
 has its code and a `README.md`, and each LLM prompt template is stored beside
-its stage implementation. Shared PostgreSQL code is in `db/`, LLM support is in
-`llm/`, and automated checks are in `tests/`.
+its stage implementation. Shared storage code is in `db/`, source and evidence handling is in `sources/`, and model support is in `llm/`. Automated checks are in `tests/`.
 
 Generated artifacts are not committed: graph checkpoints and LLM caches live in
 `.graph_jobs/<fingerprint>/`, and per-chat learner progress lives in

@@ -37,7 +37,7 @@ from knowledge_graph.stages.stage_03_decomposition.decompose import (
     load_checkpoint,
     save_checkpoint,
 )
-from knowledge_graph.atom_sources import (
+from knowledge_graph.sources.atom_sources import (
     assess_objective_support,
     build_source_passages,
 )

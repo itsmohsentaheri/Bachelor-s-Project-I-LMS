@@ -35,7 +35,7 @@ from knowledge_graph.stages.stage_08_review_publish import neo4j_store, review
 from knowledge_graph.stages.stage_05_metadata.atom_meta import ATOMS_PATH, load_atoms
 from knowledge_graph.stages.stage_03_decomposition.decompose import CHECKPOINT_PATH
 from knowledge_graph.stages.stage_07_validation.validate import FINAL_EDGES_PATH, _sccs
-from knowledge_graph.atom_sources import validate_source_passages
+from knowledge_graph.sources.atom_sources import validate_source_passages
 
 from knowledge_graph.paths import CHECKPOINTS
 REVIEWED_ATOMS_PATH = CHECKPOINTS / "reviewed_atoms.json"
@@ -351,7 +351,7 @@ def _load_chunk_ids(conn=None) -> set[str]:
     """Every chunk_id present in the CSV chunk store — the provenance source of truth."""
     if conn is not None:
         return {row[0] for row in conn.execute(text("SELECT chunk_id FROM book_chunks")).all()}
-    from knowledge_graph import chunk_store
+    from knowledge_graph.sources import chunk_store
 
     return chunk_store.all_chunk_ids()
 

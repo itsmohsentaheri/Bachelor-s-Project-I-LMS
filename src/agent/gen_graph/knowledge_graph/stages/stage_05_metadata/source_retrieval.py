@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Iterable, Mapping
 
-from knowledge_graph.atom_sources import atom_query_terms, score_passage
+from knowledge_graph.sources.atom_sources import atom_query_terms, score_passage
 from knowledge_graph.text import normalize_text
 
 

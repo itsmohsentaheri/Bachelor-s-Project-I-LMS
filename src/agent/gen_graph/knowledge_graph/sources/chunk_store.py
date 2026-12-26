@@ -66,7 +66,7 @@ def store_dir() -> Path:
     root = (os.environ.get("BACHELOR_PROJECT_DIR") or "").strip()
     if root:
         return (Path(root).expanduser().resolve() / ".chunk_store")
-    return Path(__file__).resolve().parents[4] / ".chunk_store"
+    return Path(__file__).resolve().parents[5] / ".chunk_store"
 
 
 def chunk_path(source_id: str) -> Path:
