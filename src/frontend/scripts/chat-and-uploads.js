@@ -26,15 +26,51 @@ function renderChats() {
       activateChat(chat.id);
       window.lmsShell?.setView?.('chat');
     });
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'icon-button small chat-item-more';
+    const moreLabel = window.t('Actions for {title}', { title });
+    more.setAttribute('aria-label', moreLabel);
+    more.setAttribute('aria-expanded', 'false');
+    more.title = moreLabel;
+    const dots = document.createElement('span');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.textContent = '⋯';
+    more.append(dots);
+    const actions = document.createElement('div');
+    actions.className = 'chat-item-actions';
+    actions.hidden = true;
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'chat-item-delete';
-    const label = window.t('Delete chat: {title}', { title });
-    remove.setAttribute('aria-label', label);
-    remove.title = label;
-    remove.textContent = '×';
-    remove.addEventListener('click', () => deleteChat(chat.id));
-    row.append(button, remove);
+    remove.className = 'btn';
+    remove.setAttribute('aria-label', window.t(chat.documentId ? 'Delete course: {title}' : 'Delete chat: {title}', { title }));
+    remove.textContent = window.t(chat.documentId ? 'Delete course' : 'Delete chat');
+    remove.addEventListener('click', () => {
+      if (chat.documentId) window.lmsShell?.deleteCourse?.({ docId: chat.documentId }, remove);
+      else deleteChat(chat.id);
+    });
+    const setMenuOpen = open => {
+      actions.hidden = !open;
+      more.setAttribute('aria-expanded', String(open));
+    };
+    more.addEventListener('click', () => {
+      const open = actions.hidden;
+      for (const other of chatList.querySelectorAll('.chat-item-more[aria-expanded="true"]')) {
+        if (other !== more) other.click();
+      }
+      setMenuOpen(open);
+    });
+    row.addEventListener('focusout', event => {
+      if (!row.contains(event.relatedTarget)) setMenuOpen(false);
+    });
+    row.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || actions.hidden) return;
+      event.stopPropagation();
+      setMenuOpen(false);
+      more.focus();
+    });
+    actions.append(remove);
+    row.append(button, more, actions);
     chatList.append(row);
   }
   window.lmsShell?.applyChatSearch?.();
@@ -493,7 +529,7 @@ function renderHistory(history, currentMessage) {
   // The newest entry is already shown as the live message above the log.
   if (entries.length && entries[entries.length - 1].message === currentMessage) entries.pop();
   const recent = entries.slice(-6);
-  const key = recent.map(entry => `${entry.stage}|${entry.message}`).join('\n');
+  const key = JSON.stringify([window.uiLanguage, recent.map(entry => [entry.stage, entry.message])]);
   if (key === lastHistoryKey) return;
   lastHistoryKey = key;
   progressLog.replaceChildren(...recent.map(entry => {
@@ -517,14 +553,14 @@ function resetProgressLog() {
   progressLog.replaceChildren();
 }
 
-function showProgress({ stage, percent, message, elapsedSeconds, history }) {
+function showProgress({ stage, percent, message, messageVars, elapsedSeconds, history }) {
   progressBox.hidden = false;
   progressStage.textContent = window.t(stage || 'Processing');
   progressBar.value = Math.max(0, Math.min(100, Number(percent) || 0));
   progressPercent.textContent = `${Math.round(progressBar.value)}%`;
   const elapsed = Math.max(0, Number(elapsedSeconds) || 0);
   progressElapsed.textContent = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-  progressMessage.textContent = window.t(message || '');
+  progressMessage.textContent = window.t(message || '', messageVars);
   renderHistory(history, message);
 }
 
@@ -536,6 +572,12 @@ async function watchProgress(jobId, isActive, chatId) {
         const state = await response.json();
         const chat = chats.find(entry => entry.id === chatId);
         if (chat) { chat.progress = state; saveWorkspace(); }
+        const item = uploads.find(entry => entry.chatId === chatId);
+        if (item && state.graphLogUrl && item.graphLogUrl !== state.graphLogUrl) {
+          item.graphLogUrl = state.graphLogUrl;
+          saveWorkspace();
+          renderFiles();
+        }
         if (activeChatId === chatId) {
           showProgress(state);
           if (state.resumed) notice.textContent = window.t('This file matches a previous upload. Resuming from its saved progress.');
@@ -555,7 +597,6 @@ function formatSize(bytes) {
 }
 
 function addFiles(files) {
-  window.lmsShell?.hideCreationResult?.();
   for (const file of files) {
     if (!file.name.toLowerCase().endsWith('.pdf') || file.size > 20 * 1024 * 1024) {
       notice.textContent = window.t('Choose a PDF file smaller than 20 MB.');
@@ -669,9 +710,9 @@ function libraryDeletePdfAction(item) {
   return button;
 }
 
-function libraryResultAction(item) {
+function libraryResultAction(item, label = libraryLabel('Download', 'Download')) {
   if (!item.result) return null;
-  const link = libraryDownloadLink(libraryLabel('Download', 'Download'), item.result.url || '#', item.result.name);
+  const link = libraryDownloadLink(label, item.result.url || '#', item.result.name);
   if (!item.result.url) {
     const downloadSavedResult = async event => {
       event.preventDefault();
@@ -699,11 +740,44 @@ function libraryLogAction(url) {
   return libraryDownloadLink(libraryLabel('Download process log', 'Download process log'), url, 'graph-generation.txt');
 }
 
-function libraryRow({ name, iconText, meta, state, category, actions, search }) {
+function libraryProcessingAction(item) {
+  if (item.sourceUnavailable || !['Ready to process', 'Processing', 'Paused', 'Interrupted — process again', 'Failed'].includes(item.state)) return null;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn';
+  button.textContent = window.t({ 'Ready to process': 'Set up', Processing: 'Pause' }[item.state] || 'Resume');
+  button.addEventListener('click', async () => {
+    if (item.state === 'Processing') {
+      button.disabled = true;
+      try {
+        const response = await fetch(`/api/process/pause?id=${encodeURIComponent(item.jobId || '')}`, { method: 'POST' });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error);
+      } catch (error) { button.disabled = false; errorNotification(error.message); }
+      return;
+    }
+    activateChat(item.chatId);
+    window.lmsShell?.openCreate?.();
+    if (item.state !== 'Ready to process') processButton.click();
+  });
+  return button;
+}
+
+function libraryGraphAction(docId, chatId) {
+  if (!docId) return null;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn';
+  button.textContent = window.t('Knowledge graph');
+  button.addEventListener('click', () => window.lmsShell?.openGraph?.(docId, chatId));
+  return button;
+}
+
+function libraryRow({ name, iconText, meta, state, category, actions = [], more = [] }) {
   const row = document.createElement('div');
   row.className = 'file-row library-item';
   row.dataset.category = category;
-  row.dataset.search = search || `${name} ${meta} ${state || ''}`;
+  row.dataset.search = `${name} ${meta} ${state || ''}`;
   const icon = document.createElement('span');
   icon.className = 'file-icon';
   icon.textContent = iconText;
@@ -712,6 +786,7 @@ function libraryRow({ name, iconText, meta, state, category, actions, search }) 
   const nameNode = document.createElement('div');
   nameNode.className = 'file-name';
   nameNode.textContent = name;
+  nameNode.title = name;
   const metaNode = document.createElement('div');
   metaNode.className = 'file-meta';
   metaNode.textContent = meta;
@@ -721,12 +796,24 @@ function libraryRow({ name, iconText, meta, state, category, actions, search }) 
     const stateNode = document.createElement('span');
     stateNode.className = 'file-state';
     stateNode.textContent = window.t ? window.t(state) : state;
-    row.append(stateNode);
+    info.append(stateNode);
   }
   const actionWrap = document.createElement('div');
   actionWrap.className = 'file-actions';
   for (const action of actions) if (action) actionWrap.append(action);
-  row.append(actionWrap);
+  if (actionWrap.childElementCount) row.append(actionWrap);
+  const secondary = more.filter(Boolean);
+  if (secondary.length) {
+    const details = document.createElement('details');
+    details.className = 'file-more';
+    const summary = document.createElement('summary');
+    summary.textContent = libraryLabel('File actions', 'File actions');
+    const links = document.createElement('div');
+    links.className = 'file-actions';
+    links.append(...secondary);
+    details.append(summary, links);
+    row.append(details);
+  }
   return row;
 }
 
@@ -736,15 +823,11 @@ function renderFiles() {
   const chatsList = Array.isArray(chats) ? chats : [];
   const representedDocs = new Set();
   const addedReports = new Set();
-  const groups = {
-    pdf: { label: libraryLabel('Uploaded PDFs', 'Uploaded PDFs'), rows: [] },
-    processed: { label: libraryLabel('Processed courses', 'Processed courses'), rows: [] },
-    generated: { label: libraryLabel('Generated resources', 'Generated resources'), rows: [] },
-  };
+  const rows = [];
   const addReport = (url, meta) => {
     if (!url || addedReports.has(url)) return;
     addedReports.add(url);
-    groups.generated.rows.push(libraryRow({
+    rows.push(libraryRow({
       name: 'quiz.md',
       iconText: 'MD',
       meta,
@@ -754,37 +837,24 @@ function renderFiles() {
   };
   for (const item of uploadsList) {
     const chat = chatsList.find(entry => entry.id === item.chatId) || null;
-    if (item.result?.documentId) representedDocs.add(item.result.documentId);
-    if (chat?.documentId) representedDocs.add(chat.documentId);
-    if (item.file && !item.sourceDeleted && item.file.name?.toLowerCase().endsWith('.pdf')) {
-      const name = item.file.name || libraryLabel('Document', 'Document');
-      const meta = `${formatSize(item.file.size || 0)} · ${libraryLabel('Source PDF', 'Source PDF')}`;
-      const state = item.sourceUnavailable
-        ? libraryLabel('Source file unavailable', 'Source file unavailable')
-        : (item.state || '');
-      groups.pdf.rows.push(libraryRow({
-        name,
-        iconText: 'PDF',
-        meta,
+    const docId = item.result?.documentId || '';
+    const hasPdf = Boolean(!item.sourceDeleted && item.file?.name?.toLowerCase().endsWith('.pdf'));
+    if (docId) representedDocs.add(docId);
+    if (hasPdf || item.result) {
+      const linear = item.result?.mode === 'linear';
+      const state = item.sourceUnavailable && !item.result ? 'Source file unavailable'
+        : item.resultUnavailable ? 'Result file unavailable'
+          : ['Ready to download', 'Graph imported', 'Ready to process'].includes(item.state) ? '' : item.state;
+      rows.push(libraryRow({
+        name: item.file?.name || item.result?.name || libraryLabel('Document', 'Document'),
+        iconText: hasPdf ? 'PDF' : 'CSV',
+        meta: hasPdf
+          ? `${window.t(chat?.documentKind === 'lecture_notes' ? 'Lecture notes' : 'Textbook')} · ${formatSize(item.file.size || 0)}`
+          : window.t(linear ? 'Linear reading path' : 'Knowledge graph'),
         state,
-        category: 'pdf',
-        actions: [librarySourceAction(item), libraryLogAction(item.graphLogUrl), libraryOpenCourseButton(item.result?.documentId || chat?.documentId || '', item.chatId), libraryDeletePdfAction(item)],
-      }));
-    }
-    if (item.result) {
-      const meta = `${formatSize(item.result.size || 0)} · ${item.result.mode === 'linear'
-        ? libraryLabel('Reading path CSV', 'Reading path CSV')
-        : libraryLabel('Graph stored in Neo4j + CSV', 'Graph stored in Neo4j + CSV')}`;
-      const state = item.resultUnavailable
-        ? libraryLabel('Result file unavailable', 'Result file unavailable')
-        : (item.state || '');
-      groups.processed.rows.push(libraryRow({
-        name: item.result.name || libraryLabel('Document', 'Document'),
-        iconText: 'CSV',
-        meta,
-        state,
-        category: 'processed',
-        actions: [libraryResultAction(item), libraryLogAction(item.graphLogUrl), libraryOpenCourseButton(item.result.documentId || chat?.documentId || '', item.chatId)],
+        category: [hasPdf && 'pdf', item.result && 'processed'].filter(Boolean).join(' '),
+        actions: [hasPdf && libraryProcessingAction(item), docId && libraryOpenCourseButton(docId, item.chatId), !linear && libraryGraphAction(docId, item.chatId)],
+        more: [!item.sourceDeleted && !item.sourceUnavailable && librarySourceAction(item), libraryResultAction(item), libraryLogAction(item.graphLogUrl), hasPdf && libraryDeletePdfAction(item)],
       }));
     }
     addReport(item.quizReport, libraryLabel('Learner assessment · quiz report', 'Learner assessment · quiz report'));
@@ -792,21 +862,19 @@ function renderFiles() {
   for (const doc of docsList) {
     if (!representedDocs.has(doc.id)) {
       const isGraph = Boolean(doc.graphDownloadUrl);
-      const meta = isGraph
-        ? libraryLabel('Imported graph · available to agent', 'Imported graph · available to agent')
-        : libraryLabel('Saved document · available to agent', 'Saved document · available to agent');
-      const actions = [
+      const linear = doc.mode === 'linear';
+      const more = [
         doc.sourceUrl ? libraryDownloadLink(libraryLabel('Download original', 'Download original'), doc.sourceUrl, doc.name) : null,
         doc.graphDownloadUrl ? libraryDownloadLink(libraryLabel('Download', 'Download'), doc.graphDownloadUrl, 'imported-graph.csv') : null,
         libraryLogAction(doc.graphLogUrl),
-        libraryOpenCourseButton(doc.id, ''),
       ];
-      groups.processed.rows.push(libraryRow({
+      rows.push(libraryRow({
         name: doc.name || libraryLabel('Document', 'Document'),
         iconText: isGraph ? 'CSV' : 'PDF',
-        meta,
+        meta: window.t(linear ? 'Linear reading path' : 'Knowledge graph'),
         category: 'processed',
-        actions,
+        actions: [libraryOpenCourseButton(doc.id, ''), !linear && libraryGraphAction(doc.id, '')],
+        more,
       }));
       representedDocs.add(doc.id);
     }
@@ -816,36 +884,14 @@ function renderFiles() {
     addReport(chat.quizReport, libraryLabel('Learner assessment · quiz report', 'Learner assessment · quiz report'));
     addReport(chat.finalQuizReport, libraryLabel('Final course assessment', 'Final course assessment'));
   }
-  const total = Object.values(groups).reduce((sum, group) => sum + group.rows.length, 0);
+  const total = rows.length;
   count.textContent = window.t ? window.t('{count} files', { count: total }) : `${total} ${total === 1 ? 'file' : 'files'}`;
-  fileList.replaceChildren();
+  fileList.replaceChildren(...rows);
   if (!total) {
     const empty = document.createElement('div');
     empty.className = 'empty-state library-empty';
-    const title = document.createElement('strong');
-    title.textContent = libraryLabel('Your library is empty', 'Your library is empty');
-    const description = document.createElement('p');
-    description.textContent = libraryLabel('Create a course to add documents and generated resources.', 'Create a course to add documents and generated resources.');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn primary';
-    button.textContent = libraryLabel('Create course', 'Create course');
-    button.addEventListener('click', () => window.lmsShell?.openCreate?.());
-    empty.append(title, description, button);
+    empty.textContent = libraryLabel('Your library is empty', 'Your library is empty');
     fileList.append(empty);
-    window.lmsShell?.applyLibraryFilter?.();
-    return;
-  }
-  for (const [category, group] of Object.entries(groups)) {
-    if (!group.rows.length) continue;
-    const section = document.createElement('section');
-    section.className = 'library-group';
-    section.dataset.libraryGroup = category;
-    const heading = document.createElement('h3');
-    heading.className = 'library-group-title';
-    heading.textContent = group.label;
-    section.append(heading, ...group.rows);
-    fileList.append(section);
   }
   window.lmsShell?.applyLibraryFilter?.();
 }

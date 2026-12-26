@@ -22,7 +22,6 @@ const shellState = {
   sidebarCollapsed: false,
   contextOpen: true,
   mobileContextOpen: false,
-  libraryFilter: 'all',
   initialized: false,
 };
 
@@ -103,10 +102,12 @@ function shellRoadmapFor(chat) {
 
 function shellProgressFor(chat) {
   const data = shellRoadmapFor(chat);
-  if (!data || !Array.isArray(data.atoms) || !data.atoms.length) return null;
-  const total = data.atoms.length;
-  const done = data.atoms.filter(atom => atom.status === 'complete').length;
-  const chapters = Array.isArray(data.chapters) ? data.chapters : [];
+  const atoms = Array.isArray(data?.atoms) ? data.atoms : null;
+  const snapshot = chat.courseCompletion?.documentId === chat.documentId ? chat.courseCompletion : null;
+  const total = atoms?.length ?? snapshot?.total;
+  if (!Number.isInteger(total) || total < 1) return null;
+  const done = atoms ? atoms.filter(atom => atom.status === 'complete').length : snapshot.done;
+  const chapters = Array.isArray(data?.chapters) ? data.chapters : [];
   const chaptersDone = chapters.filter(chapter => chapter.quiz_complete || chapter.complete).length;
   return {
     done,
@@ -114,7 +115,7 @@ function shellProgressFor(chat) {
     percent: Math.round((done / total) * 100),
     chapters: chapters.length,
     chaptersDone,
-    mode: data.mode || chat.courseMode || 'knowledge_graph',
+    mode: data?.mode || chat.courseMode || 'knowledge_graph',
   };
 }
 
@@ -122,10 +123,13 @@ function shellModeLabel(mode) {
   return shellT(mode === 'linear' ? 'Linear reading path' : 'Knowledge graph');
 }
 
-function shellCourseEntries() {
+function shellCourseEntries(recent = false) {
   const entries = [];
   const seenDocs = new Set();
-  for (const chat of shellAllChats()) {
+  const courses = shellAllChats();
+  const ordered = recent ? [...courses].sort((first, second) =>
+    (second.learningVisitedAt || 0) - (first.learningVisitedAt || 0)) : courses;
+  for (const chat of ordered) {
     if (!chat.documentId || seenDocs.has(chat.documentId)) continue;
     const doc = shellAllDocs().find(item => item.id === chat.documentId) || null;
     const title = chat.courseName || doc?.name || chat.title || shellT('Course');
@@ -200,8 +204,8 @@ function shellUpdateNav(view) {
     else button.removeAttribute('aria-current');
   }
   const workspaceNav = document.getElementById('workspace-navigation');
-  if (workspaceNav) workspaceNav.hidden = !['course', 'chat', 'graph', 'library'].includes(view);
-  for (const [id, target] of Object.entries({ 'help-toggle': 'chat', 'roadmap-toggle': 'course', 'graph-toggle': 'graph', 'files-toggle': 'library' })) {
+  if (workspaceNav) workspaceNav.hidden = !['course', 'chat'].includes(view);
+  for (const [id, target] of Object.entries({ 'help-toggle': 'chat' })) {
     const button = document.getElementById(id);
     if (!button) continue;
     const active = view === target;
@@ -220,7 +224,7 @@ function shellUpdateHeading(view) {
 }
 
 function shellSetView(view, options = {}) {
-  const next = SHELL_VIEW_IDS.includes(view) ? view : 'dashboard';
+  const next = ['create', 'graph'].includes(view) ? 'library' : (SHELL_VIEW_IDS.includes(view) ? view : 'dashboard');
   shellState.view = next;
   shellWriteStorage(SHELL_STORAGE.view, next);
   if (!options.fromHash) {
@@ -233,6 +237,11 @@ function shellSetView(view, options = {}) {
   shellUpdateHeading(next);
   if (next === 'dashboard') shellRenderDashboard();
   else if (next === 'course') {
+    const chat = shellActiveChat();
+    if (chat?.documentId) {
+      chat.learningVisitedAt = Date.now();
+      if (typeof saveWorkspace === 'function') saveWorkspace();
+    }
     shellSyncCourseView();
     if (typeof renderRoadmapPreview === 'function') renderRoadmapPreview();
   } else if (next === 'chat') {
@@ -241,12 +250,7 @@ function shellSetView(view, options = {}) {
   } else if (next === 'library') {
     if (typeof renderFiles === 'function') renderFiles();
     shellApplyLibraryFilter();
-  } else if (next === 'graph') {
-    shellSyncGraphDocument();
-    if (shellActiveChat()?.documentId && typeof loadGraph === 'function') loadGraph(true);
-    else if (typeof renderGraphPreview === 'function') renderGraphPreview();
-    shellRenderGraphContext();
-  } else if (next === 'create') {
+    if (shellLibraryGraphOpen()) shellRefreshLibraryGraph(false);
     if (typeof updateProcessButton === 'function') updateProcessButton();
   }
   if (shellIsMobile()) shellState.mobileContextOpen = false;
@@ -272,8 +276,7 @@ function shellOpenMyLearning() {
   shellSetView('course');
 }
 
-function shellOpenCourseForDocument(docId, chatId) {
-  shellHideCreationResult();
+function shellOpenCourseForDocument(docId, chatId, view = 'course') {
   let chat = chatId
     ? shellAllChats().find(item => item.id === chatId)
     : shellAllChats().find(item => item.documentId === docId);
@@ -292,7 +295,7 @@ function shellOpenCourseForDocument(docId, chatId) {
     }
   }
   if (chat && typeof activateChat === 'function') activateChat(chat.id);
-  shellSetView('course');
+  shellSetView(view);
 }
 
 function shellOpenChat() {
@@ -305,15 +308,69 @@ function shellOpenChat() {
 }
 
 function shellOpenCreate() {
-  shellSetView('create');
+  shellSetView('library');
+  document.getElementById('upload-panel')?.scrollIntoView?.({ block: 'nearest' });
 }
 
 function shellOpenLibrary() {
   shellSetView('library');
 }
 
-function shellOpenGraph() {
-  shellSetView('graph');
+function shellOpenCourseFiles() {
+  const dialog = document.getElementById('course-files-dialog');
+  if (!dialog || dialog.open) return;
+  const caption = document.getElementById('course-files-caption');
+  const downloads = document.getElementById('course-files-downloads');
+  const chat = shellActiveChat();
+  const doc = chat?.documentId ? shellAllDocs().find(item => item.id === chat.documentId) : null;
+  const uploads = shellAllUploads();
+  const matches = item => chat?.documentId && item.result?.documentId === chat.documentId;
+  const upload = uploads.find(item => chat && item.chatId === chat.id && (!chat.documentId || matches(item))) || uploads.find(matches);
+  const original = upload?.sourceDeleted ? null : upload && !upload.sourceUnavailable && (upload.sourceUrl || upload.id)
+    ? librarySourceAction(upload)
+    : doc?.sourceUrl ? libraryDownloadLink(shellT('Download original'), doc.sourceUrl, doc.name) : null;
+  const isLinear = (upload?.result?.mode || doc?.mode || chat?.courseMode) === 'linear';
+  const resultLabel = isLinear ? shellT('Download reading path') : shellT('Download graph file');
+  const result = upload?.result && !upload.resultUnavailable ? libraryResultAction(upload, resultLabel)
+    : doc?.graphDownloadUrl ? libraryDownloadLink(resultLabel, doc.graphDownloadUrl, 'graph.csv') : null;
+  downloads.replaceChildren(...[original, result].filter(Boolean));
+  if (!original && !result) downloads.append(shellEl('p', 'context-caption', shellT('No downloadable files for this course.')));
+  caption.textContent = doc?.name || upload?.file?.name || (chat?.documentId ? chat.courseName || chat.title || '' : '');
+  caption.hidden = !caption.textContent;
+  dialog.showModal();
+}
+
+function shellOpenGraph(docId, chatId) {
+  if (typeof docId === 'string' && docId) shellOpenCourseForDocument(docId, chatId, 'library');
+  else shellSetView('library');
+  const panel = document.getElementById('graph-panel');
+  if (!panel) return;
+  panel.open = true;
+  panel.scrollIntoView?.({ block: 'start' });
+}
+
+function shellOpenLearningGraph() {
+  const dialog = document.getElementById('learning-graph-dialog');
+  const select = document.getElementById('learning-graph-document');
+  const chat = shellActiveChat();
+  if (!dialog || !select || !window.learningGraph || dialog.open) return;
+  const docs = shellAllDocs();
+  const ids = new Map();
+  if (chat?.documentId) ids.set(chat.documentId, chat.courseName || chat.title || '');
+  for (const item of shellAllUploads()) {
+    const id = item.result?.documentId;
+    if (chat && item.chatId === chat.id && id && !ids.has(id)) ids.set(id, item.file?.name || '');
+  }
+  select.replaceChildren(...Array.from(ids, ([id, fallback]) => new Option(
+    docs.find(doc => doc.id === id)?.name || fallback || shellT('Document'), id)));
+  select.hidden = ids.size < 2;
+  const load = () => {
+    const id = select.value;
+    window.learningGraph.load(true, null, chat && ids.has(id) ? { ...chat, documentId: id } : null);
+  };
+  select.onchange = load;
+  dialog.showModal();
+  load();
 }
 
 /* ── Sidebar ────────────────────────────────────────────────────────────── */
@@ -411,14 +468,14 @@ async function shellDeleteCourse(entry, button) {
     errorNotification(shellT('Wait for this course’s current activity to finish before deleting it.'));
     return;
   }
-  if (!window.confirm(shellT('Permanently delete this course and all its chats, files, graph, and progress? This cannot be undone.'))) return;
+  if (!window.confirm(shellT('Are you sure you want to delete this course? Its chats, files, graph, and progress will be permanently deleted.'))) return;
   button.disabled = true;
   try {
     for (const item of relatedUploads) {
       await deleteStoredFile(`${item.id}:source`);
       await deleteStoredFile(`${item.id}:result`);
     }
-    const ids = [...new Set([...chatIds, ...relatedUploads.map(item => item.id)])];
+    const ids = [...new Set([...chatIds, ...relatedUploads.map(item => item.id).filter(Boolean)])];
     const response = await fetch('/api/course', {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ document_id: entry.docId, file_ids: ids }),
@@ -589,7 +646,10 @@ function shellUpdateContextPanel() {
   if (toggle) toggle.hidden = !showable;
   if (!showable) {
     const outline = document.getElementById('roadmap-toggle');
-    if (outline) outline.setAttribute('aria-expanded', 'false');
+    if (outline) {
+      outline.setAttribute('aria-expanded', 'false');
+      outline.classList.remove('primary');
+    }
     panel.hidden = true;
     if (backdrop) backdrop.hidden = true;
     return;
@@ -599,7 +659,10 @@ function shellUpdateContextPanel() {
     : Boolean(shellState.contextOpen);
   panel.hidden = !open;
   const outline = document.getElementById('roadmap-toggle');
-  if (outline) outline.setAttribute('aria-expanded', String(view === 'course' && open));
+  if (outline) {
+    outline.setAttribute('aria-expanded', String(view === 'course' && open));
+    outline.classList.toggle('primary', view === 'course' && open);
+  }
   if (toggle) toggle.setAttribute('aria-expanded', String(open));
   if (backdrop) backdrop.hidden = !(open && shellIsMobile());
   const title = document.getElementById('context-title');
@@ -638,7 +701,12 @@ function shellToggleContext() {
   shellUpdateContextPanel();
 }
 
-function shellOpenOutline() {
+function shellToggleOutline() {
+  if (shellState.view === 'course') {
+    shellToggleContext();
+    if (!document.getElementById('context-panel')?.hidden && typeof scheduleOutline === 'function') scheduleOutline(shellActiveChat());
+    return;
+  }
   if (shellState.view !== 'course') shellOpenMyLearning();
   if (shellIsMobile()) shellState.mobileContextOpen = true;
   else {
@@ -646,6 +714,7 @@ function shellOpenOutline() {
     shellWriteStorage(SHELL_STORAGE.context, '1');
   }
   shellUpdateContextPanel();
+  if (typeof scheduleOutline === 'function') scheduleOutline(shellActiveChat());
 }
 
 function shellCloseContext() {
@@ -668,89 +737,72 @@ function shellRenderContinue(entries) {
   if (!host) return;
   host.replaceChildren();
   const activeId = typeof activeChatId !== 'undefined' ? activeChatId : '';
-  const entry = entries.find(item => item.chatId && item.chatId === activeId) || entries[0];
+  const entry = entries[0]?.chat?.learningVisitedAt ? entries[0]
+    : entries.find(item => item.chatId && item.chatId === activeId) || entries[0];
   if (!entry) {
-    host.append(shellEmptyState(
-      shellT('Create your first course'),
-      shellT('Upload a PDF or import an existing graph to start learning.'),
-      shellT('Create course'),
-      shellOpenCreate,
-    ));
+    const create = shellEl('button', 'btn', shellT('Create course'));
+    create.type = 'button';
+    create.addEventListener('click', shellOpenCreate);
+    host.append(create);
     return;
   }
   const card = shellEl('div', 'continue-card');
-  const icon = shellEl('div', 'course-item-icon large', shellInitial(entry.title));
-  icon.setAttribute('aria-hidden', 'true');
-  const body = shellEl('div', 'continue-card-body');
-  body.append(shellEl('strong', 'continue-card-title', entry.title));
-  body.append(shellEl('span', 'continue-card-meta', shellModeLabel(entry.mode)));
-  if (entry.progress) {
-    const progress = shellEl('div', 'continue-card-progress');
-    progress.append(shellProgressBar(entry.progress.percent));
-    progress.append(shellEl('span', '', shellT('{done}/{total} atoms', { done: entry.progress.done, total: entry.progress.total })));
-    body.append(progress);
-  }
+  const title = shellEl('strong', 'continue-card-title', entry.title);
+  title.title = entry.title;
   const action = shellEl('button', 'btn primary', shellT('Continue'));
   action.type = 'button';
   action.addEventListener('click', () => shellOpenCourseForDocument(entry.docId, entry.chatId));
-  card.append(icon, body, action);
+  card.append(title, action);
   host.append(card);
 }
 
-function shellRenderRecentCourses(entries) {
-  const host = document.getElementById('dashboard-courses');
+function shellRenderRecentProgress(entries) {
+  const host = document.getElementById('dashboard-recent-progress');
   if (!host) return;
   host.replaceChildren();
   if (!entries.length) {
-    host.append(shellEmptyState(
-      shellT('No courses yet'),
-      shellT('Your courses will appear here after you build one from a PDF.'),
-      shellT('Create course'),
-      shellOpenCreate,
-    ));
+    host.append(shellEl('p', 'shell-note', shellT('No courses yet')));
     return;
   }
-  for (const entry of entries.slice(0, 6)) {
-    const card = shellEl('article', 'course-tile');
-    const top = shellEl('div', 'course-tile-top');
-    const icon = shellEl('span', 'course-item-icon', shellInitial(entry.title));
-    icon.setAttribute('aria-hidden', 'true');
-    top.append(icon, shellEl('span', 'course-tile-mode', shellModeLabel(entry.mode)));
-    const title = shellEl('h4', 'course-tile-title', entry.title);
-    card.append(top, title);
-    if (entry.progress) {
-      const progress = shellEl('div', 'course-tile-progress');
-      progress.append(shellProgressBar(entry.progress.percent));
-      progress.append(shellEl('span', '', shellT('{done}/{total} atoms', { done: entry.progress.done, total: entry.progress.total })));
-      card.append(progress);
-    } else {
-      card.append(shellEl('p', 'course-tile-note', shellT('Open to load progress.')));
-    }
-    const open = shellEl('button', 'btn', shellT('Open course'));
+  for (const entry of entries.slice(0, 5)) {
+    const row = shellEl('div', 'progress-row');
+    const top = shellEl('div', 'progress-row-head');
+    const open = shellEl('button', 'text-button', entry.title);
     open.type = 'button';
+    open.title = entry.title;
     open.addEventListener('click', () => shellOpenCourseForDocument(entry.docId, entry.chatId));
-    card.append(open);
-    host.append(card);
+    const percent = entry.progress?.percent ?? (entry.chat ? null : 0);
+    top.append(open);
+    row.append(top);
+    if (percent === null) {
+      const bar = shellProgressBar(0);
+      bar.removeAttribute('aria-valuenow');
+      bar.setAttribute('aria-label', entry.title);
+      row.append(bar);
+      row.append(shellEl('span', 'progress-row-meta', shellT('Open to load progress.')));
+    } else {
+      top.append(shellEl('span', '', `${percent}%`));
+      const bar = shellProgressBar(percent);
+      bar.setAttribute('aria-label', entry.title);
+      row.append(bar);
+    }
+    host.append(row);
   }
 }
 
-function shellRenderProgress(entries) {
-  const host = document.getElementById('dashboard-progress');
-  if (!host) return;
-  host.replaceChildren();
-  const withProgress = entries.filter(entry => entry.progress);
-  if (!withProgress.length) {
-    host.append(shellEl('p', 'shell-note', shellT('Progress appears when a course outline loads.')));
-    return;
-  }
-  for (const entry of withProgress.slice(0, 5)) {
-    const row = shellEl('div', 'progress-row');
-    const top = shellEl('div', 'progress-row-head');
-    top.append(shellEl('strong', '', entry.title), shellEl('span', '', `${entry.progress.percent}%`));
-    row.append(top, shellProgressBar(entry.progress.percent));
-    row.append(shellEl('span', 'progress-row-meta',
-      shellT('{done}/{total} atoms', { done: entry.progress.done, total: entry.progress.total })));
-    host.append(row);
+const dashboardProgressRequests = new WeakMap();
+
+function shellLoadRecentProgress(entries) {
+  if (typeof roadmapRequest !== 'function' || typeof rememberRoadmap !== 'function') return;
+  for (const entry of entries.slice(0, 5)) {
+    const { chat, docId } = entry;
+    if (!chat || entry.progress || dashboardProgressRequests.get(chat) === docId) continue;
+    if (typeof roadmapLoads !== 'undefined' && roadmapLoads.has(roadmapKey(chat))) continue;
+    dashboardProgressRequests.set(chat, docId);
+    void roadmapRequest('roadmap', {}, chat).then(result => {
+      if (chat.documentId === docId && result.document_id === docId &&
+          shellAllChats().includes(chat) && !shellProgressFor(chat)) rememberRoadmap(chat, result);
+    }).catch(() => {});
   }
 }
 
@@ -810,10 +862,10 @@ function shellRenderLibrarySummary() {
 }
 
 function shellRenderDashboard() {
-  const entries = shellCourseEntries();
+  const entries = shellCourseEntries(true);
   shellRenderContinue(entries);
-  shellRenderRecentCourses(entries);
-  shellRenderProgress(entries);
+  shellRenderRecentProgress(entries);
+  if (shellState.view === 'dashboard') shellLoadRecentProgress(entries);
   shellRenderActivity();
   shellRenderLibrarySummary();
 }
@@ -868,16 +920,26 @@ function shellSyncGraphDocument() {
   select.value = current;
 }
 
+function shellLibraryGraphOpen() {
+  return shellState.view === 'library' && document.getElementById('graph-panel')?.open;
+}
+
+function shellRefreshLibraryGraph(showErrors) {
+  shellSyncGraphDocument();
+  if (shellActiveChat()?.documentId && typeof loadGraph === 'function') loadGraph(showErrors);
+  else if (typeof renderGraphPreview === 'function') renderGraphPreview();
+}
+
 /* ── Library filters and chat search ────────────────────────────────────── */
 
 function shellApplyChatSearch() {
   const input = document.getElementById('chat-search');
   const list = document.getElementById('chat-list');
   if (!input || !list) return;
-  const query = input.value.trim().toLowerCase();
+  const query = window.normalizeSearchText(input.value);
   let visible = 0;
   for (const item of list.querySelectorAll('.chat-item')) {
-    const title = String(item.dataset.title || item.textContent || '').toLowerCase();
+    const title = window.normalizeSearchText(item.dataset.title || item.textContent);
     const match = !query || title.includes(query);
     item.hidden = !match;
     if (match) visible += 1;
@@ -897,19 +959,15 @@ function shellApplyLibraryFilter() {
   const list = document.getElementById('file-list');
   if (!list) return;
   const input = document.getElementById('library-search');
-  const query = input ? input.value.trim().toLowerCase() : '';
-  const filter = shellState.libraryFilter;
+  const query = window.normalizeSearchText(input?.value);
+  const filter = document.getElementById('library-filter')?.value || 'all';
   let visible = 0;
   for (const item of list.querySelectorAll('.library-item')) {
-    const category = item.dataset.category || '';
-    const haystack = String(item.dataset.search || '').toLowerCase();
-    const match = (filter === 'all' || category === filter) && (!query || haystack.includes(query));
+    const categories = (item.dataset.category || '').split(' ');
+    const haystack = window.normalizeSearchText(item.dataset.search);
+    const match = (filter === 'all' || categories.includes(filter)) && (!query || haystack.includes(query));
     item.hidden = !match;
     if (match) visible += 1;
-  }
-  for (const group of list.querySelectorAll('.library-group')) {
-    const items = Array.from(group.querySelectorAll('.library-item'));
-    group.hidden = items.length > 0 && items.every(item => item.hidden);
   }
   let empty = document.getElementById('library-filter-empty');
   if (!empty) {
@@ -923,38 +981,6 @@ function shellApplyLibraryFilter() {
 
 /* ── Creation result ────────────────────────────────────────────────────── */
 
-function shellHideCreationResult() {
-  const host = document.getElementById('creation-result');
-  if (!host) return;
-  host.hidden = true;
-  host.replaceChildren();
-}
-
-function shellOnCourseCreated(chat) {
-  const host = document.getElementById('creation-result');
-  if (!host || !chat) return;
-  shellRenderCourseList();
-  shellSyncCourseView();
-  if (shellState.view === 'dashboard') shellRenderDashboard();
-  host.replaceChildren();
-  host.hidden = false;
-  const doc = shellAllDocs().find(item => item.id === chat.documentId);
-  const title = chat.courseName || doc?.name || chat.title || shellT('Course');
-  const card = shellEl('div', 'creation-result-card');
-  card.append(shellEl('div', 'eyebrow', shellT('Course created')));
-  card.append(shellEl('h3', '', title));
-  card.append(shellEl('p', '', shellT('Your course is ready. Open the workspace to start learning, or find its files in the library.')));
-  const actions = shellEl('div', 'creation-result-actions');
-  const open = shellEl('button', 'btn primary', shellT('Open course'));
-  open.type = 'button';
-  open.addEventListener('click', () => shellOpenCourseForDocument(chat.documentId, chat.id));
-  const library = shellEl('button', 'btn', shellT('View in library'));
-  library.type = 'button';
-  library.addEventListener('click', shellOpenLibrary);
-  actions.append(open, library);
-  card.append(actions);
-  host.append(card);
-}
 
 /* ── Settings dialog ────────────────────────────────────────────────────── */
 
@@ -1029,12 +1055,7 @@ function shellOnActiveChatChanged() {
   shellSyncCourseView();
   if (shellState.view === 'dashboard') shellRenderDashboard();
   if (shellState.view === 'chat') shellRenderChatContext();
-  if (shellState.view === 'graph') {
-    shellSyncGraphDocument();
-    if (shellActiveChat()?.documentId && typeof loadGraph === 'function') loadGraph(false);
-    else if (typeof renderGraphPreview === 'function') renderGraphPreview();
-    shellRenderGraphContext();
-  }
+  if (shellLibraryGraphOpen()) shellRefreshLibraryGraph(false);
   shellUpdateContextPanel();
 }
 
@@ -1046,11 +1067,13 @@ function shellRefreshCourseChrome() {
 }
 
 function shellRefreshDynamicUI() {
-  if (shellState.view === 'graph' && window.knowledgeGraph) window.knowledgeGraph.render();
+  if (shellLibraryGraphOpen()) window.knowledgeGraph?.render();
   if (typeof renderChats === 'function') renderChats();
   if (typeof renderFiles === 'function') renderFiles();
   if (typeof renderDocumentOptions === 'function') renderDocumentOptions();
   if (typeof renderAgentMessages === 'function') renderAgentMessages();
+  const progress = shellActiveChat()?.progress;
+  if (progress && typeof showProgress === 'function') showProgress(progress);
   if (typeof renderCourse === 'function' && shellActiveChat()?.documentId) {
     const answer = document.querySelector('#course-view .interactive-answer');
     const draft = answer?.value;
@@ -1108,13 +1131,15 @@ function shellBindEvents() {
   };
   bind('quick-create', shellOpenCreate);
   bind('sidebar-new-course', shellOpenCreate);
-  bind('library-new-course', shellOpenCreate);
   bind('course-empty-create', shellOpenCreate);
   bind('quick-chat', shellOpenChat);
   bind('quick-library', shellOpenLibrary);
+  bind('course-files-library', () => {
+    document.getElementById('course-files-dialog')?.close();
+    shellOpenLibrary();
+  });
   bind('course-empty-library', shellOpenLibrary);
   bind('quick-graph', shellOpenGraph);
-  bind('dashboard-view-courses', shellOpenMyLearning);
   bind('settings-button', shellOpenSettings);
   bind('chat-open-course', () => {
     if (shellActiveChat()?.documentId) shellSetView('course');
@@ -1133,22 +1158,16 @@ function shellBindEvents() {
   if (chatSearch) chatSearch.addEventListener('input', shellApplyChatSearch);
   const librarySearch = document.getElementById('library-search');
   if (librarySearch) librarySearch.addEventListener('input', shellApplyLibraryFilter);
-  for (const chip of document.querySelectorAll('[data-library-filter]')) {
-    chip.addEventListener('click', () => {
-      shellState.libraryFilter = chip.dataset.libraryFilter || 'all';
-      for (const other of document.querySelectorAll('[data-library-filter]')) {
-        other.classList.toggle('active', other === chip);
-      }
-      shellApplyLibraryFilter();
-    });
-  }
+  document.getElementById('library-filter')?.addEventListener('change', shellApplyLibraryFilter);
+  document.getElementById('graph-panel')?.addEventListener('toggle', () => {
+    if (shellLibraryGraphOpen()) shellRefreshLibraryGraph(true);
+  });
   const graphDocument = document.getElementById('graph-document');
   if (graphDocument) graphDocument.addEventListener('change', () => {
-    if (typeof window.selectDocumentForActiveChat === 'function') {
-      window.selectDocumentForActiveChat(graphDocument.value);
-    }
-    if (shellActiveChat()?.documentId && typeof loadGraph === 'function') loadGraph(true);
-    shellUpdateContextPanel();
+    if (graphDocument.value) shellOpenCourseForDocument(graphDocument.value, '', 'library');
+  });
+  document.getElementById('learning-graph-dialog')?.addEventListener('close', event => {
+    if (!event.currentTarget.open) window.learningGraph?.reset();
   });
 
   document.addEventListener('uilanguagechange', shellRefreshDynamicUI);
@@ -1181,6 +1200,7 @@ function shellInit() {
 }
 
 window.lmsShell = {
+  deleteCourse: shellDeleteCourse,
   setView: shellSetView,
   getView: () => shellState.view,
   openDashboard: () => shellSetView('dashboard'),
@@ -1189,15 +1209,16 @@ window.lmsShell = {
   openChat: shellOpenChat,
   openCreate: shellOpenCreate,
   openLibrary: shellOpenLibrary,
+  openCourseFiles: shellOpenCourseFiles,
   openGraph: shellOpenGraph,
+  openLearningGraph: shellOpenLearningGraph,
   toggleSidebar: shellToggleSidebar,
   toggleContext: shellToggleContext,
-  openOutline: shellOpenOutline,
+  toggleOutline: shellToggleOutline,
   closeContext: shellCloseContext,
   onActiveChatChanged: shellOnActiveChatChanged,
   refreshCourseChrome: shellRefreshCourseChrome,
-  onCourseCreated: shellOnCourseCreated,
-  hideCreationResult: shellHideCreationResult,
+  onCourseCreated: shellOnActiveChatChanged,
   applyChatSearch: shellApplyChatSearch,
   applyLibraryFilter: shellApplyLibraryFilter,
   afterAtomNavigate: shellAfterAtomNavigate,

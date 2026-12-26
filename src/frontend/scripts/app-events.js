@@ -132,15 +132,14 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
 }
 
 document.getElementById('files-toggle').addEventListener('click', () => {
-  window.lmsShell?.openLibrary?.();
+  window.lmsShell?.openCourseFiles?.();
 });
 document.getElementById('graph-toggle').addEventListener('click', () => {
-  window.lmsShell?.openGraph?.();
+  const shell = window.lmsShell;
+  if (['course', 'chat'].includes(shell?.getView())) shell.openLearningGraph();
+  else shell?.openGraph();
 });
-document.getElementById('outline-open-graph').addEventListener('click', () => window.lmsShell?.openGraph?.());
+document.getElementById('outline-open-graph').addEventListener('click', () => window.lmsShell?.openLearningGraph());
 document.getElementById('roadmap-toggle').addEventListener('click', () => {
-  if (roadmap) renderRoadmap();
-  else renderRoadmapPreview();
-  scheduleOutline(activeChat());
-  window.lmsShell?.openOutline?.();
+  window.lmsShell?.toggleOutline?.();
 });

@@ -256,3 +256,70 @@ test('switching the full empty-state page to Persian leaves no English UI text',
   assert.deepEqual([...window.auditMissingUITranslations()], []);
   window.close();
 });
+
+test('saved courses, file actions, Persian search and upload logs work in both languages', async () => {
+  const html = fs.readFileSync(path.join(FRONTEND_ROOT, 'index.html'), 'utf8');
+  const { window } = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+  const { document } = window;
+  const docId = 'a'.repeat(64);
+  const sourceName = 'یادگیری ۱۲.pdf';
+  window.localStorage.setItem('lms-workspace', JSON.stringify({
+    activeChatId: 'sample-course',
+    chats: [{ id: 'sample-course', title: 'Sample course', documentId: docId, messages: [],
+      progress: { stage: 'Uploading PDF', percent: 28, message: 'Uploading PDF: {loaded} of {total}.',
+        messageVars: { loaded: '1 MB', total: '4 MB' },
+        history: [{ stage: 'Preparing upload', message: 'Sending the PDF to the server.' }] } }],
+    documents: [{ id: docId, name: sourceName, sourceUrl: '/original.pdf', graphDownloadUrl: '/graph.csv' }]
+  }));
+  window.fetch = async () => ({ ok: false, json: async () => ({}) });
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new window.Event('close')); };
+  }
+  const scripts = [...html.matchAll(/<script src="\/([^"?]+)(?:\?[^"]*)?"><\/script>/g)]
+    .map(match => match[1]).filter(name => !name.includes('elk-api'));
+  window.eval(scripts.map(name => fs.readFileSync(path.join(FRONTEND_ROOT, name), 'utf8')).join('\n;'));
+  await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+
+  const get = id => document.getElementById(id);
+  const files = get('course-files-dialog');
+  const outline = get('roadmap-toggle');
+  const librarySearch = get('library-search');
+  for (const language of ['en', 'fa', 'en']) {
+    window.setUILanguage(language);
+    assert.equal(document.documentElement.dir, language === 'fa' ? 'rtl' : 'ltr');
+    const matchesLanguage = text => assert.equal(/[\u0600-\u06ff]/.test(text), language === 'fa');
+    matchesLanguage(get('progress-log').textContent);
+    matchesLanguage(get('progress-message').textContent);
+    assert.match(get('progress-message').textContent, /1 MB/);
+    assert.equal(get('progress-percent').textContent, '28%');
+    window.lmsShell.setView('dashboard');
+    const resume = get('dashboard-continue').querySelector('button');
+    matchesLanguage(resume.textContent);
+    resume.click();
+    assert.equal(window.lmsShell.getView(), 'course');
+    assert.equal(outline.getAttribute('aria-expanded'), 'false');
+    outline.click();
+    assert.equal(outline.getAttribute('aria-expanded'), 'true');
+    outline.click();
+    assert.equal(outline.getAttribute('aria-expanded'), 'false');
+    get('files-toggle').click();
+    assert.equal(files.open, true);
+    assert.equal(window.lmsShell.getView(), 'course');
+    const links = [...get('course-files-downloads').querySelectorAll('a')];
+    assert.deepEqual(links.map(link => link.getAttribute('href')), ['/original.pdf', '/graph.csv']);
+    links.forEach(link => matchesLanguage(link.textContent));
+    get('course-files-library').click();
+    assert.equal(files.open, false);
+    assert.equal(window.lmsShell.getView(), 'library');
+    const row = [...document.querySelectorAll('[data-search]')].find(item => item.dataset.search.includes(sourceName));
+    assert.ok(row);
+    librarySearch.value = 'يادگيري 12';
+    librarySearch.dispatchEvent(new window.Event('input'));
+    assert.equal(row.hidden, false);
+    librarySearch.value = 'unrelated';
+    librarySearch.dispatchEvent(new window.Event('input'));
+    assert.equal(row.hidden, true);
+  }
+  window.close();
+});

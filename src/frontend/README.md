@@ -24,13 +24,11 @@ The page is a single shell with a collapsible global sidebar, a routed main canv
 | View | Purpose | Context panel |
 | --- | --- | --- |
 | `dashboard` | Home: continue learning, courses, progress, recent activity, quick actions | Hidden |
-| `course` | Course workspace: lesson content, atom navigator, interactive teaching, assessments | Course outline, atoms, progress, sources |
+| `course` | Course workspace: lesson content, atom navigator, interactive teaching, assessments, and a graph popup for the current chat’s documents | Course outline, atoms, progress, sources |
 | `chat` | AI assistant workspace with conversation history and markdown/math rendering | Selected document and context |
-| `create` | Course creation and upload flow, graph import, processing progress, result card | Hidden |
-| `library` | Uploaded PDFs, processed courses, generated resources, search and filters | Hidden |
-| `graph` | Dedicated knowledge-graph explorer with topic selection and roadmap integration | Selected document |
+| `library` | Compact file list with search and filters, upload and processing panel, and a collapsible graph explorer | Hidden |
 
-Sidebar state is stored in `lms-sidebar-collapsed`; the contextual panel state is stored in `lms-context-open`. On narrow screens the sidebar becomes an off-canvas drawer and the context panel becomes a drawer that opens on demand (its mobile open state is not persisted). The `window.lmsShell` API exposes `setView`, `getView`, `openDashboard`, `openMyLearning`, `openCourseForDocument`, `openChat`, `openCreate`, `openLibrary`, `openGraph`, `toggleSidebar`, `toggleContext`, `closeContext`, `onActiveChatChanged`, `refreshCourseChrome`, `onCourseCreated`, `hideCreationResult`, `applyChatSearch`, `applyLibraryFilter`, `afterAtomNavigate`, `refreshDynamicUI`, and `openSettings`.
+Sidebar state is stored in `lms-sidebar-collapsed`; the contextual panel state is stored in `lms-context-open`. On narrow screens the sidebar becomes an off-canvas drawer and the context panel becomes a drawer that opens on demand (its mobile open state is not persisted). Use `window.lmsShell.openCreate()` to find the Library upload panel and `window.lmsShell.openGraph()` to expand its graph explorer. The Library keeps downloads, process logs, and source deletion under each document's File actions.
 
 The learning engine still renders into its original DOM hooks (`#course-view`, `#atom-strip`, `#agent-messages`, `#file-list`, `#graph-content`, `#roadmap-list`, `#upload-panel`, `#processing-progress`, and the quiz/lesson containers), so the existing event listeners, session persistence, and refresh-safe interactive submissions continue to work without a rewrite. The old panel toggles are retained as hooks but the shell now decides which view and contextual panel are visible.
 

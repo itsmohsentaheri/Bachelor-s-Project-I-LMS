@@ -1,4 +1,4 @@
-(() => {
+function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
   const fa = {
     'Search nodes': 'جستجوی گره‌ها', 'All types': 'همه انواع', 'Topics': 'موضوع‌ها', 'Atoms': 'اتم‌ها',
     'All statuses': 'همه وضعیت‌ها', 'Not started': 'شروع نشده', 'In progress': 'در حال یادگیری',
@@ -23,7 +23,9 @@
     'Prerequisites are informative; course locks follow the learning plan.': 'پیش‌نیازها اطلاعاتی هستند؛ قفل‌ها از برنامه یادگیری پیروی می‌کنند.',
     'No matching nodes.': 'گره منطبق یافت نشد.', 'Loading knowledge graph…': 'در حال بارگذاری گراف دانش…',
     'The graph could not be loaded.': 'گراف بارگذاری نشد.', 'Retry': 'تلاش دوباره',
-    'Drag to pan; use the controls to zoom.': 'برای جابه‌جایی بکشید؛ از کنترل‌ها برای بزرگ‌نمایی استفاده کنید.',
+    'Drag to pan; scroll to zoom.': 'برای جابه‌جایی بکشید و برای تغییر بزرگ‌نمایی پیمایش کنید.',
+    'Choose a processed document first.': 'ابتدا یک سند پردازش‌شده انتخاب کنید.',
+    'Graph controls': 'کنترل‌های گراف',
     'Choose a topic or atom first.': 'ابتدا یک موضوع یا اتم انتخاب کنید.',
     'Showing {shown} of {total} nodes': 'نمایش {shown} از {total} گره',
     'Not assessed': 'ارزیابی نشده', 'Unspecified': 'نامشخص', 'Loading…': 'در حال بارگذاری…',
@@ -56,6 +58,26 @@
     const item = element('button', 'btn', tr(label));
     item.type = 'button'; item.addEventListener('click', action); return item;
   }
+  const controlIcons = {
+    'Zoom in': 'M5 12h14M12 5v14',
+    'Zoom out': 'M5 12h14',
+    'Fit': 'M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4',
+    'Center selected': 'M12 3v4m0 10v4M3 12h4m10 0h4m-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+    'Return to course': 'M12 6v14M3 5h5c2 0 4 1 4 3 0-2 2-3 4-3h5v13h-5c-2 0-4 1-4 2 0-1-2-2-4-2H3Z',
+    'Show more': 'M5 6h14M5 12h9M5 18h9m4-3v6m-3-3h6'
+  };
+  function iconButton(label, action) {
+    const item = element('button', 'icon-button kg-control');
+    item.type = 'button';
+    item.title = tr(label);
+    item.setAttribute('aria-label', item.title);
+    const icon = svgElement('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+      'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    icon.append(svgElement('path', { d: controlIcons[label] }));
+    item.append(icon);
+    item.addEventListener('click', action);
+    return item;
+  }
   function validGraph(graph) {
     if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error(tr('The graph could not be loaded.'));
     const seen = new Set();
@@ -65,29 +87,47 @@
       ['IN_TOPIC', 'PREREQUISITE_OF', 'CANDIDATE_PREREQUISITE_OF'].includes(edge.type));
     return { ...graph, nodes, edges, invalidEdges: graph.edges.length - edges.length };
   }
-  async function load(showErrors = true, selectedId = null) {
-    const chat = activeChat();
-    if (!chat?.documentId) { state.graph = null; render(); return; }
+  function reset() {
+    state.serial += 1;
+    state.graph = null;
+    state.key = '';
+    state.chat = null;
+    document.getElementById(hostId)?.replaceChildren();
+    const caption = document.getElementById(captionId);
+    if (caption) caption.textContent = '';
+  }
+  async function load(showErrors = true, selectedId = null, chat = activeChat()) {
+    const host = document.getElementById(hostId);
+    const caption = document.getElementById(captionId);
+    if (!host || !caption) return;
+    if (!chat?.documentId) {
+      reset();
+      host.append(element('p', 'empty-state', tr('Choose a processed document first.')));
+      return;
+    }
     const key = `${chat.id}:${chat.documentId}`;
     if (state.key !== key) {
       state.key = key; state.graph = null; state.selected = null; state.mode = 'full'; state.limit = 80;
+      state.query = ''; state.type = 'all'; state.status = 'all'; state.chain = false; state.fitKey = '';
     }
+    state.chat = { id: chat.id, documentId: chat.documentId };
     if (selectedId) state.selected = selectedId;
     const serial = ++state.serial;
     if (!state.graph) {
-      document.getElementById('graph-content').replaceChildren(element('p', 'empty-state', tr('Loading knowledge graph…')));
+      caption.textContent = '';
+      host.replaceChildren(element('p', 'empty-state', tr('Loading knowledge graph…')));
     }
     try {
       const result = await roadmapRequest('graph_view', {}, chat);
-      if (serial !== state.serial || activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
+      if (serial !== state.serial || activeChat()?.id !== state.chat.id ||
+          (!dialogId && activeChat()?.documentId !== state.chat.documentId)) return;
       state.graph = validGraph(result.graph);
       render();
     } catch (error) {
       if (serial !== state.serial) return;
       state.graph = null;
-      const host = document.getElementById('graph-content');
       host.replaceChildren(element('p', 'empty-state', showErrors ? error.message : tr('The graph could not be loaded.')),
-        button('Retry', () => load(true, selectedId)));
+        button('Retry', () => load(true, selectedId, chat)));
     }
   }
   function neighbors(graph, selected) {
@@ -129,8 +169,9 @@
     } else if (state.mode === 'dependency') {
       nodes = nodes.filter(node => node.type === 'atom');
     }
-    const query = state.query.trim().toLocaleLowerCase();
-    return nodes.filter(node => (!query || node.title.toLocaleLowerCase().includes(query)) &&
+    const normalize = window.normalizeSearchText || (value => value.trim().toLowerCase());
+    const query = normalize(state.query);
+    return nodes.filter(node => (!query || normalize(node.title).includes(query)) &&
       (state.type === 'all' || node.type === state.type) &&
       (state.status === 'all' || (node.type === 'atom' && (node.status === state.status || (state.status === 'in_progress' && ['taught', 'testing'].includes(node.status))))));
   }
@@ -179,18 +220,26 @@
     chain.setAttribute('aria-pressed', String(state.chain)); actions.append(chain);
     const open = button('Open lesson', async () => {
       const chat = activeChat();
+      if (chat?.id !== state.chat?.id || chat?.documentId !== state.chat?.documentId) return;
       if (!roadmap || roadmap.document_id !== chat?.documentId) {
         try { rememberRoadmap(chat, await roadmapRequest('roadmap', {}, chat)); }
         catch (error) { errorNotification(error.message); return; }
       }
-      if (activeChat()?.id !== chat?.id || !roadmap?.atoms.some(atom => atom.node_id === node.id && !atom.locked)) return;
+      if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId ||
+          !roadmap?.atoms.some(atom => atom.node_id === node.id && !atom.locked)) return;
+      if (dialogId) document.getElementById(dialogId)?.close();
       selectAtom(node.id); window.lmsShell?.setView?.('course'); saveChatView();
     });
-    open.classList.add('primary'); open.disabled = !node.available; actions.append(open); host.append(actions);
+    open.classList.add('primary');
+    if (activeChat()?.documentId === state.chat?.documentId) {
+      open.disabled = !node.available;
+      actions.append(open);
+    }
+    host.append(actions);
   }
   function render() {
-    const host = document.getElementById('graph-content');
-    const caption = document.getElementById('graph-caption');
+    const host = document.getElementById(hostId);
+    const caption = document.getElementById(captionId);
     if (!host || !caption || !state.graph) return;
     const graph = state.graph;
     caption.textContent = `${graph.course || tr('Topic')} · ${graph.version}`;
@@ -212,25 +261,54 @@
       wrapper.append(input, document.createTextNode(tr(label))); switches.append(wrapper);
     }
     const tools = element('div', 'kg-controls');
-    const canvas = element('div', 'kg-canvas'); canvas.tabIndex = 0; canvas.setAttribute('aria-label', tr('Drag to pan; use the controls to zoom.'));
+    tools.setAttribute('role', 'group');
+    tools.setAttribute('aria-label', tr('Graph controls'));
+    const canvas = element('div', 'kg-canvas'); canvas.tabIndex = 0; canvas.setAttribute('aria-label', tr('Drag to pan; scroll to zoom.'));
     const details = element('aside', 'kg-details');
     const count = element('span', 'kg-count');
-    const more = button('Show more', () => { state.limit += 80; draw(); });
+    const more = iconButton('Show more', () => { state.limit += 80; draw(); });
     const applyZoom = () => { const svg = canvas.querySelector('svg'); if (svg) { svg.style.width = `${Number(svg.dataset.width) * state.zoom}px`; svg.style.height = `${Number(svg.dataset.height) * state.zoom}px`; } };
+    function zoomBy(factor, point) {
+      const svg = canvas.querySelector('svg');
+      if (!svg) return;
+      const previous = state.zoom;
+      const next = Math.max(.05, Math.min(3, previous * factor));
+      if (next === previous) return;
+      const bounds = canvas.getBoundingClientRect();
+      const clientX = point?.clientX ?? bounds.left + canvas.clientWidth / 2;
+      const clientY = point?.clientY ?? bounds.top + canvas.clientHeight / 2;
+      const before = svg.getBoundingClientRect();
+      state.zoom = next;
+      applyZoom();
+      const after = svg.getBoundingClientRect();
+      canvas.scrollLeft += after.left + (clientX - before.left) * next / previous - clientX;
+      canvas.scrollTop += after.top + (clientY - before.top) * next / previous - clientY;
+    }
     const fit = () => { const svg = canvas.querySelector('svg'); if (!svg) return; state.zoom = Math.max(.05, Math.min(1, (canvas.clientWidth || 800) / Number(svg.dataset.width), (canvas.clientHeight || 600) / Number(svg.dataset.height))); applyZoom(); canvas.scrollTo?.(0, 0); };
     const centerSelected = () => { const selected = canvas.querySelector('[data-selected="true"]'); if (!selected) return; const nodeRect = selected.getBoundingClientRect(), canvasRect = canvas.getBoundingClientRect(); canvas.scrollTo?.({ left: canvas.scrollLeft + nodeRect.left + nodeRect.width / 2 - canvasRect.left - canvasRect.width / 2, top: canvas.scrollTop + nodeRect.top + nodeRect.height / 2 - canvasRect.top - canvasRect.height / 2 }); };
-    tools.append(button('Zoom out', () => { state.zoom = Math.max(.05, state.zoom / 1.25); applyZoom(); }),
-      button('Zoom in', () => { state.zoom = Math.min(3, state.zoom * 1.25); applyZoom(); }),
-      button('Fit', fit),
-      button('Center selected', () => { state.zoom = Math.max(1, state.zoom); applyZoom(); centerSelected(); }),
-      button('Return to course', () => window.lmsShell?.setView?.('course')), count, more);
+    tools.append(iconButton('Zoom in', () => zoomBy(1.25)),
+      iconButton('Zoom out', () => zoomBy(1 / 1.25)),
+      iconButton('Fit', fit),
+      iconButton('Center selected', () => { state.zoom = Math.max(1, state.zoom); applyZoom(); centerSelected(); }),
+      iconButton('Return to course', () => {
+        if (dialogId) document.getElementById(dialogId)?.close();
+        else window.lmsShell?.setView?.('course');
+      }), more);
+    canvas.addEventListener('wheel', event => {
+      const unit = event.deltaMode;
+      if (event.ctrlKey || !event.deltaY || !canvas.querySelector('svg')) return;
+      event.preventDefault();
+      const pixels = event.deltaY * (unit === 1 ? 16 : unit === 2 ? canvas.clientHeight : 1);
+      zoomBy(Math.exp(-Math.max(-200, Math.min(200, pixels)) * .0025), event);
+    }, { passive: false });
     const legend = element('div', 'kg-legend');
     for (const [kind, label] of [['topic', 'Topic'], ['atom', 'Atom'], ['selected', 'Selected'], ['prerequisite', 'Direct prerequisite'], ['dependent', 'Direct dependent'], ['complete', 'Complete'], ['prereq-edge', 'Prerequisites'], ['candidate-edge', 'Candidate prerequisites'], ['containment-edge', 'Containment']]) {
       const item = element('span', `kg-legend-${kind}`, tr(label)); legend.append(item);
     }
-    const layout = element('div', 'kg-layout'); layout.append(canvas, details);
+    const map = element('div', 'kg-map'); map.append(tools, canvas, legend);
+    const layout = element('div', 'kg-layout'); layout.append(map, details);
     const warning = element('p', 'kg-warning'); warning.setAttribute('role', 'status');
-    host.replaceChildren(toolbar, switches, tools, legend, warning, element('p', 'kg-note', tr('Drag to pan; use the controls to zoom.')), layout);
+    host.replaceChildren(toolbar, switches, warning, count, layout);
     let drag = null;
     canvas.addEventListener('pointerdown', event => { if (event.target.closest?.('[data-node-id]')) return; drag = { x: event.clientX, y: event.clientY, left: canvas.scrollLeft, top: canvas.scrollTop }; canvas.setPointerCapture?.(event.pointerId); });
     canvas.addEventListener('pointermove', event => { if (drag) { canvas.scrollLeft = drag.left - (event.clientX - drag.x); canvas.scrollTop = drag.top - (event.clientY - drag.y); } });
@@ -263,7 +341,7 @@
       svg.dataset.width = width; svg.dataset.height = height;
       const defs = svgElement('defs');
       for (const name of ['prereq', 'candidate', 'containment']) {
-        const marker = svgElement('marker', { id: `kg-arrow-${name}`, markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: 'auto', markerUnits: 'userSpaceOnUse' });
+        const marker = svgElement('marker', { id: `${hostId}-arrow-${name}`, markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: 'auto', markerUnits: 'userSpaceOnUse' });
         marker.append(svgElement('path', { d: 'M0,0 L8,4 L0,8 Z', class: `kg-arrow-${name}` })); defs.append(marker);
       }
       svg.append(defs);
@@ -286,7 +364,7 @@
         }
         for (const [sectionIndex, points] of sections.entries()) {
           if (points.length < 2) continue;
-          const path = svgElement('path', { d: points.map((point, pointIndex) => `${pointIndex ? 'L' : 'M'} ${point.x} ${point.y}`).join(' '), class: `kg-edge kg-edge-${kind}${state.selected && !(highlighted.has(edge.source) && highlighted.has(edge.target)) ? ' is-muted' : ''}`, ...(sectionIndex === sections.length - 1 ? { 'marker-end': `url(#kg-arrow-${kind})` } : {}) });
+          const path = svgElement('path', { d: points.map((point, pointIndex) => `${pointIndex ? 'L' : 'M'} ${point.x} ${point.y}`).join(' '), class: `kg-edge kg-edge-${kind}${state.selected && !(highlighted.has(edge.source) && highlighted.has(edge.target)) ? ' is-muted' : ''}`, ...(sectionIndex === sections.length - 1 ? { 'marker-end': `url(#${hostId}-arrow-${kind})` } : {}) });
           const title = svgElement('title'); title.textContent = `${edge.source} → ${edge.target}`; path.append(title); svg.append(path);
         }
       }
@@ -327,5 +405,8 @@
     draw();
   }
   document.addEventListener('uilanguagechange', () => { if (state.graph) render(); });
-  window.knowledgeGraph = { load, render };
-})();
+  return { load, render, reset };
+}
+
+window.knowledgeGraph = createKnowledgeGraphViewer('graph-content', 'graph-caption');
+window.learningGraph = createKnowledgeGraphViewer('learning-graph-content', 'learning-graph-caption', 'learning-graph-dialog');

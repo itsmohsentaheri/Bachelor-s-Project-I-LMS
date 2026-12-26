@@ -33,6 +33,7 @@ const PERSIAN_UI_STRINGS = {
   "New file upload": "بارگذاری فایل جدید",
   "Recent chats": "گفت‌وگوهای اخیر",
   "Delete chat: {title}": "حذف گفت‌وگو: {title}",
+  "Delete chat": "حذف گفت‌وگو",
   "Delete this chat from this browser? Uploaded files and course progress will be kept.": "این گفت‌وگو از این مرورگر حذف شود؟ فایل‌های بارگذاری‌شده و پیشرفت دوره حفظ می‌شوند.",
   "Wait for this chat’s current activity to finish before deleting it.": "پیش از حذف گفت‌وگو، منتظر بمانید فعالیت فعلی آن پایان یابد.",
   "Chats and messages are saved in this browser.": "گفت‌وگوها و پیام‌ها در همین مرورگر ذخیره می‌شوند.",
@@ -425,6 +426,9 @@ const PERSIAN_UI_STRINGS = {
   "Result file unavailable": "فایل نتیجه در دسترس نیست",
   "Source file unavailable": "فایل مبدا در دسترس نیست",
   "Download original": "دانلود نسخه اصلی",
+  "Download graph file": "دانلود فایل گراف",
+  "Download reading path": "دانلود مسیر مطالعه",
+  "No downloadable files for this course.": "فایل قابل دانلودی برای این دوره وجود ندارد.",
   "Download": "دانلود",
   "Download process log": "دانلود گزارش فرایند",
   "The saved original is missing from this browser.": "نسخه اصلی ذخیره‌شده در این مرورگر نیست.",
@@ -439,11 +443,17 @@ const PERSIAN_UI_STRINGS = {
   "I-LMS home": "خانه I-LMS",
   "My Learning": "یادگیری من",
   "Delete course: {title}": "حذف دوره: {title}",
+  "Delete course": "حذف دوره",
+  "Actions for {title}": "گزینه‌های {title}",
   "Delete": "حذف",
   "Wait for this course’s current activity to finish before deleting it.": "پیش از حذف دوره، منتظر بمانید فعالیت فعلی آن پایان یابد.",
-  "Permanently delete this course and all its chats, files, graph, and progress? This cannot be undone.": "این دوره و همه گفت‌وگوها، فایل‌ها، گراف و پیشرفت آن برای همیشه حذف شوند؟ این کار قابل بازگشت نیست.",
+  "Are you sure you want to delete this course? Its chats, files, graph, and progress will be permanently deleted.": "آیا مطمئنید که می‌خواهید این دوره را حذف کنید؟ گفت‌وگوها، فایل‌ها، گراف و پیشرفت آن برای همیشه حذف خواهند شد.",
   "Could not delete course.": "حذف دوره ممکن نشد.",
   "Could not delete course: {message}": "حذف دوره ممکن نشد: {message}",
+  "Pause": "توقف موقت",
+  "Resume": "ادامه",
+  "Set up": "تنظیم",
+  "File actions": "گزینه‌های فایل",
   "Explore": "کاوش",
   "Library": "کتابخانه",
   "Knowledge Graphs": "گراف‌های دانش",
@@ -499,9 +509,11 @@ const PERSIAN_UI_STRINGS = {
   "Continue learning": "ادامه یادگیری",
   "Pick up where you left off": "از همان‌جا که رها کردید ادامه دهید",
   "Recent courses": "دوره‌های اخیر",
+  "Recent files": "فایل‌های اخیر",
   "Your courses": "دوره‌های شما",
   "View all": "مشاهده همه",
   "Learning progress": "پیشرفت یادگیری",
+  "Recent course progress": "پیشرفت دوره‌های اخیر",
   "Conversations": "گفت‌وگوها",
   "Resources": "منابع",
   "No courses yet": "هنوز دوره‌ای نیست",
@@ -685,6 +697,15 @@ window.t = function translateUI(key, vars) {
   return interpolateUITemplate(value, vars);
 };
 
+window.normalizeSearchText = function normalizeSearchText(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase()
+    .replace(/\u064a|\u0649/g, '\u06cc')
+    .replace(/\u0643/g, '\u06a9')
+    .replace(/[\u064b-\u065f\u0670\u0640\u200c\u200d]/g, '')
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => String(digit.charCodeAt(0) & 15))
+    .trim();
+};
+
 function storedUILanguage() {
   try {
     const stored = localStorage.getItem(UI_LANGUAGE_STORAGE_KEY);
@@ -744,8 +765,8 @@ window.setUILanguage = function setUILanguage(language) {
   const changed = next !== window.uiLanguage;
   window.uiLanguage = next;
   try { localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, next); } catch (error) { /* ignore */ }
-  applyUILanguageChrome();
   if (changed) {
+    applyUILanguageChrome();
     document.dispatchEvent(new CustomEvent('uilanguagechange', { detail: { language: next } }));
   }
   return next;
@@ -762,7 +783,7 @@ window.setUITheme = function setUITheme(theme) {
 };
 
 (function initializeUIChrome() {
-  window.uiLanguage = storedUILanguage() || browserUILanguage();
+  const language = storedUILanguage() || browserUILanguage();
   let theme = null;
   try {
     const stored = localStorage.getItem(UI_THEME_STORAGE_KEY);
@@ -773,7 +794,7 @@ window.setUITheme = function setUITheme(theme) {
     theme = darkQuery && darkQuery.matches ? 'dark' : 'light';
   }
   window.setUITheme(theme);
-  window.setUILanguage(window.uiLanguage);
+  window.setUILanguage(language);
 
   const languageToggle = document.getElementById('language-toggle');
   if (languageToggle) languageToggle.addEventListener('click', () => {

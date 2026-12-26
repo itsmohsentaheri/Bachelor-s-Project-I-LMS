@@ -28,11 +28,16 @@ function setup() {
   return window;
 }
 
-test('deleting active and inactive chats updates the list and persisted state', () => {
+test('deleting chats from the actions menu updates the list and persisted state', () => {
   const window = setup();
+  const actions = window.document.querySelector('[aria-label="Actions for First"]');
+  assert.equal(actions.getAttribute('aria-expanded'), 'false');
+  actions.click();
+  assert.equal(actions.getAttribute('aria-expanded'), 'true');
   window.document.querySelector('[aria-label="Delete chat: First"]').click();
   assert.equal(window.currentChatId(), 'two');
   assert.deepEqual(JSON.parse(window.localStorage.getItem('chats')).map(chat => chat.id), ['two']);
+  window.document.querySelector('[aria-label="Actions for Second"]').click();
   window.document.querySelector('[aria-label="Delete chat: Second"]').click();
   assert.equal(window.currentChatId(), 'new');
   assert.deepEqual(JSON.parse(window.localStorage.getItem('chats')).map(chat => chat.id), ['new']);

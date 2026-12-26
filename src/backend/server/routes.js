@@ -2,7 +2,7 @@
 
 function createRequestHandler(dependencies) {
   const {
-    databaseStatus, deleteCourse, fileUrl, fs, jobs, json, maxUpload, processUpload,
+    databaseStatus, deleteCourse, fileUrl, fs, jobs, json, maxUpload, processUpload, pauseProcessor,
     project, publicFiles, readJson, root, runAgentRequest, runGraphImport,
     storedFile, types, validFileId
   } = dependencies;
@@ -155,6 +155,12 @@ function createRequestHandler(dependencies) {
         res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="${filename}"` });
         return res.end(content);
       } catch { return json(res, 404, { error: 'Quiz report is not ready.' }); }
+    }
+    if (url.pathname === '/api/process/pause') {
+      if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to pause processing.' });
+      const id = url.searchParams.get('id') || '';
+      if (!pauseProcessor?.(id)) return json(res, 409, { error: 'This job cannot be paused right now.' });
+      return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/process') {
       if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to process a PDF.' });

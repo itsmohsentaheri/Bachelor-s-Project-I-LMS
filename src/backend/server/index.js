@@ -45,9 +45,19 @@ const publicFiles = new Map([
   ['/scripts/course-rendering.js', path.join(frontend, 'scripts', 'course-rendering.js')],
   ['/scripts/assessments.js', path.join(frontend, 'scripts', 'assessments.js')],
   ['/scripts/app-events.js', path.join(frontend, 'scripts', 'app-events.js')],
-  ['/scripts/app-shell.js', path.join(frontend, 'scripts', 'app-shell.js')]
+  ['/scripts/app-shell.js', path.join(frontend, 'scripts', 'app-shell.js')],
+  ['/scripts/resource-discovery.js', path.join(frontend, 'scripts', 'resource-discovery.js')]
 ]);
 const jobs = new Map();
+const runningProcessors = new Map();
+
+function pauseProcessor(id) {
+  const processor = runningProcessors.get(id);
+  if (!processor || processor.pausing) return false;
+  processor.pausing = true;
+  processor.child.kill();
+  return true;
+}
 const maxJobHistory = 30;
 
 function updateJob(id, update) {
@@ -361,6 +371,7 @@ async function processUpload(req, res, url) {
     await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
     updateJob(jobId, {
       resumed: Boolean(canResume),
+      graphLogUrl: `/api/graph-log?id=${fingerprint}`,
       percent: canResume ? Math.max(5, Number(resumeState?.progress?.percent) || 5) : 5,
       stage: canResume ? (resumeState?.progress?.stage || 'Resuming previous run') : 'Starting processor',
       message: canResume ? `This file matches the previous upload. Resuming from ${resumeState?.progress?.stage || 'the last saved checkpoint'}.` : 'PDF received. Checking storage and starting the graph processor.'
@@ -369,6 +380,8 @@ async function processUpload(req, res, url) {
     const python = findPython();
     const result = await new Promise((resolve, reject) => {
       const child = spawn(python, [processor, input, output, '--kind', kind, '--name', name, '--mode', mode, '--source-name', fileName], { cwd: project, env, windowsHide: true });
+      const running = { child, pausing: false };
+      runningProcessors.set(jobId, running);
       let stderr = '';
       let stdout = '';
       child.stdout.setEncoding('utf8');
@@ -396,6 +409,7 @@ async function processUpload(req, res, url) {
       const timer = setTimeout(() => child.kill(), 45 * 60 * 1000);
       child.on('error', error => { clearTimeout(timer); reject(Object.assign(error, { processorCommand: python })); });
       child.on('close', code => {
+        runningProcessors.delete(jobId);
         clearTimeout(timer);
         if (stdoutBuffer.trim()) {
           try {
@@ -403,9 +417,13 @@ async function processUpload(req, res, url) {
             if (event.event === 'progress') updateJob(jobId, { stage: event.stage, percent: Math.max(5, Math.min(100, Math.round(event.percent))), message: event.message || event.stage });
           } catch { /* ignore non-JSON output */ }
         }
-        resolve({ code, stderr, stdout });
+        resolve({ code, stderr, stdout, paused: running.pausing });
       });
     });
+    if (result.paused) {
+      updateJob(jobId, { status: 'paused', stage: 'Paused', message: 'Paused. Resume from the last saved checkpoint.' });
+      return json(res, 409, { paused: true, error: 'Paused. Resume from the last saved checkpoint.' });
+    }
     if (result.code !== 0) {
       const message = result.stderr.trim();
       console.error('Course processing failed:', [result.stdout.trim(), message].filter(Boolean).join('\n'));
@@ -461,7 +479,7 @@ async function processUpload(req, res, url) {
 
 const { createRequestHandler } = require('./routes');
 const server = http.createServer(createRequestHandler({
-  databaseStatus, fileUrl, fs, jobs, json, maxUpload, processUpload,
+  databaseStatus, fileUrl, fs, jobs, json, maxUpload, processUpload, pauseProcessor,
   project, publicFiles, readJson, root, runAgentRequest, runGraphImport,
   deleteCourse: payload => runAgentRequest(payload, 'delete_course.py'),
   storedFile, types, validFileId

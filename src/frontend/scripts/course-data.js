@@ -108,6 +108,14 @@ async function roadmapRequest(action, extra = {}, chat = activeChat()) {
 function rememberRoadmap(chat, result) {
   if (!chat?.documentId || !result) return;
   roadmapCache.set(roadmapKey(chat), result);
+  if (result.document_id === chat.documentId && Array.isArray(result.atoms)) {
+    const snapshot = { documentId: chat.documentId, done: result.atoms.filter(atom => atom.status === 'complete').length, total: result.atoms.length };
+    const previous = chat.courseCompletion;
+    if (previous?.documentId !== snapshot.documentId || previous.done !== snapshot.done || previous.total !== snapshot.total) {
+      chat.courseCompletion = snapshot;
+      saveWorkspace();
+    }
+  }
   if (activeChatId === chat.id && activeChat()?.documentId === chat.documentId) roadmap = result;
   window.lmsShell?.refreshCourseChrome?.();
 }

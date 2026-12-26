@@ -10,7 +10,7 @@ const { randomUUID } = require('node:crypto');
 const { createRequestHandler } = require('../routes');
 
 const project = path.resolve(__dirname, '../../../..');
-const python = path.join(project, '.venv/bin/python');
+const python = path.join(project, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const fixture = path.join(__dirname, 'language_agent_fixture.py');
 const frontend = fs.readFileSync(path.join(project, 'src/frontend/scripts/course-data.js'), 'utf8');
 

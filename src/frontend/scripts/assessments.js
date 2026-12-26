@@ -181,7 +181,6 @@ for (const eventName of ['dragleave', 'drop']) uploadBox.addEventListener(eventN
 uploadBox.addEventListener('drop', event => addFiles(Array.from(event.dataTransfer.files || [])));
 processButton.addEventListener('click', async () => {
   if (!selected || selected.sourceUnavailable || processButton.disabled) return;
-  window.lmsShell?.hideCreationResult?.();
   const item = selected;
   const processingChatId = activeChatId;
   const name = courseName.value.trim();
@@ -228,6 +227,7 @@ processButton.addEventListener('click', async () => {
   const jobId = window.crypto?.randomUUID
     ? window.crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  item.jobId = jobId;
   showProgress({ stage: 'Uploading PDF', percent: 0, message: 'Sending the PDF to the server.' });
   notice.textContent = window.t('Processing has started. Progress and the current stage are shown below.');
   renderFiles();
@@ -247,7 +247,13 @@ processButton.addEventListener('click', async () => {
       request.setRequestHeader('X-Job-Id', jobId);
       request.setRequestHeader('X-Chat-Id', processingChatId);
       request.upload.addEventListener('progress', event => {
-        if (event.lengthComputable && activeChatId === processingChatId) showProgress({ stage: 'Uploading PDF', percent: 5 * event.loaded / event.total, message: window.t('Uploading PDF: {loaded} of {total}.', { loaded: formatSize(event.loaded), total: formatSize(event.total) }) });
+        if (!event.lengthComputable || processingChat.progress?.stage !== 'Uploading PDF') return;
+        processingChat.progress = {
+          stage: 'Uploading PDF', percent: 5 * event.loaded / event.total,
+          message: 'Uploading PDF: {loaded} of {total}.',
+          messageVars: { loaded: formatSize(event.loaded), total: formatSize(event.total) }
+        };
+        if (activeChatId === processingChatId) showProgress(processingChat.progress);
       });
       request.addEventListener('load', async () => {
         if (request.status >= 200 && request.status < 300) {
@@ -256,7 +262,9 @@ processButton.addEventListener('click', async () => {
         }
         let body = {};
         try { body = JSON.parse(await request.response.text()); } catch { /* use status fallback */ }
-        reject(new Error(body.error || window.t('Processing failed ({status}).', { status: request.status })));
+        const error = new Error(body.error || window.t('Processing failed ({status}).', { status: request.status }));
+        error.paused = body.paused;
+        reject(error);
       });
       request.addEventListener('error', () => reject(new Error(window.t('The server connection was lost while processing the PDF.'))));
       request.addEventListener('abort', () => reject(new Error(window.t('PDF processing was cancelled.'))));
@@ -286,12 +294,12 @@ processButton.addEventListener('click', async () => {
     }
     saveWorkspace();
     const doneMessage = mode === 'linear'
-      ? window.t('Linear course ready. Start teaching from the roadmap.')
-      : window.t('Graph saved to Neo4j and CSV is ready.');
-    processingChat.progress = { stage: 'Complete', percent: 100, message: doneMessage };
+      ? 'Linear course ready. Start teaching from the roadmap.'
+      : 'Graph saved to Neo4j and CSV is ready.';
+    processingChat.progress = { ...processingChat.progress, stage: 'Complete', percent: 100, message: doneMessage, messageVars: undefined };
     saveWorkspace();
     if (activeChatId === processingChatId) {
-      showProgress({ stage: 'Complete', percent: 100, message: doneMessage });
+      showProgress(processingChat.progress);
       notice.textContent = mode === 'linear'
         ? window.t('Linear course ready. Download the reading path CSV from the file list, then follow the roadmap.')
         : window.t('Graph stored in Neo4j. Download the CSV from the file list.');
@@ -300,16 +308,17 @@ processButton.addEventListener('click', async () => {
     void setupCourseWindow(processingChat);
     window.lmsShell?.onCourseCreated?.(processingChat);
   } catch (error) {
-    item.state = 'Failed';
-    errorNotification(error.message);
-    processingChat.progress = { stage: 'Failed', percent: 0, message: error.message };
+    item.state = error.paused ? 'Paused' : 'Failed';
+    if (!error.paused) errorNotification(error.message);
+    processingChat.progress = { ...processingChat.progress, stage: error.paused ? 'Paused' : 'Failed', percent: processingChat.progress?.percent || 0, message: error.message, messageVars: undefined };
     saveWorkspace();
     if (activeChatId === processingChatId) {
-      progressStage.textContent = window.t('Failed');
+      progressStage.textContent = window.t(error.paused ? 'Paused' : 'Failed');
       progressMessage.textContent = window.t(error.message);
       notice.textContent = window.t(error.message);
     }
   } finally {
+    delete item.jobId;
     keepWatching = false;
     await progressWatcher;
     if (activeChatId === processingChatId) updateProcessButton();

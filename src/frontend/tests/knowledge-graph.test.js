@@ -50,6 +50,82 @@ test('renders stored edge types and direction, selection and progress', async ()
   assert.match(doc.querySelector('.kg-details').textContent, /Mastery: Mastered/);
 });
 
+test('graph toolbar uses named icons and the wheel zooms in both directions', async () => {
+  const window = await setup();
+  const canvas = window.document.querySelector('.kg-canvas');
+  const zoomIn = canvas.previousElementSibling.querySelector('[aria-label="Zoom in"]');
+  assert.equal(zoomIn.textContent, '');
+  assert.equal(zoomIn.title, 'Zoom in');
+  assert.ok(zoomIn.querySelector('svg'));
+  const svg = canvas.querySelector('svg');
+  const width = () => parseFloat(svg.style.width);
+  const original = width();
+  const wheel = deltaY => {
+    const event = new window.WheelEvent('wheel', { deltaY, cancelable: true, clientX: 40, clientY: 40 });
+    canvas.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+  };
+  wheel(-100);
+  assert.ok(width() > original);
+  wheel(100);
+  assert.ok(Math.abs(width() - original) < 0.01);
+  window.close();
+});
+
+test('Learning opens a popup with only the current chat’s documents', async () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const { window } = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/#/course' });
+  const { document } = window;
+  const primary = 'a'.repeat(64), lecture = 'b'.repeat(64), unrelated = 'c'.repeat(64);
+  const chatId = 'test-chat';
+  const upload = (owner, documentId, name) => ({
+    chatId: owner, file: { name, size: 100 }, state: 'Ready to download', result: { documentId, name: 'graph.csv' }
+  });
+  window.localStorage.setItem('lms-workspace', JSON.stringify({
+    chats: [{ id: chatId, documentId: primary, title: 'Test course', messages: [] }],
+    documents: [{ id: primary, name: 'Textbook' }, { id: lecture, name: 'Lecture' }, { id: unrelated, name: 'Other course' }],
+    uploads: [upload(chatId, primary, 'book.pdf'), upload('another-chat', unrelated, 'other.pdf')]
+  }));
+  const requests = [];
+  window.fetch = async (url, options) => {
+    const body = options?.body ? JSON.parse(options.body) : {};
+    if (body.action === 'graph_view') requests.push(body);
+    return { ok: false, json: async () => ({ error: 'Test response' }) };
+  };
+  const dialog = document.getElementById('learning-graph-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new window.Event('close')); };
+  const scripts = [...html.matchAll(/<script src="\/([^"?]+)(?:\?[^"]*)?"><\/script>/g)]
+    .map(match => match[1]).filter(name => !name.includes('elk-api'));
+  window.eval(scripts.map(name => fs.readFileSync(path.join(root, name), 'utf8')).join('\n;') +
+    '\n;window.addTestUpload = item => uploads.push(item);');
+  await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+
+  document.getElementById('graph-toggle').click();
+  const select = document.getElementById('learning-graph-document');
+  assert.equal(dialog.open, true);
+  assert.equal(window.lmsShell.getView(), 'course');
+  assert.equal(select.hidden, true);
+  assert.deepEqual(Array.from(select.options, option => option.value), [primary]);
+
+  dialog.close();
+  window.addTestUpload(upload(chatId, lecture, 'lecture.pdf'));
+  document.getElementById('outline-open-graph').click();
+  assert.equal(select.hidden, false);
+  assert.deepEqual(Array.from(select.options, option => option.value), [primary, lecture]);
+  select.value = lecture;
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(window.lmsShell.getView(), 'course');
+  assert.deepEqual(requests.map(request => [request.chat_id, request.document_id]), [
+    [chatId, primary], [chatId, primary], [chatId, lecture]
+  ]);
+  assert.equal(JSON.parse(window.localStorage.getItem('lms-workspace')).chats[0].documentId, primary);
+  dialog.close();
+  await Promise.resolve();
+  window.close();
+});
+
 test('search, type and status filters and RTL labels work', async () => {
   const window = await setup(fixture, 'fa');
   const doc = window.document;
@@ -93,7 +169,7 @@ test('large and malformed graphs are bounded and handled', async () => {
   const window = await setup({ nodes: [...nodes, null, {}], edges: [{ source: 'missing', target: '1', type: 'PREREQUISITE_OF' }] });
   assert.equal(window.document.querySelectorAll('[data-node-id]').length, 80);
   assert.equal(window.document.querySelectorAll('.kg-edge').length, 0);
-  [...window.document.querySelectorAll('button')].find(button => button.textContent === 'Show more').click();
+  window.document.querySelector('button[aria-label="Show more"]').click();
   await settled();
   assert.equal(window.document.querySelectorAll('[data-node-id]').length, 160);
   const broken = await setup({ nodes: null, edges: [] });

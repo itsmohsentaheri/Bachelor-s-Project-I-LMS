@@ -57,3 +57,15 @@ test('keeps workspace entries when backend deletion fails', async () => {
   assert.match(window.lastError, /storage failed/);
   assert.equal(window.document.getElementById('delete').disabled, false);
 });
+
+test('canceling confirmation does not send a deletion request', async () => {
+  const window = setup();
+  window.confirm = message => {
+    assert.match(message, /Are you sure you want to delete this course/);
+    return false;
+  };
+  await window.removeCourse();
+  assert.equal(window.request, undefined);
+  assert.equal(window.state().chats.length, 2);
+  assert.equal(window.state().uploads.length, 1);
+});
