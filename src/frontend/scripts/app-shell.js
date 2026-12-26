@@ -199,6 +199,16 @@ function shellUpdateNav(view) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
+  const workspaceNav = document.getElementById('workspace-navigation');
+  if (workspaceNav) workspaceNav.hidden = !['course', 'chat', 'graph', 'library'].includes(view);
+  for (const [id, target] of Object.entries({ 'help-toggle': 'chat', 'roadmap-toggle': 'course', 'graph-toggle': 'graph', 'files-toggle': 'library' })) {
+    const button = document.getElementById(id);
+    if (!button) continue;
+    const active = view === target;
+    button.classList.toggle('primary', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
 }
 
 function shellUpdateHeading(view) {
@@ -578,6 +588,8 @@ function shellUpdateContextPanel() {
   const showable = view === 'course' || view === 'chat' || view === 'graph';
   if (toggle) toggle.hidden = !showable;
   if (!showable) {
+    const outline = document.getElementById('roadmap-toggle');
+    if (outline) outline.setAttribute('aria-expanded', 'false');
     panel.hidden = true;
     if (backdrop) backdrop.hidden = true;
     return;
@@ -586,6 +598,8 @@ function shellUpdateContextPanel() {
     ? Boolean(shellState.mobileContextOpen)
     : Boolean(shellState.contextOpen);
   panel.hidden = !open;
+  const outline = document.getElementById('roadmap-toggle');
+  if (outline) outline.setAttribute('aria-expanded', String(view === 'course' && open));
   if (toggle) toggle.setAttribute('aria-expanded', String(open));
   if (backdrop) backdrop.hidden = !(open && shellIsMobile());
   const title = document.getElementById('context-title');
@@ -620,6 +634,16 @@ function shellToggleContext() {
   } else {
     shellState.contextOpen = !shellState.contextOpen;
     shellWriteStorage(SHELL_STORAGE.context, shellState.contextOpen ? '1' : '0');
+  }
+  shellUpdateContextPanel();
+}
+
+function shellOpenOutline() {
+  if (shellState.view !== 'course') shellOpenMyLearning();
+  if (shellIsMobile()) shellState.mobileContextOpen = true;
+  else {
+    shellState.contextOpen = true;
+    shellWriteStorage(SHELL_STORAGE.context, '1');
   }
   shellUpdateContextPanel();
 }
@@ -1168,6 +1192,7 @@ window.lmsShell = {
   openGraph: shellOpenGraph,
   toggleSidebar: shellToggleSidebar,
   toggleContext: shellToggleContext,
+  openOutline: shellOpenOutline,
   closeContext: shellCloseContext,
   onActiveChatChanged: shellOnActiveChatChanged,
   refreshCourseChrome: shellRefreshCourseChrome,

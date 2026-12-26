@@ -226,7 +226,8 @@ function renderAtomNavigator() {
       button.type = 'button';
       button.className = `atom-stop${atom.status === 'complete' ? ' complete' : ''}`;
       button.textContent = `${index + 1}. ${atom.title}`;
-      button.title = atom.objective || atom.title;
+      button.dir = 'auto';
+      button.title = atom.objective ? `${atom.title} — ${atom.objective}` : atom.title;
       button.setAttribute('aria-current', 'false');
       button.disabled = courseBusy || atom.locked;
       button.addEventListener('click', () => selectAtom(atom.node_id));
@@ -245,7 +246,8 @@ function renderAtomNavigator() {
     button.type = 'button';
     button.className = `atom-stop${index === currentIndex ? ' current' : ''}${atom.status === 'complete' ? ' complete' : ''}`;
     button.textContent = `${index + 1}. ${atom.title}`;
-    button.title = atom.objective || atom.title;
+    button.dir = 'auto';
+    button.title = atom.objective ? `${atom.title} — ${atom.objective}` : atom.title;
     button.setAttribute('aria-current', index === currentIndex ? 'step' : 'false');
     button.disabled = courseBusy || atom.locked;
     button.addEventListener('click', () => selectAtom(atom.node_id));

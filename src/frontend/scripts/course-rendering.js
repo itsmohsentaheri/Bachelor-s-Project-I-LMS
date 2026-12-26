@@ -785,10 +785,12 @@ function renderUnitCourse(atom, chapter, unit) {
     card.append(tutor);
   } else {
     renderLesson(card, unit.lesson);
+    const languageLabel = document.createElement('label'); languageLabel.className = 'teaching-language';
+    const languageLabelText = document.createElement('span'); languageLabelText.textContent = window.t('Teaching language');
     const language = document.createElement('select');
     for (const [value, label] of [['en', window.t('English')], ['fa', window.t('Persian')]]) { const option = document.createElement('option'); option.value = value; option.textContent = label; language.append(option); }
     if (['fa', 'en'].includes(unit.lesson?.teaching_language)) language.value = unit.lesson.teaching_language;
-    language.setAttribute('aria-label', window.t('Teaching language')); card.append(language);
+    language.setAttribute('aria-label', window.t('Teaching language')); languageLabel.append(languageLabelText, language); card.append(languageLabel);
     card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: language.value }), true));
     appendCourseActionError(card, ['interactive_start']);
   }

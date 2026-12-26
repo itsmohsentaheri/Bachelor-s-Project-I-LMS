@@ -848,6 +848,18 @@ svg { max-width: 100%; }
   gap: 10px;
 }
 
+.workspace-navigation {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px var(--canvas-pad);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.workspace-navigation[hidden] { display: none; }
+
 .status {
   display: inline-flex;
   align-items: center;
@@ -1567,12 +1579,14 @@ svg { max-width: 100%; }
 }
 
 .atom-navigator .atom-stop {
+  display: block;
   padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text-secondary);
   font-size: var(--text-xs);
+  text-align: start;
 }
 
 .atom-navigator .atom-stop:hover {
@@ -2187,6 +2201,33 @@ code.inline-code {
   margin: 6px 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
+}
+
+.teaching-language {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.teaching-language select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.teaching-language select:hover {
+  border-color: var(--text-faint);
+  background: var(--surface-hover);
 }
 
 .depth-badge {

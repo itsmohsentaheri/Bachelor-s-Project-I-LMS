@@ -131,21 +131,16 @@ async function loadGraph(showErrors = true, selectedNodeId = null) {
   return window.knowledgeGraph.load(showErrors, selectedNodeId);
 }
 
-document.getElementById('files-toggle').addEventListener('click', event => {
-  event.currentTarget.setAttribute('aria-expanded', 'true');
+document.getElementById('files-toggle').addEventListener('click', () => {
   window.lmsShell?.openLibrary?.();
 });
-document.getElementById('graph-toggle').addEventListener('click', event => {
-  event.currentTarget.setAttribute('aria-expanded', 'true');
-  if (activeChat()?.documentId) loadGraph(true);
+document.getElementById('graph-toggle').addEventListener('click', () => {
   window.lmsShell?.openGraph?.();
 });
 document.getElementById('outline-open-graph').addEventListener('click', () => window.lmsShell?.openGraph?.());
-document.getElementById('roadmap-toggle').addEventListener('click', event => {
-  event.currentTarget.setAttribute('aria-expanded', 'true');
+document.getElementById('roadmap-toggle').addEventListener('click', () => {
   if (roadmap) renderRoadmap();
   else renderRoadmapPreview();
   scheduleOutline(activeChat());
-  if (window.lmsShell?.getView?.() !== 'course') window.lmsShell?.setView?.('course');
-  window.lmsShell?.toggleContext?.();
+  window.lmsShell?.openOutline?.();
 });
