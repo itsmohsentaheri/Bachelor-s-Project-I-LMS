@@ -1416,6 +1416,16 @@ svg { max-width: 100%; }
   font-variant-numeric: tabular-nums;
 }
 
+.resource-discovery-action { display: flex; justify-content: flex-end; }
+.resource-dialog { width: min(680px, calc(100% - 32px)); max-height: 85vh; overflow: auto; padding: 24px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); }
+.resource-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.resource-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.resource-dialog-header h2 { margin: 0; }
+.resource-discovery-privacy, .resource-detail { color: var(--text-muted); font-size: var(--text-sm); }
+.resource-list { display: grid; gap: 12px; padding: 0; list-style: none; }
+.resource-list li { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; overflow-wrap: anywhere; }
+.resource-list p { margin: 6px 0 0; }
+
 .course-notifications { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .course-notifications:empty { display: none; }
 

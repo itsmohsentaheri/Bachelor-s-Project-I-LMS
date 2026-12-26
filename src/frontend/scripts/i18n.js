@@ -9,6 +9,18 @@ const UI_LANGUAGE_STORAGE_KEY = 'lms-ui-language';
 const UI_THEME_STORAGE_KEY = 'lms-ui-theme';
 
 const PERSIAN_UI_STRINGS = {
+  "Explore related resources": "منابع مرتبط را پیدا کنید",
+  "Discover books and articles related to your course, including ideas for further study.": "کتاب‌ها و مقاله‌های مرتبط با دوره و ایده‌هایی برای ادامه یادگیری را پیدا کنید.",
+  "Course and topic titles are used to search public catalogs.": "عنوان دوره و موضوعات آن برای جست‌وجو در فهرست‌های عمومی استفاده می‌شوند.",
+  "Search again": "جست‌وجوی دوباره",
+  "Searching for resources…": "در حال جست‌وجوی منابع…",
+  "No resources were found. Try again later.": "منبعی پیدا نشد. بعداً دوباره تلاش کنید.",
+  "The agent overview is unavailable; these are the public search results.": "توضیح دستیار در دسترس نیست؛ این‌ها نتایج جست‌وجوی عمومی هستند.",
+  "Could not search for resources. Please try again.": "جست‌وجوی منابع انجام نشد. دوباره تلاش کنید.",
+  "Book": "کتاب",
+  "Article": "مقاله",
+  "Similar level": "سطح مشابه",
+  "More advanced": "پیشرفته‌تر",
   // ── App shell ─────────────────────────────────────────────────────────────
   "I-LMS · AI Learning Platform": "I-LMS · پلتفرم یادگیری هوشمند",
   "AI Learning Workspace": "فضای یادگیری هوشمند",

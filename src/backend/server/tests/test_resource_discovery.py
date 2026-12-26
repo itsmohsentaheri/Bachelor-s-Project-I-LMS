@@ -1,0 +1,60 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / 'src' / 'backend' / 'server'))
+sys.path.insert(0, str(ROOT / 'src' / 'agent'))
+sys.path.insert(0, str(ROOT / 'src' / 'agent' / 'gen_graph'))
+
+import resource_discovery
+
+
+def test_discovery_uses_real_results_and_persian_summary(monkeypatch):
+    prompts = []
+    def complete(system, user, limit):
+        prompts.append(json.loads(user))
+        if len(prompts) == 1:
+            return '{"search_query":"calculus"}'
+        return json.dumps({'summary': 'منابعی برای یادگیری بیشتر', 'recommendations': [
+            {'id': 'book-1', 'level': 'next', 'reason': 'برای مطالعه پیشرفته'},
+            {'id': 'invented', 'level': 'same', 'reason': 'ignored'},
+        ]}, ensure_ascii=False)
+
+    def search(url, params):
+        assert params.get('q', params.get('srsearch')) == 'calculus'
+        if 'openlibrary' in url:
+            return {'docs': [{'key': '/works/OL123W', 'title': 'Calculus', 'author_name': ['An author']},
+                             {'key': '//evil.test', 'title': 'Invalid'}]}
+        return {'query': {'search': [{'title': 'Derivative', 'snippet': '<span>Rate</span> of change'}]}}
+
+    monkeypatch.setattr(resource_discovery, '_complete', complete)
+    monkeypatch.setattr(resource_discovery, '_search', search)
+    result = resource_discovery.discover({'course': 'حساب دیفرانسیل', 'topics': [{'title': 'مشتق', 'content': 'private text'}]})
+    assert result['summary'] == 'منابعی برای یادگیری بیشتر'
+    assert len(result['sources']) == 2
+    assert result['sources'][0]['url'] == 'https://openlibrary.org/works/OL123W'
+    assert result['sources'][0]['level'] == 'next'
+    assert result['sources'][1]['detail'] == 'Rate of change'
+    assert 'private text' not in json.dumps(prompts, ensure_ascii=False)
+
+
+def test_discovery_reports_search_failure(monkeypatch):
+    def fail(*args, **kwargs):
+        raise OSError('offline')
+    monkeypatch.setattr(resource_discovery, '_complete', fail)
+    monkeypatch.setattr(resource_discovery, '_search', fail)
+    with pytest.raises(RuntimeError, match='unavailable'):
+        resource_discovery.discover({'course': 'Calculus', 'topics': []})
+
+
+def test_discovery_keeps_results_when_agent_fails(monkeypatch):
+    def fail(*args, **kwargs):
+        raise ValueError('model unavailable')
+    monkeypatch.setattr(resource_discovery, '_complete', fail)
+    monkeypatch.setattr(resource_discovery, '_search', lambda url, params: {'docs': [{'key': '/works/OL42W', 'title': 'A book'}]} if 'openlibrary' in url else {})
+    result = resource_discovery.discover({'course': 'Math', 'topics': []})
+    assert result['summary'] == ''
+    assert result['sources'][0]['title'] == 'A book'

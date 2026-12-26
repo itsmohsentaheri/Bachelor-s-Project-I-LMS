@@ -261,6 +261,7 @@
                   </header>
 
                   <div id="course-progress-strip" class="course-progress-strip" hidden></div>
+                  <div class="resource-discovery-action"><button id="resource-discovery-open" class="btn" type="button" data-i18n="Explore related resources">Explore related resources</button></div>
                   <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications" data-i18n-aria-label="Course setup notifications"></ol>
 
                   <section id="learning-start" class="learning-start" hidden aria-labelledby="knowledge-question">
@@ -505,6 +506,16 @@
         </div>
       </div>
     </div>
+    <dialog id="resource-discovery-dialog" class="resource-dialog" aria-labelledby="resource-discovery-title">
+      <div class="resource-dialog-header">
+        <h2 id="resource-discovery-title" data-i18n="Explore related resources">Explore related resources</h2>
+        <button id="resource-discovery-close" class="btn" type="button" data-i18n="Close">Close</button>
+      </div>
+      <p data-i18n="Discover books and articles related to your course, including ideas for further study.">Discover books and articles related to your course, including ideas for further study.</p>
+      <p class="resource-discovery-privacy" data-i18n="Course and topic titles are used to search public catalogs.">Course and topic titles are used to search public catalogs.</p>
+      <div id="resource-discovery-results" aria-live="polite"></div>
+      <button id="resource-discovery-retry" class="btn" type="button" data-i18n="Search again">Search again</button>
+    </dialog>
     <script src="/scripts/i18n.js"></script>
     <script src="/scripts/workspace-state.js"></script>
     <script src="/scripts/course-data.js"></script>
@@ -519,5 +530,6 @@
     <script src="/scripts/assessments.js"></script>
     <script src="/scripts/chat-and-uploads.js?v=20261222-redesign"></script>
     <script src="/scripts/app-shell.js?v=20261224-course-delete"></script>
+    <script src="/scripts/resource-discovery.js"></script>
   </body>
 </html>

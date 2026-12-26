@@ -69,7 +69,7 @@ def _main() -> None:
         set_teaching_language(request["language"])
     document_id = request.get("document_id")
     action = request.get('action')
-    graph_read = action in ('outline', 'graph', 'graph_view', 'roadmap', 'skip_opening',
+    graph_read = action in ('outline', 'graph', 'graph_view', 'roadmap', 'discover_resources', 'skip_opening',
                             'onboarding_start', 'onboarding_reply', 'onboarding_build', 'placement_start', 'placement_submit', 'placement_nodes_start', 'placement_nodes_submit')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
     os.environ["LMS_EVENT_DOCUMENT_ID"] = document_id
@@ -106,6 +106,14 @@ def _main() -> None:
 
 def _dispatch(request, authorized, document_id):
     action = request.get("action")
+    if action == 'discover_resources':
+        chat_id = request.get('chat_id')
+        if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
+            raise ValueError('A valid chat id is required for resource discovery.')
+        from resource_discovery import discover
+        result = discover(load_outline(document_id, chat_id))
+        print(json.dumps({'ok': True, **result}, ensure_ascii=False))
+        return
     if action == 'outline':
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
