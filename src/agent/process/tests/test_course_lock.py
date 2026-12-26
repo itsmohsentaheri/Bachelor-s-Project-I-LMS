@@ -1,7 +1,5 @@
 import json
 import multiprocessing
-import os
-import signal
 import time
 
 from process.stages.course_lock import course_lock
@@ -36,7 +34,7 @@ def interrupted_write(path, entered):
 
 
 def test_separate_processes_serialize_course_updates(tmp_path):
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("spawn")
     path = tmp_path / "course.json"
     path.write_text('{"count": 0}')
     start, results = ctx.Event(), ctx.Queue()
@@ -52,7 +50,7 @@ def test_separate_processes_serialize_course_updates(tmp_path):
 
 
 def test_different_courses_do_not_block_each_other(tmp_path):
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("spawn")
     first, second = tmp_path / "one/course.json", tmp_path / "two/course.json"
     entered, release, other_entered = ctx.Event(), ctx.Event(), ctx.Event()
     worker = ctx.Process(target=hold, args=(first, entered, release))
@@ -71,7 +69,7 @@ def test_different_courses_do_not_block_each_other(tmp_path):
 
 
 def test_termination_during_write_preserves_file_and_releases_lock(tmp_path):
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("spawn")
     path = tmp_path / "course.json"
     path.write_text('{"count": 1}')
     entered = ctx.Event()
@@ -79,7 +77,7 @@ def test_termination_during_write_preserves_file_and_releases_lock(tmp_path):
     worker.start()
     try:
         assert entered.wait(3)
-        os.kill(worker.pid, signal.SIGKILL)
+        worker.kill()
         worker.join(5)
         assert json.loads(path.read_text()) == {"count": 1}
         with course_lock(path):
