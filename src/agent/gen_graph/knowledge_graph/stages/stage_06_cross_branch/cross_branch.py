@@ -36,7 +36,7 @@ from .cross_branch_prompts import (
 )
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import CrossBranchPairVerdict
-from knowledge_graph.paths import CACHE_DIR, CROSS_EDGES_PATH
+from knowledge_graph.paths import CACHE_DIR, CROSS_EDGES_PATH, atomic_write_text
 
 CONFIDENCE_THRESHOLD = 0.7
 TOP_K = 8  # similar candidates per atom from other roots
@@ -154,8 +154,8 @@ def judge_pair(atom_a: dict, atom_b: dict, generate=None) -> CrossBranchPairVerd
         generate=generate,
     )
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    key.write_text(out.model_dump_json(indent=2), encoding="utf-8")
+    # Atomic write: pair verdicts are judged from worker threads.
+    atomic_write_text(key, out.model_dump_json(indent=2))
     return out
 
 
@@ -187,7 +187,7 @@ def verdicts_to_edges(atom_a: dict, atom_b: dict, verdict: CrossBranchPairVerdic
     return edges
 
 
-# ----------------------------- reporting -----------------------------
+# ----------------------------- reporting ----------------n-----------------------------
 
 def confidence_histogram(verdicts: dict[tuple[str, str], CrossBranchPairVerdict]) -> dict[str, int]:
     """Distribution of every directional confidence, so the 0.7 threshold can
@@ -231,11 +231,13 @@ def run(
     atoms_path=None,
     edges_path: Path = CROSS_EDGES_PATH,
     top_k: int = TOP_K,
+    progress_callback=None,
 ) -> tuple[list[dict], dict[str, int]]:
     """Compute cross-branch edges for all atoms in the checkpointed catalog.
 
     Safe to interrupt: every LLM call is cached and edges are saved after every
-    25 judged pairs. Returns (edges, confidence_histogram).
+    25 judged pairs. ``progress_callback(done, total)`` (optional) reports
+    progress at the same checkpoints. Returns (edges, confidence_histogram).
     """
     from knowledge_graph.stages.stage_05_metadata.atom_meta import ATOMS_PATH
 
@@ -276,6 +278,8 @@ def run(
             record((a_id, b_id), judge_pair(by_id[a_id], by_id[b_id], generate=generate))
             if i % 25 == 0 or i == len(pairs):
                 save_cross_edges(edges, edges_path)
+                if progress_callback:
+                    progress_callback(i, len(pairs))
                 print(f"= judged {i}/{len(pairs)} pairs, {len(edges)} edges kept so far")
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -287,6 +291,8 @@ def run(
                 record(futures[future], future.result())
                 if i % 25 == 0 or i == len(pairs):
                     save_cross_edges(edges, edges_path)
+                    if progress_callback:
+                        progress_callback(i, len(pairs))
                     print(f"= judged {i}/{len(pairs)} pairs, {len(edges)} edges kept so far")
 
     hist = confidence_histogram(verdicts)

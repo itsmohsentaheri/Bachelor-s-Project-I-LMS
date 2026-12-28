@@ -46,7 +46,7 @@ from .atom_meta_prompts import ATOM_META_SYSTEM, build_atom_meta_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import AtomMetadata
 
-from knowledge_graph.paths import ATOMS_PATH, CACHE_DIR
+from knowledge_graph.paths import ATOMS_PATH, CACHE_DIR, atomic_write_text
 
 
 def _worker_count() -> int:
@@ -71,9 +71,14 @@ def _cache_key(atom: dict, chunks: list[dict]) -> Path:
     return CACHE_DIR / f"atommeta_{h}.json"
 
 
-def _select_chunks(atom: dict, fetch, retrieve, fetch_by_ids) -> list[dict]:
+def _select_chunks(atom: dict, fetch, retrieve, fetch_by_ids,
+                   query_vector: list[float] | None = None) -> list[dict]:
     if retrieve is not None:
-        chunks = retrieve(atom) or []
+        try:
+            chunks = retrieve(atom, query_vector) or []
+        except TypeError:
+            # retrieve callables without the query_vector parameter still work.
+            chunks = retrieve(atom) or []
     else:
         chunks = (fetch or fetch_chunks)(build_atom_query(atom)) or []
     if fetch_by_ids is not None:
@@ -112,18 +117,23 @@ def _sort_by_document_order(chunks: list[dict]) -> list[dict]:
 def atom_meta(atom: dict, generate=None, fetch=None, *, retrieve=None,
               fetch_by_ids=None, document_id: str | None = None,
               corpus_chunks: list[dict] | None = None,
-              semantic_verifier=None) -> Optional[AtomMetadata]:
+              semantic_verifier=None,
+              query_vector: list[float] | None = None) -> Optional[AtomMetadata]:
     """Metadata for one atom, cached. Returns None (and flags the atom) when the model
-    cites no valid database chunk: metadata without provenance is worthless."""
-    chunks = _select_chunks(atom, fetch, retrieve, fetch_by_ids)
+    cites no valid database chunk: metadata without provenance is worthless.
+
+    ``query_vector`` is the atom's pre-embedded retrieval query (see ``run``):
+    when the whole root's queries are embedded in one batch, per-atom retrieval
+    skips its own embedding round-trip."""
+    chunks = _select_chunks(atom, fetch, retrieve, fetch_by_ids, query_vector)
     key = _cache_key(atom, chunks)
     if key.exists():
         out = AtomMetadata.model_validate_json(key.read_text(encoding="utf-8"))
     else:
         messages = build_atom_meta_messages(atom, chunks)
         out = call_llm(messages=messages, response_model=AtomMetadata, system=ATOM_META_SYSTEM, generate=generate)
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        key.write_text(out.model_dump_json(indent=2), encoding="utf-8")
+        # Atomic write: atoms are annotated from worker threads.
+        atomic_write_text(key, out.model_dump_json(indent=2))
 
     # Provenance check in code: the model may only cite chunks we actually retrieved.
     valid_ids = {str(c["chunk_id"]) for c in chunks}
@@ -192,20 +202,24 @@ def load_atoms(path: Path = ATOMS_PATH) -> Optional[list[dict]]:
 def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path: Path = ATOMS_PATH,
         *, retrieve=None, fetch_by_ids=None, document_id: str | None = None,
         corpus_chunks: list[dict] | None = None, semantic_verifier=None,
-        reannotate_missing_sources: bool = False) -> tuple[list[dict], int]:
+        reannotate_missing_sources: bool = False,
+        embed_queries=None, progress_callback=None) -> tuple[list[dict], int]:
     """Fill metadata for every atom in the checkpointed tree.
 
     Already-annotated atoms are skipped, results are checkpointed after every root, and
     every LLM call is cached — safe to interrupt and resume.
+
+    ``embed_queries(atoms) -> {temp_id: vector}`` (optional) batch-embeds the
+    pending atoms' retrieval queries once per root, so the per-atom retrieval
+    runs without its own embedding round-trip. ``progress_callback(done,
+    total, root_title)`` (optional) reports progress across the whole run.
     Returns (tree, n_flagged) where n_flagged counts atoms left for human review.
     """
     tree = load_checkpoint(tree_path)
     if tree is None:
         raise RuntimeError("no tree checkpoint found — run decompose first")
 
-    n_flagged = 0
-    done_atoms: list[dict] = []
-    workers = _worker_count()
+    pending_by_root: list[tuple[dict, list[dict], list[dict]]] = []
     for root in tree:
         root_atoms = list(iter_atoms([root]))
         pending = [
@@ -213,22 +227,44 @@ def run(generate=None, fetch=None, tree_path: Path = CHECKPOINT_PATH, atoms_path
             if not atom.get("learning_objective")
             or (reannotate_missing_sources and not atom.get("source_passages"))
         ]
+        pending_by_root.append((root, root_atoms, pending))
+    grand_total = sum(len(pending) for _, _, pending in pending_by_root)
+
+    n_flagged = 0
+    done_atoms: list[dict] = []
+    completed = 0
+    workers = _worker_count()
+    for root, root_atoms, pending in pending_by_root:
+        query_vectors: dict[str, list[float]] = {}
+        if embed_queries is not None and len(pending) > 1:
+            try:
+                query_vectors = embed_queries(pending) or {}
+            except Exception:
+                query_vectors = {}  # fall back to per-atom embedding
+
+        def annotate(atom: dict):
+            return atom_meta(atom, generate=generate, fetch=fetch, retrieve=retrieve,
+                             fetch_by_ids=fetch_by_ids, document_id=document_id,
+                             corpus_chunks=corpus_chunks, semantic_verifier=semantic_verifier,
+                             query_vector=query_vectors.get(atom["temp_id"]))
+
+        def report_progress():
+            nonlocal completed
+            completed += 1
+            if progress_callback:
+                progress_callback(completed, grand_total, root["title"])
+
+        results: list[Optional[AtomMetadata]] = []
         if workers == 1 or len(pending) < 2:
-            results = [
-                atom_meta(atom, generate=generate, fetch=fetch, retrieve=retrieve,
-                          fetch_by_ids=fetch_by_ids, document_id=document_id,
-                          corpus_chunks=corpus_chunks, semantic_verifier=semantic_verifier)
-                for atom in pending
-            ]
+            for atom in pending:
+                results.append(annotate(atom))
+                report_progress()
         else:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [
-                    pool.submit(atom_meta, atom, generate, fetch, retrieve=retrieve,
-                                fetch_by_ids=fetch_by_ids, document_id=document_id,
-                                corpus_chunks=corpus_chunks, semantic_verifier=semantic_verifier)
-                    for atom in pending
-                ]
-                results = [future.result() for future in as_completed(futures)]
+                futures = [pool.submit(annotate, atom) for atom in pending]
+                for future in as_completed(futures):
+                    results.append(future.result())
+                    report_progress()
         n_flagged += sum(result is None for result in results)
         save_checkpoint(tree, tree_path)
         done_atoms.extend({k: a[k] for k in a if k != "children"} for a in root_atoms)
