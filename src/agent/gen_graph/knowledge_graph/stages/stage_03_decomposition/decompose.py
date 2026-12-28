@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -16,7 +18,14 @@ from knowledge_graph.llm.schemas import DecomposeOutput
 
 MAX_DEPTH = 4
 TOP_K_CHUNKS = 8
-from knowledge_graph.paths import CACHE_DIR, COURSE_FILE, TREE_PATH as CHECKPOINT_PATH
+from knowledge_graph.paths import CACHE_DIR, COURSE_FILE, TREE_PATH as CHECKPOINT_PATH, atomic_write_text
+
+
+def _worker_count() -> int:
+    try:
+        return max(1, min(32, int(os.getenv("GRAPH_LLM_CONCURRENCY", "8"))))
+    except ValueError:
+        return 8
 
 
 def _norm(title: str) -> str:
@@ -74,8 +83,9 @@ def decompose_topic(title: str, summary_hint: str, depth: int, generate=None,
     messages = build_decompose_messages(title=title, summary_hint=summary_hint, chunks=chunks, depth=depth)
     out = call_llm(messages=messages, response_model=DecomposeOutput, system=DECOMPOSE_SYSTEM, generate=generate)
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    key.write_text(out.model_dump_json(indent=2), encoding="utf-8")
+    # Atomic write: sibling nodes expand concurrently and two identical
+    # (title, depth) keys must never leave a torn JSON file behind.
+    atomic_write_text(key, out.model_dump_json(indent=2))
     return out
 
 
@@ -104,12 +114,14 @@ def _new_node(title: str, summary: str, parent_tid: Optional[str], depth: int, r
     return node
 
 
-def expand(node: dict, generate=None, topic_callback=None) -> dict:
-    """Recursively expand `node` in place until leaves are atomic or MAX_DEPTH is hit."""
+def _expand_one(node: dict, generate=None) -> dict:
+    """Expand a single node in place: retrieve chunks, one LLM call, create children.
+
+    No recursion — the wave driver below processes the children (siblings are
+    independent of each other, so they can be expanded concurrently).
+    """
     title, depth = node["title"], node["depth"]
     print(f"{'  ' * depth}- {title} (depth {depth})")
-    if topic_callback:
-        topic_callback(title, depth)
 
     if depth >= MAX_DEPTH:
         # Depth cap reached: force it to be an atom, flag for human review (step 7).
@@ -133,8 +145,6 @@ def expand(node: dict, generate=None, topic_callback=None) -> dict:
                           context_chunk_ids=context_chunk_ids)
         if st.is_atomic:
             child["is_atomic"] = True
-        else:
-            expand(child, generate=generate, topic_callback=topic_callback)
         node["children"].append(child)
 
     # If every child ended up merged/duplicate (rare), treat this node itself as an atom.
@@ -142,6 +152,46 @@ def expand(node: dict, generate=None, topic_callback=None) -> dict:
         node["is_atomic"] = True
         node["needs_review"] = True
     return node
+
+
+def _expand_tree(root_node: dict, generate=None, workers: int = 1, topic_callback=None) -> dict:
+    """Expand a whole root subtree in depth waves.
+
+    A child can only be expanded after its parent produced it, but siblings
+    are independent, so every node at the current frontier is expanded at
+    once (``workers > 1``) instead of the old depth-first one-at-a-time walk.
+    Results are identical: each node still sees the same prompt, and the
+    per-(title, depth) LLM cache makes concurrent duplicate calls harmless.
+    """
+    wave: list[dict] = [root_node]
+    while wave:
+        for node in wave:
+            if topic_callback:
+                topic_callback(node["title"], node["depth"])
+        if workers > 1 and len(wave) > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_expand_one, node, generate) for node in wave]
+                for future in futures:
+                    future.result()  # surface the first submitted failure deterministically
+        else:
+            for node in wave:
+                _expand_one(node, generate)
+        wave = [
+            child
+            for node in wave
+            for child in node["children"]
+            if not child["is_atomic"]
+        ]
+    return root_node
+
+
+def expand(node: dict, generate=None, topic_callback=None) -> dict:
+    """Expand `node`'s subtree in place until leaves are atomic or MAX_DEPTH is hit.
+
+    Compatibility entry point: expands one node sequentially (see
+    ``_expand_tree`` for the parallel path used by ``run``).
+    """
+    return _expand_tree(node, generate=generate, workers=1, topic_callback=topic_callback)
 
 
 # ----------------------------- checkpoint -----------------------------
@@ -174,11 +224,17 @@ def run(
     tree_path: Path = CHECKPOINT_PATH,
     progress_callback=None,
     topic_callback=None,
+    workers: Optional[int] = None,
 ) -> list[dict]:
-    """Build the full topic tree for all roots. Safe to interrupt: results are cached."""
+    """Build the full topic tree for all roots. Safe to interrupt: results are cached.
+
+    Sibling topics at the same depth are expanded concurrently
+    (``GRAPH_LLM_CONCURRENCY`` workers, 1 = sequential).
+    """
     roots = load_roots(COURSE_FILE)
     tree: list[dict] = []
     done = {n["temp_id"] for n in (load_checkpoint(tree_path) or [])} if resume else set()
+    worker_count = _worker_count() if workers is None else max(1, int(workers))
 
     for index, r in enumerate(roots, start=1):
         root_node = _new_node(r, summary="", parent_tid=None, depth=0, root=r)
@@ -189,7 +245,7 @@ def run(
             if progress_callback:
                 progress_callback(index, len(roots), r)
             continue
-        expand(root_node, generate=generate, topic_callback=topic_callback)
+        _expand_tree(root_node, generate=generate, workers=worker_count, topic_callback=topic_callback)
         tree.append(root_node)
         save_checkpoint(tree, tree_path)  # save after every root so a crash loses at most one chapter
         if progress_callback:

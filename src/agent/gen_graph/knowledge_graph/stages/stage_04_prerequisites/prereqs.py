@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -23,7 +25,14 @@ from knowledge_graph.stages.stage_03_decomposition.decompose import CHECKPOINT_P
 from .prereq_prompts import LOCAL_PREREQ_SYSTEM, build_local_prereq_messages
 from knowledge_graph.llm.client import call_llm
 from knowledge_graph.llm.schemas import LocalPrereqOutput
-from knowledge_graph.paths import CACHE_DIR, EDGES_PATH
+from knowledge_graph.paths import CACHE_DIR, EDGES_PATH, atomic_write_text
+
+
+def _worker_count() -> int:
+    try:
+        return max(1, min(32, int(os.getenv("GRAPH_LLM_CONCURRENCY", "8"))))
+    except ValueError:
+        return 8
 
 
 # ----------------------------- LLM + cache -----------------------------
@@ -45,8 +54,8 @@ def local_prereqs(node: dict, generate=None) -> LocalPrereqOutput:
     messages = build_local_prereq_messages(node["title"], node["children"])
     out = call_llm(messages=messages, response_model=LocalPrereqOutput, system=LOCAL_PREREQ_SYSTEM, generate=generate)
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    key.write_text(out.model_dump_json(indent=2), encoding="utf-8")
+    # Atomic write: local_prereqs calls run concurrently during the warm-up pass.
+    atomic_write_text(key, out.model_dump_json(indent=2))
     return out
 
 
@@ -88,20 +97,28 @@ def _dedupe(edges: list[dict]) -> list[dict]:
 
 # ----------------------------- recursion -----------------------------
 
-def leaf_edges(node: dict, generate=None) -> list[dict]:
+def leaf_edges(node: dict, generate=None, prereq_map: Optional[dict] = None) -> list[dict]:
     """All leaf-level prerequisite edges inside `node`'s subtree.
 
     Post-order: each child's internal leaf edges are computed first, so the
     sibling-edge transformation can find sinks/sources inside their subtrees.
+
+    ``prereq_map`` (temp_id -> LocalPrereqOutput) lets the entry point warm
+    every per-node LLM call concurrently first; without it each node falls
+    back to calling ``local_prereqs`` itself (cache-aware either way).
     """
     if not node["children"]:
         return []
 
-    per_child = {c["temp_id"]: leaf_edges(c, generate=generate) for c in node["children"]}
+    per_child = {c["temp_id"]: leaf_edges(c, generate=generate, prereq_map=prereq_map) for c in node["children"]}
     edges = [e for es in per_child.values() for e in es]
 
+    if prereq_map is not None and node["temp_id"] in prereq_map:
+        local = prereq_map[node["temp_id"]]
+    else:
+        local = local_prereqs(node, generate=generate)
     by_norm = {_norm(c["title"]): c for c in node["children"]}
-    for e in local_prereqs(node, generate=generate).edges:
+    for e in local.edges:
         a = by_norm.get(_norm(e.prerequisite))
         b = by_norm.get(_norm(e.dependent))
         if a is None or b is None or a is b:
@@ -141,19 +158,47 @@ def load_edges(path: Path = EDGES_PATH) -> Optional[list[dict]]:
 
 # ----------------------------- entry point -----------------------------
 
-def run(generate=None, tree_path: Path = CHECKPOINT_PATH, edges_path: Path = EDGES_PATH) -> list[dict]:
+def run(generate=None, tree_path: Path = CHECKPOINT_PATH, edges_path: Path = EDGES_PATH,
+        workers: Optional[int] = None) -> list[dict]:
     """Compute leaf-level local edges for the whole checkpointed tree.
 
     Safe to interrupt: every LLM call is cached, and edges are saved after each
     root so a crash loses at most one chapter.
+
+    The per-node LLM calls are independent of each other (each prompt covers
+    one parent and its children's titles), so they are all issued up front —
+    concurrently, ``GRAPH_LLM_CONCURRENCY`` at a time — and the bottom-up
+    edge assembly afterwards is pure code with no LLM calls at all.
     """
     tree = load_checkpoint(tree_path)
     if tree is None:
         raise RuntimeError("no tree checkpoint found — run decompose first")
 
+    worker_count = _worker_count() if workers is None else max(1, int(workers))
+
+    def _nodes_with_children(nodes: list[dict]) -> list[dict]:
+        out: list[dict] = []
+        for node in nodes:
+            if node.get("children"):
+                out.append(node)
+                out.extend(_nodes_with_children(node["children"]))
+        return out
+
+    call_nodes = _nodes_with_children(tree)
+    if call_nodes:
+        if worker_count > 1 and len(call_nodes) > 1:
+            with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                futures = [pool.submit(local_prereqs, node, generate) for node in call_nodes]
+                outputs = [future.result() for future in futures]
+        else:
+            outputs = [local_prereqs(node, generate=generate) for node in call_nodes]
+        prereq_map = {node["temp_id"]: out for node, out in zip(call_nodes, outputs)}
+    else:
+        prereq_map = {}
+
     all_edges: list[dict] = []
     for root in tree:
-        all_edges.extend(leaf_edges(root, generate=generate))
+        all_edges.extend(leaf_edges(root, generate=generate, prereq_map=prereq_map))
         save_edges(all_edges, edges_path)
         print(f"= {root['title']}: {len(all_edges)} leaf edges so far")
     return all_edges
