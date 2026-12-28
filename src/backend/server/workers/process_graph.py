@@ -292,15 +292,30 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     _stage("Chunking uploaded PDF")
     source_id = chunk_pdf.document_id(pdf_path)
     os.environ["LMS_EVENT_DOCUMENT_ID"] = source_id
-    _progress("Chunking uploaded PDF", 12, "Reading PDF pages and extracting text.")
-    chunks = chunk_pdf.extract_chunks(
-        pdf_path,
-        progress_callback=lambda page, total, count: _progress(
-            "Chunking uploaded PDF",
-            12 + (6 * page / max(total, 1)),
-            f"Extracted {count} chunks from page {page} of {total}.",
-        ),
-    )
+    reused_chunks = False
+
+    # The chunk CSV is keyed by the PDF's content fingerprint, so an existing
+    # file with embeddings means this exact document was already chunked and
+    # embedded (chunk files are written atomically: present = complete).
+    # Re-uploads and stage retries then skip straight to the outline.
+    if chunk_store.has_stored_chunks(source_id):
+        stored_rows = chunk_store.load_chunks(source_id)
+        _write_log(f"Reusing {len(stored_rows)} stored chunks for this document "
+                   f"(skipping re-chunking and re-embedding).")
+        _progress("Chunking uploaded PDF", 18,
+                  f"Reusing {len(stored_rows)} chunks stored by a previous upload of this PDF.")
+        chunks = [{"content": row.get("content") or ""} for row in stored_rows]
+        reused_chunks = True
+    else:
+        _progress("Chunking uploaded PDF", 12, "Reading PDF pages and extracting text.")
+        chunks = chunk_pdf.extract_chunks(
+            pdf_path,
+            progress_callback=lambda page, total, count: _progress(
+                "Chunking uploaded PDF",
+                12 + (6 * page / max(total, 1)),
+                f"Extracted {count} chunks from page {page} of {total}.",
+            ),
+        )
     if not chunks:
         raise ValueError("No readable text was found in the PDF. Scanned PDFs need OCR before upload.")
     language = detect_language(chunk["content"] for chunk in chunks)
@@ -311,23 +326,28 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     _progress("Chunking uploaded PDF", 18, f"Extracted {len(chunks)} text chunks from the PDF.")
 
     _stage("Embedding and storing PDF chunks")
-    _progress("Embedding and storing PDF chunks", 20, f"Requesting embeddings for {len(chunks)} chunks.")
-    with chunk_store.ChunkWriter(source_id, course_name) as writer:
-        for start in range(0, len(chunks), 32):
-            batch = chunks[start : start + 32]
-            embeddings = _timed_call(
-                f"Embedding batch {start // 32 + 1} ({len(batch)} PDF chunks)",
-                vector_search.embed_many, [chunk["content"] for chunk in batch],
-            )
-            for chunk, embedding in zip(batch, embeddings):
-                writer.add({**chunk, "embedding": embedding, "provenance": "document"})
-            _progress(
-                "Embedding and storing PDF chunks",
-                20 + (20 * min(start + len(batch), len(chunks)) / max(len(chunks), 1)),
-                f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to CSV.",
-            )
-    print(f"= CSV chunk store saved {len(chunks)} chunks for this PDF", flush=True)
-    _progress("Embedding and storing PDF chunks", 40, f"Stored {len(chunks)} chunks with embeddings in CSV.")
+    if reused_chunks:
+        # The stored rows already carry embeddings; nothing to embed or write.
+        _progress("Embedding and storing PDF chunks", 40,
+                  f"Reusing the {len(chunks)} stored chunks and their embeddings.")
+    else:
+        _progress("Embedding and storing PDF chunks", 20, f"Requesting embeddings for {len(chunks)} chunks.")
+        with chunk_store.ChunkWriter(source_id, course_name) as writer:
+            for start in range(0, len(chunks), 32):
+                batch = chunks[start : start + 32]
+                embeddings = _timed_call(
+                    f"Embedding batch {start // 32 + 1} ({len(batch)} PDF chunks)",
+                    vector_search.embed_many, [chunk["content"] for chunk in batch],
+                )
+                for chunk, embedding in zip(batch, embeddings):
+                    writer.add({**chunk, "embedding": embedding, "provenance": "document"})
+                _progress(
+                    "Embedding and storing PDF chunks",
+                    20 + (20 * min(start + len(batch), len(chunks)) / max(len(chunks), 1)),
+                    f"Embedded and saved chunks {min(start + len(batch), len(chunks))} of {len(chunks)} to CSV.",
+                )
+        print(f"= CSV chunk store saved {len(chunks)} chunks for this PDF", flush=True)
+        _progress("Embedding and storing PDF chunks", 40, f"Stored {len(chunks)} chunks with embeddings in CSV.")
 
     # One shared work directory per upload, regardless of output mode, so the
     # shared Stages 0-5 (chunks, outline, tree, atoms) are reused when the user
@@ -396,29 +416,57 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             "extraction_metadata": row.get("extraction_metadata"),
         }
 
-    def db_fetch(query: str, k: int = 8) -> list[dict]:
-        qvec = _timed_call("Embedding graph retrieval query", vector_search.embed, query)
+    def db_fetch_vector(qvec: list[float], k: int = 8) -> list[dict]:
         rows = _timed_call("Searching this PDF's CSV chunk store", chunk_store.search, source_id, qvec, k)
         return [_row_to_chunk(row) for row in rows]
+
+    def db_fetch(query: str, k: int = 8) -> list[dict]:
+        qvec = _timed_call("Embedding graph retrieval query", vector_search.embed, query)
+        return db_fetch_vector(qvec, k)
 
     def db_fetch_by_ids(chunk_ids: list[str]) -> list[dict]:
         rows = chunk_store.fetch(source_id, chunk_ids)
         return [_row_to_chunk(row) for row in rows]
 
+    # The full chunk list is needed per atom (lexical blend + neighbours); build
+    # it once per run instead of once per atom.
+    _document_chunks_cache: list[dict] | None = None
+
     def all_document_chunks() -> list[dict]:
-        return [_row_to_chunk(row) for row in chunk_store.load_chunks(source_id)]
+        nonlocal _document_chunks_cache
+        if _document_chunks_cache is None:
+            _document_chunks_cache = [_row_to_chunk(row) for row in chunk_store.load_chunks(source_id)]
+        return _document_chunks_cache
 
-    from knowledge_graph.stages.stage_05_metadata.source_retrieval import hybrid_retrieve
+    from knowledge_graph.stages.stage_05_metadata.source_retrieval import build_atom_query, hybrid_retrieve
 
-    def retrieve_atom_sources(atom: dict) -> list[dict]:
+    def retrieve_atom_sources(atom: dict, query_vec: list[float] | None = None) -> list[dict]:
+        def semantic_search(query: str, k: int) -> list[dict]:
+            if query_vec is not None:
+                return db_fetch_vector(query_vec, k)
+            return db_fetch(query, k)
+
         return hybrid_retrieve(
             atom,
-            search=lambda query, k: db_fetch(query, k),
+            search=semantic_search,
             all_chunks=all_document_chunks(),
             fetch_by_ids=db_fetch_by_ids,
             k=8,
             expand_neighbors=True,
         )
+
+    def embed_atom_queries(atoms: list[dict]) -> dict[str, list[float]]:
+        """Batch-embed the pending atoms' retrieval queries: one provider call
+        per 32 atoms instead of one embedding round-trip per atom."""
+        queries = [build_atom_query(atom) for atom in atoms]
+        vectors: list[list[float]] = []
+        for start in range(0, len(queries), 32):
+            batch = queries[start : start + 32]
+            vectors.extend(_timed_call(
+                f"Embedding {len(batch)} retrieval queries (batch {start // 32 + 1})",
+                vector_search.embed_many, batch,
+            ))
+        return {atom["temp_id"]: vector for atom, vector in zip(atoms, vectors)}
 
     decompose.fetch_chunks = db_fetch
     atom_meta.fetch_chunks = db_fetch
@@ -472,14 +520,26 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
 
     if not stage_complete("metadata") or not atoms_path.exists() or not _atoms_have_sources(atoms_path):
         _progress("Adding topic details", 78, "Writing learning objectives and source references for each topic.")
+
+        def report_meta_progress(done: int, total: int, root: str) -> None:
+            _progress(
+                "Adding topic details",
+                78 + 7 * done / max(total, 1),
+                f"Annotated {done} of {total} topics. Current chapter: {root}.",
+            )
+
         _tree, n_flagged = atom_meta.run(
             fetch=lambda query: db_fetch(query),
             retrieve=retrieve_atom_sources,
             fetch_by_ids=db_fetch_by_ids,
             document_id=source_id,
             corpus_chunks=all_document_chunks(),
-            semantic_verifier=make_semantic_verifier(),
+            # The per-atom semantic verifier call is cached on disk so a
+            # metadata-stage retry re-verifies for free.
+            semantic_verifier=make_semantic_verifier(cache_dir=cache / "source_support"),
             reannotate_missing_sources=True,
+            embed_queries=embed_atom_queries,
+            progress_callback=report_meta_progress,
             tree_path=tree_path,
             atoms_path=atoms_path,
         )
@@ -573,11 +633,20 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
     _stage("Connecting related topics")
     if not stage_complete("cross_branch") or not cross_path.exists():
         _progress("Connecting related topics", 89, "Comparing topics across chapters to find related material.")
+
+        def report_cross_progress(done: int, total: int) -> None:
+            _progress(
+                "Connecting related topics",
+                89 + 2 * done / max(total, 1),
+                f"Compared {done} of {total} cross-chapter topic pairs.",
+            )
+
         cross_edges, _hist = cross_branch.run(
             embed_fn=vector_search.embed,
             embed_many_fn=vector_search.embed_many,
             atoms_path=atoms_path,
             edges_path=cross_path,
+            progress_callback=report_cross_progress,
         )
         mark_stage_complete("cross_branch")
         _progress("Connecting related topics", 91, f"Kept {len(cross_edges)} cross-chapter links.")
@@ -588,6 +657,7 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
         _progress("Checking graph", 93, "Removing cycles and redundant links, then checking coverage.")
         report = validate.run(
             embed_fn=vector_search.embed,
+            embed_many_fn=vector_search.embed_many,
             tree_path=tree_path,
             atoms_path=atoms_path,
             local_path=edges_path,
