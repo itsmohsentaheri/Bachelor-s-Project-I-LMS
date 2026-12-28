@@ -265,6 +265,21 @@ def clear_cache() -> None:
         _CACHE.clear()
 
 
+def has_stored_chunks(source_id: str) -> bool:
+    """True when ``source_id`` has stored chunks that all carry embeddings.
+
+    Chunk files are written atomically (temp file + replace), so an existing
+    file is a complete write. Re-uploading the same PDF maps to the same
+    ``source_id``; when this returns True the caller can skip re-chunking and
+    re-embedding the document entirely.
+    """
+    try:
+        rows = load_chunks(source_id)
+    except ChunkStoreError:
+        return False
+    return bool(rows) and all(row.get("embedding") for row in rows)
+
+
 def load_chunks(source_id: str) -> list[dict[str, Any]]:
     """Return every chunk for ``source_id`` in file order.
 

@@ -229,13 +229,22 @@ def syllabus_coverage(tree: list[dict], atoms: list[dict]) -> dict:
     }
 
 
-def duplicate_atoms(atoms: list[dict], embed_fn: Callable[[str], list[float]]) -> list[list[dict]]:
+def duplicate_atoms(atoms: list[dict], embed_fn: Callable[[str], list[float]],
+                    embed_many_fn: Optional[Callable[[list[str]], list[list[float]]]] = None,
+                    batch_size: int = 32) -> list[list[dict]]:
     """Pairs of atoms whose title+objective embeddings are nearly identical.
 
     Flagged, never merged — merging is a Phase 7 human decision.
+    ``embed_many_fn`` batches the embedding requests (one HTTP call per 32
+    atoms instead of one per atom) and is used whenever provided.
     """
     texts = [f"{a['title']}. {a.get('learning_objective', '')}" for a in atoms]
-    vecs = [embed_fn(t) for t in texts]
+    if embed_many_fn is not None and len(texts) > 1:
+        vecs: list[list[float]] = []
+        for start in range(0, len(texts), max(1, batch_size)):
+            vecs.extend(embed_many_fn(texts[start : start + max(1, batch_size)]))
+    else:
+        vecs = [embed_fn(t) for t in texts]
 
     def cos(u: list[float], v: list[float]) -> float:
         num = sum(a * b for a, b in zip(u, v))
@@ -278,6 +287,7 @@ def validate(
     local_edges: list[dict],
     cross_edges: list[dict],
     embed_fn: Optional[Callable[[str], list[float]]] = None,
+    embed_many_fn: Optional[Callable[[list[str]], list[list[float]]]] = None,
 ) -> dict:
     """Full Phase 6 gauntlet. Returns the report dict (also written to disk)."""
     nodes = [a["temp_id"] for a in atoms]
@@ -312,8 +322,9 @@ def validate(
     report["coverage"] = syllabus_coverage(tree, atoms)
 
     # 5. duplicate atoms (embedding-cosine on title+objective)
-    if embed_fn is not None:
-        dupes = duplicate_atoms(atoms, embed_fn)
+    if embed_fn is not None or embed_many_fn is not None:
+        dupes = duplicate_atoms(atoms, embed_fn or (lambda t: embed_many_fn([t])[0]),
+                                embed_many_fn=embed_many_fn)
         report["duplicate_atom_pairs"] = [
             {"a": a["title"], "b": b["title"], "a_id": a["temp_id"], "b_id": b["temp_id"]}
             for a, b in dupes
@@ -332,6 +343,7 @@ def validate(
 
 def run(
     embed_fn: Optional[Callable[[str], list[float]]] = None,
+    embed_many_fn: Optional[Callable[[list[str]], list[list[float]]]] = None,
     tree_path: Optional[Path] = None,
     atoms_path: Optional[Path] = None,
     local_path: Optional[Path] = None,
@@ -352,7 +364,8 @@ def run(
     if tree is None or atoms is None:
         raise RuntimeError("missing checkpoints — run decompose + atom_meta first")
 
-    report = validate(tree, atoms, local_edges, cross_edges, embed_fn=embed_fn)
+    report = validate(tree, atoms, local_edges, cross_edges, embed_fn=embed_fn,
+                      embed_many_fn=embed_many_fn)
 
     final_edges = report.pop("final_edges")
     final_path.parent.mkdir(parents=True, exist_ok=True)
