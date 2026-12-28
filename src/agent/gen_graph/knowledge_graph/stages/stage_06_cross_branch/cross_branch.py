@@ -187,7 +187,7 @@ def verdicts_to_edges(atom_a: dict, atom_b: dict, verdict: CrossBranchPairVerdic
     return edges
 
 
-# ----------------------------- reporting ----------------n-----------------------------
+# ----------------------------- reporting -----------------------------
 
 def confidence_histogram(verdicts: dict[tuple[str, str], CrossBranchPairVerdict]) -> dict[str, int]:
     """Distribution of every directional confidence, so the 0.7 threshold can
