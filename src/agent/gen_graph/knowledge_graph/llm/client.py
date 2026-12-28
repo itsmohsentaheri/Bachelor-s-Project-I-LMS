@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from typing import Any, Callable, Optional, Type, TypeVar
 from dotenv import load_dotenv
@@ -26,6 +27,27 @@ T = TypeVar("T", bound=BaseModel)
 # امضای تابع جنریتور برای تست‌پذیری و ماک کردن
 GenerateFn = Callable[[list[dict], Optional[str]], tuple[str, dict]]
 
+# One OpenAI client per (base_url, api_key), shared by every call in the process.
+# Building a client per call used to open a fresh TCP/TLS session for each of the
+# ~1000+ requests a graph run makes; a shared client reuses the connection pool.
+_CLIENT_CACHE: dict[tuple[str, str], Any] = {}
+_CLIENT_LOCK = threading.Lock()
+
+
+def _shared_client(base_url: str, api_key: str):
+    """Return a cached OpenAI client so HTTP connections are reused across calls."""
+    cache_key = (base_url, api_key)
+    client = _CLIENT_CACHE.get(cache_key)
+    if client is None:
+        with _CLIENT_LOCK:
+            client = _CLIENT_CACHE.get(cache_key)
+            if client is None:
+                from openai import OpenAI
+
+                client = OpenAI(base_url=base_url, api_key=api_key)
+                _CLIENT_CACHE[cache_key] = client
+    return client
+
 
 def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[str, dict]:
     """Send a chat completion through the provider selected by SOURCE."""
@@ -33,7 +55,6 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
         APIConnectionError,
         APITimeoutError,
         InternalServerError,
-        OpenAI,
         RateLimitError,
     )
 
@@ -56,10 +77,7 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
     else:
         raise RuntimeError("SOURCE must be either 'gapgpt' or 'cloudflare'.")
 
-    client = OpenAI(
-        base_url=base_url,
-        api_key=api_key,
-    )
+    client = _shared_client(base_url, api_key)
 
     formatted_messages = []
     if system:
@@ -68,6 +86,10 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
 
     max_attempts = max(1, int(os.getenv("LLM_API_MAX_ATTEMPTS", "6")))
     base_delay = max(0.5, float(os.getenv("LLM_API_RETRY_BASE_SECONDS", "2")))
+    # The retry loop below owns retries (with logging and backoff); passing
+    # max_retries=0 stops the SDK from silently multiplying our attempts with
+    # its own defaults (2 retries under a 600s timeout per attempt).
+    request_timeout = max(5.0, float(os.getenv("LLM_API_TIMEOUT_SECONDS", "120")))
     response = None
     for attempt in range(max_attempts):
         try:
@@ -76,6 +98,8 @@ def _cloudflare_generate(messages: list[dict], system: Optional[str]) -> tuple[s
                 messages=formatted_messages,
                 temperature=0.0,
                 max_tokens=LLM_MAX_TOKENS,
+                timeout=request_timeout,
+                max_retries=0,
             )
             break
         except (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError) as exc:

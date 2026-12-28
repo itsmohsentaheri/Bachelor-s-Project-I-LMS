@@ -10,14 +10,25 @@ The verifier is deliberately *advisory*: its verdict is validated in code
 were actually retrieved and must quote real evidence. It can downgrade the
 deterministic result but never promote a passage the deterministic gate
 rejected.
+
+The verifier is one LLM call per atom on top of the metadata call, so the
+worker enables a per-upload disk cache (``make_semantic_verifier(cache_dir=...)``):
+retrying the metadata stage then re-verifies for free. The cache key covers the
+atom identity, the objective, the components, and the cited chunk ids, so any
+upstream change invalidates the cached verdict. Chunk texts are immutable
+within one upload, so chunk ids identify the passages fully.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Mapping
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Callable, Mapping, Optional
 
 from pydantic import BaseModel, Field
 
 from knowledge_graph.llm.client import call_llm
+from knowledge_graph.paths import atomic_write_text
 
 
 SUPPORT_SYSTEM = (
@@ -71,12 +82,47 @@ def build_support_messages(atom: Mapping[str, Any], passages: list[Mapping[str, 
     return [{"role": "user", "content": user}]
 
 
-def make_semantic_verifier(generate: Callable | None = None, *, max_passages: int = 4):
-    """Return a verifier callable for ``assess_objective_support``."""
+def _verdict_cache_key(atom: Mapping[str, Any], passages: list[Mapping[str, Any]],
+                       components: list[Mapping[str, Any]]) -> str:
+    """Content hash of everything the verdict depends on (see module docstring)."""
+    parts = [
+        str(atom.get("title") or ""),
+        str(atom.get("summary") or ""),
+        str(atom.get("learning_objective") or ""),
+        str(atom.get("type") or ""),
+        "\x1e".join(
+            f"{c.get('component_id') or ''}\x1f{c.get('component') or ''}"
+            for c in components
+        ),
+        "\x1e".join(
+            f"{p.get('chunk_id') or ''}@{p.get('page_number') or ''}"
+            for p in passages
+        ),
+    ]
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
+
+
+def make_semantic_verifier(generate: Callable | None = None, *, max_passages: int = 4,
+                           cache_dir: Optional[Path] = None):
+    """Return a verifier callable for ``assess_objective_support``.
+
+    With ``cache_dir`` set, verdicts are persisted there keyed by the
+    (atom, components, cited chunks) content hash, so re-runs and stage
+    retries skip the LLM call. Without it the verifier calls the model
+    every time (the CLI/test behavior).
+    """
     def verify(atom, passages, components):
         if not passages:
             return {"status": "insufficient", "components": [], "notes": "no accepted passages"}
         trimmed = list(passages)[:max_passages]
+        cache_path: Optional[Path] = None
+        if cache_dir is not None:
+            cache_path = Path(cache_dir) / f"support_{_verdict_cache_key(atom, trimmed, components)}.json"
+            if cache_path.exists():
+                try:
+                    return json.loads(cache_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    pass  # unreadable cache entry: re-verify rather than fail
         messages = build_support_messages(atom, trimmed, components)
         verdict = call_llm(
             messages=messages,
@@ -84,6 +130,9 @@ def make_semantic_verifier(generate: Callable | None = None, *, max_passages: in
             system=SUPPORT_SYSTEM,
             generate=generate,
         )
-        return verdict.model_dump()
+        payload = verdict.model_dump()
+        if cache_path is not None:
+            atomic_write_text(cache_path, json.dumps(payload, ensure_ascii=False))
+        return payload
 
     return verify

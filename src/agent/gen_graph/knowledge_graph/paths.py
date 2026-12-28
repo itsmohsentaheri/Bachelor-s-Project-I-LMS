@@ -9,6 +9,7 @@ set LMS_DATASET before launching Python:
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
@@ -32,3 +33,26 @@ CROSS_EDGES_PATH: Path = CHECKPOINTS / "cross_edges.json"   # cross_branch
 
 # Shared LLM response cache for all LLM-calling stages.
 CACHE_DIR: Path = CHECKPOINTS / "llm_cache"
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` atomically (temp file + fsync + os.replace).
+
+    The LLM caches are written from worker threads; two threads resolving the
+    same cache key must never leave a half-written JSON file behind for a
+    later run to read.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle_id, temp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(handle_id, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_name, path)
+    except BaseException:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
