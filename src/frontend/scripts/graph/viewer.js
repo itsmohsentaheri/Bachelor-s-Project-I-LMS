@@ -10,6 +10,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     'Fit': 'نمایش کامل', 'Center selected': 'تمرکز روی انتخاب', 'Show more': 'نمایش بیشتر',
     'Selected': 'انتخاب‌شده', 'Direct prerequisite': 'پیش‌نیاز مستقیم', 'Direct dependent': 'وابسته مستقیم',
     'Topic': 'موضوع', 'Atom': 'اتم', 'Select a node to see its details.': 'برای مشاهده جزئیات، یک گره را انتخاب کنید.',
+    'Resource': 'منبع', 'Resources': 'منابع', 'Related resources': 'منابع مرتبط', 'Open resource': 'باز کردن منبع',
     'Learning objective': 'هدف یادگیری', 'Chapter in learning plan': 'فصل در برنامه یادگیری',
     'Status': 'وضعیت', 'Assessment score': 'نمره ارزیابی', 'Mastery': 'تسلط', 'Not available': 'در دسترس نیست',
     'Availability': 'دسترسی', 'Available': 'در دسترس', 'Outside the learning plan': 'خارج از برنامه یادگیری',
@@ -41,7 +42,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     return value;
   };
   const state = { graph: null, key: '', selected: null, mode: 'full', query: '', type: 'all', status: 'all',
-    relations: new Set(['IN_TOPIC', 'PREREQUISITE_OF', 'CANDIDATE_PREREQUISITE_OF']), chain: false, limit: 80, zoom: 1, serial: 0 };
+    relations: new Set(['IN_TOPIC', 'PREREQUISITE_OF', 'CANDIDATE_PREREQUISITE_OF', 'RESOURCE_FOR']), chain: false, limit: 80, zoom: 1, serial: 0 };
   const ns = 'http://www.w3.org/2000/svg';
   const element = (tag, className, value) => {
     const item = document.createElement(tag);
@@ -82,9 +83,9 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error(tr('The graph could not be loaded.'));
     const seen = new Set();
     const nodes = graph.nodes.filter(node => node && typeof node.id === 'string' && node.id &&
-      typeof node.title === 'string' && ['topic', 'atom'].includes(node.type) && !seen.has(node.id) && seen.add(node.id));
+      typeof node.title === 'string' && ['topic', 'atom', 'resource'].includes(node.type) && !seen.has(node.id) && seen.add(node.id));
     const edges = graph.edges.filter(edge => edge && seen.has(edge.source) && seen.has(edge.target) &&
-      ['IN_TOPIC', 'PREREQUISITE_OF', 'CANDIDATE_PREREQUISITE_OF'].includes(edge.type));
+      ['IN_TOPIC', 'PREREQUISITE_OF', 'CANDIDATE_PREREQUISITE_OF', 'RESOURCE_FOR'].includes(edge.type));
     return { ...graph, nodes, edges, invalidEdges: graph.edges.length - edges.length };
   }
   function reset() {
@@ -133,7 +134,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
   function neighbors(graph, selected) {
     const prereqs = new Set(), dependents = new Set();
     for (const edge of graph.edges) {
-      if (edge.type === 'IN_TOPIC') continue;
+      if (edge.type === 'IN_TOPIC' || edge.type === 'RESOURCE_FOR') continue;
       if (edge.target === selected) prereqs.add(edge.source);
       if (edge.source === selected) dependents.add(edge.target);
     }
@@ -143,7 +144,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     const visited = new Set(), pending = [selected];
     const incoming = new Map();
     for (const edge of graph.edges) {
-      if (edge.type === 'IN_TOPIC') continue;
+      if (edge.type === 'IN_TOPIC' || edge.type === 'RESOURCE_FOR') continue;
       if (!incoming.has(edge.target)) incoming.set(edge.target, []);
       incoming.get(edge.target).push(edge.source);
     }
@@ -157,17 +158,20 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
   function filteredNodes(graph) {
     let nodes = graph.nodes;
     const selected = graph.nodes.find(node => node.id === state.selected);
+    const selectedAtomId = selected?.type === 'resource' ? graph.edges.find(edge => edge.type === 'RESOURCE_FOR' && edge.source === selected.id)?.target : selected?.id;
     if (state.mode === 'topic') {
-      const topicId = selected?.type === 'topic' ? selected.id : graph.edges.find(edge => edge.type === 'IN_TOPIC' && edge.source === selected?.id)?.target;
+      const topicId = selected?.type === 'topic' ? selected.id : graph.edges.find(edge => edge.type === 'IN_TOPIC' && edge.source === selectedAtomId)?.target;
       const ids = new Set(graph.edges.filter(edge => edge.type === 'IN_TOPIC' && edge.target === topicId).map(edge => edge.source));
+      for (const edge of graph.edges) if (edge.type === 'RESOURCE_FOR' && ids.has(edge.target)) ids.add(edge.source);
       if (topicId) ids.add(topicId);
       nodes = nodes.filter(node => ids.has(node.id));
     } else if (state.mode === 'connections') {
-      const related = neighbors(graph, state.selected);
-      const ids = new Set([state.selected, ...related.prereqs, ...related.dependents, ...prerequisiteChain(graph, state.selected)]);
+      const related = neighbors(graph, selectedAtomId);
+      const ids = new Set([state.selected, selectedAtomId, ...related.prereqs, ...related.dependents, ...prerequisiteChain(graph, selectedAtomId)]);
+      for (const edge of graph.edges) if (edge.type === 'RESOURCE_FOR' && ids.has(edge.target)) ids.add(edge.source);
       nodes = nodes.filter(node => ids.has(node.id));
     } else if (state.mode === 'dependency') {
-      nodes = nodes.filter(node => node.type === 'atom');
+      nodes = nodes.filter(node => node.type === 'atom' || node.type === 'resource');
     }
     const normalize = window.normalizeSearchText || (value => value.trim().toLowerCase());
     const query = normalize(state.query);
@@ -179,7 +183,21 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     const node = graph.nodes.find(item => item.id === state.selected);
     host.replaceChildren();
     if (!node) { host.append(element('p', '', tr('Select a node to see its details.'))); return; }
-    host.append(element('div', 'kg-kind', tr(node.type === 'atom' ? 'Atom' : 'Topic')), element('h3', '', node.title));
+    host.append(element('div', 'kg-kind', tr(node.type === 'atom' ? 'Atom' : node.type === 'resource' ? 'Resource' : 'Topic')), element('h3', '', node.title));
+    if (node.type === 'resource') {
+      if (node.detail) host.append(element('p', 'kg-note', node.detail));
+      try {
+        const url = new URL(node.url);
+        if (url.protocol === 'https:' && ['openlibrary.org', 'en.wikipedia.org'].includes(url.hostname)) {
+          const link = element('a', 'btn', tr('Open resource'));
+          link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; host.append(link);
+        }
+      } catch (error) { /* Invalid resource links are not opened. */ }
+      const parent = graph.edges.find(edge => edge.type === 'RESOURCE_FOR' && edge.source === node.id);
+      const atom = graph.nodes.find(item => item.id === parent?.target);
+      if (atom) host.append(button(atom.title, () => { state.selected = atom.id; render(); }));
+      return;
+    }
     if (node.type !== 'atom') return;
     const line = (label, value) => {
       const row = element('p', 'kg-detail-row');
@@ -197,7 +215,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     if (node.excluded_reason) host.append(element('p', 'kg-note', node.excluded_reason));
     const byId = new Map(graph.nodes.map(item => [item.id, item]));
     for (const [label, direction] of [['Direct prerequisites', 'incoming'], ['Direct dependents', 'outgoing']]) {
-      const edges = graph.edges.filter(edge => edge.type !== 'IN_TOPIC' && (direction === 'incoming' ? edge.target : edge.source) === node.id);
+      const edges = graph.edges.filter(edge => !['IN_TOPIC', 'RESOURCE_FOR'].includes(edge.type) && (direction === 'incoming' ? edge.target : edge.source) === node.id);
       host.append(element('h4', '', tr(label)));
       if (!edges.length) { host.append(element('p', 'kg-note', tr('None'))); continue; }
       const list = element('ul', 'kg-related');
@@ -211,10 +229,17 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       }
       host.append(list);
     }
-    const unmet = graph.edges.filter(edge => edge.type !== 'IN_TOPIC' && edge.active && edge.target === node.id && byId.get(edge.source)?.status !== 'complete').length;
+    const unmet = graph.edges.filter(edge => !['IN_TOPIC', 'RESOURCE_FOR'].includes(edge.type) && edge.active && edge.target === node.id && byId.get(edge.source)?.status !== 'complete').length;
     line('Unmet active prerequisites', String(unmet));
     host.append(element('p', 'kg-note', tr('Prerequisites are informative; course locks follow the learning plan.')));
     if (Array.isArray(node.source_refs) && node.source_refs.length) line('Source references', node.source_refs.join(', '));
+    const resources = graph.edges.filter(edge => edge.type === 'RESOURCE_FOR' && edge.target === node.id).map(edge => byId.get(edge.source)).filter(Boolean);
+    if (resources.length) {
+      host.append(element('h4', '', tr('Related resources')));
+      const list = element('ul', 'kg-related');
+      for (const resource of resources) { const item = element('li'); item.append(button(resource.title, () => { state.selected = resource.id; render(); })); list.append(item); }
+      host.append(list);
+    }
     const actions = element('div', 'kg-detail-actions');
     const chain = button('Show prerequisite chain', () => { state.chain = !state.chain; render(); });
     chain.setAttribute('aria-pressed', String(state.chain)); actions.append(chain);
@@ -252,7 +277,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       input.value = current; input.addEventListener('change', () => { change(input.value); state.limit = 80; draw(); }); toolbar.append(input);
     }
     select([['full', 'Topic structure'], ['dependency', 'Dependency layout'], ['connections', 'Focused atom'], ['topic', 'Topic subgraph']], state.mode, value => { state.mode = value; }, 'Full graph');
-    select([['all', 'All types'], ['topic', 'Topics'], ['atom', 'Atoms']], state.type, value => { state.type = value; }, 'All types');
+    select([['all', 'All types'], ['topic', 'Topics'], ['atom', 'Atoms'], ['resource', 'Resources']], state.type, value => { state.type = value; }, 'All types');
     select([['all', 'All statuses'], ['not_started', 'Not started'], ['in_progress', 'In progress'], ['complete', 'Complete'], ['needs_review', 'Needs review']], state.status, value => { state.status = value; }, 'All statuses');
     const switches = element('div', 'kg-switches');
     for (const [type, label] of [['PREREQUISITE_OF', 'Prerequisites'], ['CANDIDATE_PREREQUISITE_OF', 'Candidate prerequisites'], ['IN_TOPIC', 'Containment']]) {
@@ -302,7 +327,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       zoomBy(Math.exp(-Math.max(-200, Math.min(200, pixels)) * .0025), event);
     }, { passive: false });
     const legend = element('div', 'kg-legend');
-    for (const [kind, label] of [['topic', 'Topic'], ['atom', 'Atom'], ['selected', 'Selected'], ['prerequisite', 'Direct prerequisite'], ['dependent', 'Direct dependent'], ['complete', 'Complete'], ['prereq-edge', 'Prerequisites'], ['candidate-edge', 'Candidate prerequisites'], ['containment-edge', 'Containment']]) {
+    for (const [kind, label] of [['topic', 'Topic'], ['atom', 'Atom'], ['resource', 'Resource'], ['selected', 'Selected'], ['prerequisite', 'Direct prerequisite'], ['dependent', 'Direct dependent'], ['complete', 'Complete'], ['prereq-edge', 'Prerequisites'], ['candidate-edge', 'Candidate prerequisites'], ['containment-edge', 'Containment']]) {
       const item = element('span', `kg-legend-${kind}`, tr(label)); legend.append(item);
     }
     const map = element('div', 'kg-map'); map.append(tools, canvas, legend);
@@ -323,7 +348,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       detail(graph, details);
       if (!shown.length) { canvas.replaceChildren(element('p', 'empty-state', tr(state.mode !== 'full' && !state.selected ? 'Choose a topic or atom first.' : 'No matching nodes.'))); return; }
       let calculated;
-      const layoutNodes = state.mode === 'full' ? graph.nodes : state.mode === 'dependency' ? graph.nodes.filter(node => node.type === 'atom') : matched;
+      const layoutNodes = state.mode === 'full' ? graph.nodes : state.mode === 'dependency' ? graph.nodes.filter(node => node.type === 'atom' || node.type === 'resource') : matched;
       const layoutIds = new Set(layoutNodes.map(node => node.id));
       const layoutEdges = graph.edges.filter(edge => layoutIds.has(edge.source) && layoutIds.has(edge.target) && (state.mode !== 'dependency' && state.mode !== 'connections' || edge.type !== 'IN_TOPIC'));
       const layoutGraph = { nodes: layoutNodes, edges: layoutEdges };
@@ -333,14 +358,14 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       const left = canvas.scrollLeft, top = canvas.scrollTop;
       canvas.replaceChildren();
       let unrouted = false;
-      const cycle = window.knowledgeGraphLayout.hasCycle(graph.nodes, graph.edges.filter(edge => edge.type !== 'IN_TOPIC'));
+      const cycle = window.knowledgeGraphLayout.hasCycle(graph.nodes, graph.edges.filter(edge => !['IN_TOPIC', 'RESOURCE_FOR'].includes(edge.type)));
       warning.textContent = [cycle ? tr('This graph contains a dependency cycle.') : '', graph.invalidEdges ? tr('Some relationships have invalid endpoints and cannot be displayed.') : ''].filter(Boolean).join(' ');
       warning.hidden = !warning.textContent;
       const width = calculated.width, height = calculated.height;
       const svg = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': tr('Full graph') });
       svg.dataset.width = width; svg.dataset.height = height;
       const defs = svgElement('defs');
-      for (const name of ['prereq', 'candidate', 'containment']) {
+      for (const name of ['prereq', 'candidate', 'containment', 'resource']) {
         const marker = svgElement('marker', { id: `${hostId}-arrow-${name}`, markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: 'auto', markerUnits: 'userSpaceOnUse' });
         marker.append(svgElement('path', { d: 'M0,0 L8,4 L0,8 Z', class: `kg-arrow-${name}` })); defs.append(marker);
       }
@@ -356,7 +381,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
         if (edge.type === 'IN_TOPIC' && !calculated.routes.has(index)) continue;
         const from = positions.get(edge.source), to = positions.get(edge.target);
         if (!from || !to || !visibleIds.has(edge.source) || !visibleIds.has(edge.target) || !state.relations.has(edge.type)) continue;
-        const kind = edge.type === 'PREREQUISITE_OF' ? 'prereq' : edge.type === 'IN_TOPIC' ? 'containment' : 'candidate';
+        const kind = edge.type === 'PREREQUISITE_OF' ? 'prereq' : edge.type === 'IN_TOPIC' ? 'containment' : edge.type === 'RESOURCE_FOR' ? 'resource' : 'candidate';
         let sections = calculated.routes.get(index) || [];
         if (!sections.length) {
           unrouted = true;
@@ -384,7 +409,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
         const status = svgElement('text', { x: document.documentElement.dir === 'rtl' ? 208 : 12, y: 55, class: 'kg-node-status', direction: document.documentElement.dir || 'ltr', 'text-anchor': 'start' });
         const statusNames = { complete: 'Complete', not_started: 'Not started', in_progress: 'In progress', taught: 'Taught', testing: 'Testing', needs_review: 'Needs review' };
         const unmet = node.type === 'atom' && unmetIds.has(node.id);
-        status.textContent = tr(node.type === 'topic' ? 'Topic' : (statusNames[node.status] || 'Unspecified')) + (unmet ? ' ⚠' : ''); group.append(status);
+        status.textContent = tr(node.type === 'topic' ? 'Topic' : node.type === 'resource' ? 'Resource' : (statusNames[node.status] || 'Unspecified')) + (unmet ? ' ⚠' : ''); group.append(status);
         if (node.type === 'atom' && node.mastery) {
           const masteryNames = { mastered: 'Mastered', developing: 'Developing', needs_review: 'Needs review', unassessed: 'Not assessed' };
           const mastery = svgElement('text', { x: document.documentElement.dir === 'rtl' ? 208 : 12, y: 70, class: 'kg-node-status', direction: document.documentElement.dir || 'ltr', 'text-anchor': 'start' });

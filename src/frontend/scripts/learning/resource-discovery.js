@@ -47,6 +47,38 @@
         item.append(paragraph(labels.join(' · '), 'resource-detail'));
         if (source.detail) item.append(paragraph(source.detail, 'resource-detail'));
         if (source.reason) item.append(paragraph(source.reason));
+        const controls = document.createElement('div');
+        controls.className = 'resource-attach';
+        const label = document.createElement('label');
+        label.textContent = window.t('Related atom');
+        const select = document.createElement('select');
+        const placeholder = document.createElement('option');
+        placeholder.value = ''; placeholder.textContent = window.t('Choose an atom');
+        select.append(placeholder);
+        for (const atom of data.atoms || []) {
+          const option = document.createElement('option');
+          option.value = atom.node_id; option.textContent = atom.title; select.append(option);
+        }
+        if ((data.atoms || []).some(atom => atom.node_id === source.atom_id)) select.value = source.atom_id;
+        label.append(select);
+        const add = document.createElement('button');
+        add.type = 'button'; add.className = 'btn'; add.textContent = window.t('Add to knowledge graph');
+        add.disabled = !select.value;
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        select.addEventListener('change', () => { add.disabled = !select.value; status.textContent = ''; });
+        add.addEventListener('click', async () => {
+          add.disabled = true;
+          try {
+            const response = await roadmapRequest('add_graph_resource', { node_id: select.value,
+              resource: { title: source.title, url: url.href, kind: source.kind, detail: source.detail } }, chat);
+            status.textContent = window.t(response.added ? 'Added to the knowledge graph.' : 'Already added to this atom.');
+          } catch (error) {
+            status.textContent = window.t('Could not add this resource. Please try again.');
+            add.disabled = false;
+          }
+        });
+        controls.append(label, add, status); item.append(controls);
         list.append(item);
       }
       results.append(list);

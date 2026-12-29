@@ -32,6 +32,22 @@ async function setup(graph = fixture, language = 'en') {
   return window;
 }
 
+test('renders a distinct resource connected to its atom with a safe link', async () => {
+  const graph = { ...fixture, nodes: [...fixture.nodes, { id: 'resource:r1', type: 'resource', title: 'Further reading', url: 'https://openlibrary.org/works/OL123W' }],
+    edges: [...fixture.edges, { source: 'resource:r1', target: 'a', type: 'RESOURCE_FOR' }] };
+  const window = await setup(graph);
+  const doc = window.document;
+  assert.ok(doc.querySelector('[data-node-id="resource:r1"].kg-node-resource'));
+  assert.ok(doc.querySelector('.kg-edge-resource'));
+  doc.querySelector('[data-node-id="a"]').dispatchEvent(new window.MouseEvent('click'));
+  await settled();
+  assert.match(doc.querySelector('.kg-details').textContent, /Further reading/);
+  doc.querySelector('[data-node-id="resource:r1"]').dispatchEvent(new window.MouseEvent('click'));
+  await settled();
+  assert.equal(doc.querySelector('.kg-details a').href, 'https://openlibrary.org/works/OL123W');
+  window.close();
+});
+
 test('renders stored edge types and direction, selection and progress', async () => {
   const window = await setup();
   const doc = window.document;

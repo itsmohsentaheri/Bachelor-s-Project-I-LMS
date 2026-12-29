@@ -19,7 +19,7 @@ def test_discovery_uses_real_results_and_persian_summary(monkeypatch):
         if len(prompts) == 1:
             return '{"search_query":"calculus"}'
         return json.dumps({'summary': 'منابعی برای یادگیری بیشتر', 'recommendations': [
-            {'id': 'book-1', 'level': 'next', 'reason': 'برای مطالعه پیشرفته'},
+            {'id': 'book-1', 'level': 'next', 'reason': 'برای مطالعه پیشرفته', 'atom_id': 'atom-1'},
             {'id': 'invented', 'level': 'same', 'reason': 'ignored'},
         ]}, ensure_ascii=False)
 
@@ -32,11 +32,13 @@ def test_discovery_uses_real_results_and_persian_summary(monkeypatch):
 
     monkeypatch.setattr(resource_discovery, '_complete', complete)
     monkeypatch.setattr(resource_discovery, '_search', search)
-    result = resource_discovery.discover({'course': 'حساب دیفرانسیل', 'topics': [{'title': 'مشتق', 'content': 'private text'}]})
+    result = resource_discovery.discover({'course': 'حساب دیفرانسیل', 'topics': [{'node_id': 'atom-1', 'title': 'مشتق', 'content': 'private text'}]})
     assert result['summary'] == 'منابعی برای یادگیری بیشتر'
     assert len(result['sources']) == 2
     assert result['sources'][0]['url'] == 'https://openlibrary.org/works/OL123W'
     assert result['sources'][0]['level'] == 'next'
+    assert result['sources'][0]['atom_id'] == 'atom-1'
+    assert result['atoms'] == [{'node_id': 'atom-1', 'title': 'مشتق'}]
     assert result['sources'][1]['detail'] == 'Rate of change'
     assert 'private text' not in json.dumps(prompts, ensure_ascii=False)
 

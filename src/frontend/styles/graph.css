@@ -61,6 +61,7 @@
 [dir="rtl"] .kg-legend { direction: rtl; }
 .kg-legend span::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-inline-end: 5px; border: 2px solid var(--border-strong); border-radius: 4px; vertical-align: middle; background: var(--surface); }
 .kg-legend-topic::before { border-radius: 0 !important; background: var(--accent-soft) !important; }
+.kg-legend-resource::before { background: #e7d8ff !important; border-color: #8551bd !important; }
 .kg-legend-selected::before { border-color: var(--accent) !important; }
 .kg-legend-prerequisite::before { border-color: var(--warning) !important; }
 .kg-legend-dependent::before, .kg-legend-complete::before { border-color: var(--success) !important; }
@@ -76,6 +77,9 @@
 .kg-node { cursor: pointer; }
 .kg-node rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 2; }
 .kg-node-topic rect { fill: var(--accent-soft); }
+.kg-node-resource rect { fill: #e7d8ff; stroke: #8551bd; }
+.kg-node-resource .kg-node-title { fill: #292039; }
+.kg-node-resource .kg-node-status { fill: #55456b; }
 .kg-node.is-complete rect { fill: var(--success-soft); }
 .kg-node.is-prerequisite rect { stroke: var(--warning); stroke-width: 3; }
 .kg-node.is-dependent rect { stroke: var(--success); stroke-width: 3; }
@@ -86,6 +90,8 @@
 .kg-edge-prereq { stroke: var(--accent); }
 .kg-edge-candidate { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 7 5; }
 .kg-edge-containment { stroke: var(--text-muted); stroke-dasharray: 2 5; }
+.kg-edge-resource { stroke: #8551bd; stroke-dasharray: 4 4; }
+.kg-arrow-resource { fill: #8551bd; }
 .kg-arrow-prereq { fill: var(--accent); }
 .kg-arrow-candidate { fill: var(--text-muted); }
 .kg-arrow-containment { fill: var(--text-muted); }

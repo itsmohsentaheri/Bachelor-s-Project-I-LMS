@@ -27,9 +27,10 @@
     const groups = new Map((mode === 'topic' ? topics : []).map(node => [node.id, { id: node.id, children: [], layoutOptions: { 'elk.padding': '[top=82,left=24,bottom=24,right=24]' } }]));
     const membership = new Map();
     for (const edge of graph.edges) if (edge.type === 'IN_TOPIC' && groups.has(edge.target) && !membership.has(edge.source)) membership.set(edge.source, edge.target);
+    for (const edge of graph.edges) if (edge.type === 'RESOURCE_FOR' && membership.has(edge.target)) membership.set(edge.source, membership.get(edge.target));
     const children = [...groups.values()];
     for (const node of graph.nodes) {
-      if (node.type !== 'atom') continue;
+      if (!['atom', 'resource'].includes(node.type)) continue;
       const shape = { id: node.id, width: 220, height: 86 };
       const group = groups.get(membership.get(node.id));
       if (group) group.children.push(shape); else children.push(shape);

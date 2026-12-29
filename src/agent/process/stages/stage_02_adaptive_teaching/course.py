@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from contextvars import ContextVar
 from typing import Any
+from urllib.parse import urlsplit
 
 from tutor.agent_tools import _fetch_chunks, _load_graph, _search_chunks
 from process.stages import book_questions, onboarding
@@ -891,9 +892,44 @@ def graph_view(document_id: str, chat_id: str) -> dict:
                     edges.append({"source": source, "target": target, "type": edge_type,
                                   "active": (source, target) in active_pairs,
                                   "rationale": edge.get("rationale") or ""})
+        for resource in state.get("graph_resources", []):
+            if resource.get("atom_id") not in ids or resource.get("graph_version") != graph["version"]:
+                continue
+            resource_id = "resource:" + resource["id"]
+            nodes.append({"id": resource_id, "type": "resource", "title": resource["title"],
+                          "url": resource["url"], "kind": resource["kind"], "detail": resource.get("detail", "")})
+            edges.append({"source": resource_id, "target": resource["atom_id"], "type": "RESOURCE_FOR"})
         return {"document_id": document_id, "version": graph["version"], "course": graph.get("course"),
                 "nodes": nodes, "edges": edges, "progress": public["progress"],
                 "onboarding": public["onboarding"]["status"]}
+
+
+def add_graph_resource(document_id: str, chat_id: str, atom_id: str, resource: dict) -> dict:
+    graph = _load_graph(document_id)
+    if atom_id not in {atom.get("node_id") for atom in graph.get("topics", [])}:
+        raise ValueError("Choose an atom from this course.")
+    if not isinstance(resource, dict):
+        raise ValueError("Choose a valid resource.")
+    url = resource.get("url")
+    title = resource.get("title")
+    kind = resource.get("kind")
+    if not isinstance(url, str) or len(url) > 2048 or not isinstance(title, str) or not title.strip() or len(title) > 300 or kind not in ("book", "article"):
+        raise ValueError("Choose a valid resource.")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.netloc not in ("openlibrary.org", "en.wikipedia.org") or parsed.username or parsed.password:
+        raise ValueError("Choose a valid resource.")
+    with course_lock(_path(document_id, chat_id)):
+        state = _state(document_id, chat_id, graph)
+        resources = state.setdefault("graph_resources", [])
+        existing = next((item for item in resources if item.get("url") == url and item.get("atom_id") == atom_id and item.get("graph_version") == graph["version"]), None)
+        if existing:
+            return {"resource": existing, "added": False}
+        item = {"id": secrets.token_urlsafe(12), "graph_version": graph["version"], "atom_id": atom_id,
+                "title": title.strip(), "url": url, "kind": kind,
+                "detail": str(resource.get("detail") or "")[:400]}
+        resources.append(item)
+        _save(document_id, chat_id, state)
+        return {"resource": item, "added": True}
 
 
 def mark_quiz(document_id: str, chat_id: str, final: bool) -> None:

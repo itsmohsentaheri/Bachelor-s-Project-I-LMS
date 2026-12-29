@@ -1,5 +1,6 @@
 import sys
 import json
+import pytest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ def test_graph_view_preserves_relationships_and_runtime_state(tmp_path):
              'prerequisites': [], 'candidate_prerequisites': [{'prerequisite_id': 'a', 'dependent_id': 'b'}]}
     state = {'opening_complete': True, 'final_complete': False, 'chapters': {}, 'teaching_plans': {}, 'teaching_units': {},
              'atoms': {'a': {'status': 'complete', 'score': 91}, 'b': {'status': 'not_started', 'score': None}},
+             'graph_resources': [{'id': 'r1', 'graph_version': 7, 'atom_id': 'a', 'title': 'Further reading', 'url': 'https://openlibrary.org/works/OL123W', 'kind': 'book'}],
              'onboarding': {'status': 'complete', 'plan': {'chapters': [{'title': 'Plan', 'atom_ids': ['a', 'b']}]}}}
 
     class Session:
@@ -43,5 +45,26 @@ def test_graph_view_preserves_relationships_and_runtime_state(tmp_path):
     assert nodes['a']['mastery'] == 'mastered'
     assert nodes['a']['source_refs'] == ['source']
     assert nodes['b']['available'] is True
+    assert nodes['resource:r1']['title'] == 'Further reading'
+    assert {'source': 'resource:r1', 'target': 'a', 'type': 'RESOURCE_FOR'} in result['edges']
     assert {'source': 'a', 'target': 'topic:Chapter', 'type': 'IN_TOPIC'} in result['edges']
     assert {'source': 'a', 'target': 'b', 'type': 'CANDIDATE_PREREQUISITE_OF', 'active': True, 'rationale': ''} in result['edges']
+
+
+def test_resource_attachment_is_durable_idempotent_and_not_teaching_content(tmp_path):
+    graph = {'version': 7, 'course': 'Example', 'mode': 'knowledge_graph',
+             'topics': [{'node_id': 'a', 'title': 'First'}]}
+    path = tmp_path / 'course.json'
+    source = {'title': 'A book', 'url': 'https://openlibrary.org/works/OL123W', 'kind': 'book'}
+    with patch.object(course, '_load_graph', return_value=graph), patch.object(course, '_path', return_value=path):
+        first = course.add_graph_resource('doc', 'chat-12345', 'a', source)
+        again = course.add_graph_resource('doc', 'chat-12345', 'a', source)
+        assert first['added'] is True and again['added'] is False
+        state = json.loads(path.read_text(encoding='utf-8'))
+        assert len(state['graph_resources']) == 1
+        assert state['graph_resources'][0]['atom_id'] == 'a'
+        assert 'A book' not in json.dumps(state['atoms'])
+        with pytest.raises(ValueError):
+            course.add_graph_resource('doc', 'chat-12345', 'missing', source)
+        with pytest.raises(ValueError):
+            course.add_graph_resource('doc', 'chat-12345', 'a', {**source, 'url': 'https://openlibrary.org.evil.test/x'})

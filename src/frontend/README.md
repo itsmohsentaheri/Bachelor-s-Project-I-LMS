@@ -34,6 +34,8 @@ The learning engine still renders into its original DOM hooks (`#course-view`, `
 
 The workspace UI is bilingual (English/Persian) with RTL support. Static labels use `data-i18n` attributes; dynamic strings call `window.t(key, vars)` where the English source string is the dictionary key, `{name}` placeholders interpolate variables, and unknown keys fall back to the English source. Switching the interface language stores the choice, updates `document.documentElement.dir`, and re-renders translated views. New teaching and assessment requests use the interface language. Existing interactive sessions retain their original language and direction. The theme toggle switches the light/dark palettes through the `data-theme` attribute on `<html>` and respects `prefers-color-scheme` on first visit. A small inline script in `<head>` applies both before first paint.
 
+The related-resource dialog can attach a public catalog result to a selected atom. Attached resources appear as purple nodes in the knowledge graph for that chat and graph version; their links are not added to lesson sources or assessments.
+
 ## Browser state and server boundary
 
 Chat settings, selected document references, message history, and saved result metadata live in localStorage under `lms-workspace`. Source files and generated downloads can be restored from server storage or the local IndexedDB file store. The chat workspace can clear conversation messages, and the library can delete an original PDF while retaining the course and generated resources. The browser does not connect directly to PostgreSQL or Neo4j.

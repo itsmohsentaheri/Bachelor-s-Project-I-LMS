@@ -108,6 +108,9 @@
 .resource-list { display: grid; gap: 12px; padding: 0; list-style: none; }
 .resource-list li { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; overflow-wrap: anywhere; }
 .resource-list p { margin: 6px 0 0; }
+.resource-attach { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 10px; }
+.resource-attach label { display: grid; gap: 4px; flex: 1 1 200px; }
+.resource-attach select { max-width: 100%; padding: 6px; }
 
 .course-notifications { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .course-notifications:empty { display: none; }
