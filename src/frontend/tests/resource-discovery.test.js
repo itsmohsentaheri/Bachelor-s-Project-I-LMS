@@ -34,3 +34,47 @@ test('adds a discovered resource to the chosen atom', async () => {
   assert.match(document.querySelector('.resource-attach [role=status]').textContent, /Added/);
   window.close();
 });
+
+test('reopens saved resources and confirms rework, preserving results on failure', async () => {
+  const dom = new JSDOM('<dialog id="resource-discovery-dialog"></dialog><button id="resource-discovery-open"></button><button id="resource-discovery-close"></button><button id="resource-discovery-retry"></button><div id="resource-discovery-results"></div>', { runScripts: 'outside-only', url: 'http://localhost/' });
+  const { window } = dom;
+  const document = window.document;
+  const requests = [];
+  let saved = { sources: [{ title: 'Original', kind: 'book', url: 'https://openlibrary.org/works/OL1W' }], atoms: [] };
+  let confirmed = false;
+  let fail = false;
+  let prompts = 0;
+  window.t = value => value;
+  window.activeChat = () => ({ id: 'chat-12345', documentId: 'doc' });
+  window.confirm = message => { prompts++; assert.match(message, /previous discovered resources will be replaced/i); return confirmed; };
+  window.roadmapRequest = async (action, payload) => {
+    requests.push(payload);
+    if (payload.force && fail) throw new Error('offline');
+    if (payload.force) saved = { sources: [{ title: 'New', kind: 'book', url: 'https://openlibrary.org/works/OL2W' }], atoms: [] };
+    return saved;
+  };
+  const dialog = document.getElementById('resource-discovery-dialog');
+  dialog.showModal = () => {};
+  dialog.close = () => dialog.dispatchEvent(new window.Event('close'));
+  window.eval(fs.readFileSync(path.join(__dirname, '../scripts/learning/resource-discovery.js'), 'utf8'));
+  const open = document.getElementById('resource-discovery-open');
+  const retry = document.getElementById('resource-discovery-retry');
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  open.click(); await tick();
+  assert.match(document.getElementById('resource-discovery-results').textContent, /Original/);
+  dialog.close(); open.click(); await tick();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].force, false);
+  retry.click(); await tick();
+  assert.equal(prompts, 1);
+  assert.equal(requests.length, 2);
+  confirmed = true;
+  retry.click(); await tick();
+  assert.equal(requests[2].force, true);
+  assert.match(document.getElementById('resource-discovery-results').textContent, /New/);
+  fail = true;
+  retry.click(); await tick();
+  assert.match(document.getElementById('resource-discovery-results').textContent, /previous results were kept/i);
+  assert.match(document.getElementById('resource-discovery-results').textContent, /New/);
+  window.close();
+});

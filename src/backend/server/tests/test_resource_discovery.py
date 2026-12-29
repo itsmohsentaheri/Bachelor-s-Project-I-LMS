@@ -60,3 +60,29 @@ def test_discovery_keeps_results_when_agent_fails(monkeypatch):
     result = resource_discovery.discover({'course': 'Math', 'topics': []})
     assert result['summary'] == ''
     assert result['sources'][0]['title'] == 'A book'
+
+
+def test_saved_discovery_reuses_and_replaces_results(tmp_path, monkeypatch):
+    monkeypatch.setenv('BACHELOR_PROJECT_DIR', str(tmp_path))
+    calls = []
+    def discover(outline):
+        calls.append(outline)
+        return {'sources': [{'title': f'Result {len(calls)}'}], 'atoms': []}
+    monkeypatch.setattr(resource_discovery, 'discover', discover)
+    document_id = 'a' * 64
+    load = lambda: {'course': 'Math'}
+    first = resource_discovery.load_or_discover(document_id, 'chat-12345', load)
+    assert resource_discovery.load_or_discover(document_id, 'chat-12345', lambda: pytest.fail('loaded outline again')) == first
+    assert len(calls) == 1
+    second = resource_discovery.load_or_discover(document_id, 'chat-12345', load, force=True)
+    assert second != first
+    assert resource_discovery.load_or_discover(document_id, 'chat-12345', load) == second
+    assert resource_discovery.load_or_discover(document_id, 'chat-67890', load) != second
+    assert resource_discovery.load_or_discover('b' * 64, 'chat-12345', load) != second
+
+    def fail(outline):
+        raise RuntimeError('offline')
+    monkeypatch.setattr(resource_discovery, 'discover', fail)
+    with pytest.raises(RuntimeError, match='offline'):
+        resource_discovery.load_or_discover(document_id, 'chat-12345', load, force=True)
+    assert resource_discovery.load_or_discover(document_id, 'chat-12345', load) == second

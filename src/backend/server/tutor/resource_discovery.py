@@ -2,12 +2,38 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 from html import unescape
+from pathlib import Path
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from process.stages.stage_01_placement.quiz import _complete, _json
+from process.stages.stage_02_adaptive_teaching.course_lock import course_lock
+
+
+def load_or_discover(document_id, chat_id, outline_loader, force=False):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id) or not re.fullmatch(r'[a-f0-9]{64}', document_id):
+        raise ValueError('A valid chat and document id are required for resource discovery.')
+    project = Path(os.environ.get('BACHELOR_PROJECT_DIR', Path(__file__).resolve().parents[4]))
+    path = project / '.agent_chats' / chat_id / 'documents' / document_id / 'resource-discovery' / 'results.json'
+    with course_lock(path):
+        if path.exists() and not force:
+            with path.open(encoding='utf-8') as stream:
+                return json.load(stream)
+        result = discover(outline_loader())
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                json.dump(result, stream, ensure_ascii=False)
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        return result
 
 
 def _search(url, params):

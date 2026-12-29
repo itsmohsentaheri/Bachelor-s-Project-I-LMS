@@ -5,6 +5,8 @@
   const retry = document.getElementById('resource-discovery-retry');
   const results = document.getElementById('resource-discovery-results');
   let requestNumber = 0;
+  let displayedData = null;
+  let displayedKey = '';
 
   function paragraph(text, className = '') {
     const node = document.createElement('p');
@@ -13,15 +15,7 @@
     return node;
   }
 
-  async function search() {
-    const chat = activeChat();
-    if (!chat?.documentId) return;
-    const current = ++requestNumber;
-    retry.disabled = true;
-    results.replaceChildren(paragraph(window.t('Searching for resources…')));
-    try {
-      const data = await roadmapRequest('discover_resources', { language: window.uiLanguage || 'en' }, chat);
-      if (current !== requestNumber) return;
+  function render(data, chat) {
       results.replaceChildren();
       if (!data.sources?.length) {
         results.append(paragraph(window.t('No resources were found. Try again later.')));
@@ -82,8 +76,32 @@
         list.append(item);
       }
       results.append(list);
+  }
+
+  async function search(force = false) {
+    const chat = activeChat();
+    if (!chat?.documentId) return;
+    const key = JSON.stringify([chat.id, chat.documentId]);
+    if (displayedKey !== key) displayedData = null;
+    const previous = displayedData;
+    const current = ++requestNumber;
+    retry.disabled = true;
+    results.replaceChildren(paragraph(window.t('Searching for resources…')));
+    try {
+      const data = await roadmapRequest('discover_resources', { language: window.uiLanguage || 'en', force }, chat);
+      if (current !== requestNumber) return;
+      displayedData = data;
+      displayedKey = key;
+      render(data, chat);
     } catch {
-      if (current === requestNumber) results.replaceChildren(paragraph(window.t('Could not search for resources. Please try again.')));
+      if (current === requestNumber) {
+        if (previous) {
+          render(previous, chat);
+          results.prepend(paragraph(window.t('Could not rework resources. The previous results were kept.')));
+        } else {
+          results.replaceChildren(paragraph(window.t('Could not search for resources. Please try again.')));
+        }
+      }
     } finally {
       if (current === requestNumber) retry.disabled = false;
     }
@@ -91,6 +109,8 @@
 
   open.addEventListener('click', () => { dialog.showModal(); void search(); });
   close.addEventListener('click', () => dialog.close());
-  retry.addEventListener('click', () => { void search(); });
+  retry.addEventListener('click', () => {
+    if (window.confirm(window.t('Rework resources? The previous discovered resources will be replaced. Resources already added to the knowledge graph will be kept.'))) void search(true);
+  });
   dialog.addEventListener('close', () => { requestNumber += 1; retry.disabled = false; open.focus(); });
 })();

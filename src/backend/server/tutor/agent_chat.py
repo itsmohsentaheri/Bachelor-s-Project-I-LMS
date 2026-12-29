@@ -82,8 +82,9 @@ def _dispatch(request, authorized, document_id):
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
             raise ValueError('A valid chat id is required for resource discovery.')
-        from tutor.resource_discovery import discover
-        result = discover(load_outline(document_id, chat_id))
+        from tutor.resource_discovery import load_or_discover
+        result = load_or_discover(document_id, chat_id, lambda: load_outline(document_id, chat_id),
+                                  force=request.get('force') is True)
         print(json.dumps({'ok': True, **result}, ensure_ascii=False))
         return
     if action == 'outline':
