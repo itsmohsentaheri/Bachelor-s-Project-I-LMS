@@ -109,7 +109,6 @@ test('unit metadata and progress follow the interface language', () => {
   assert.equal(card.querySelector('.progress-dual').textContent, 'واحدهای آموزشی: 0 از 5 کامل شد · اتم‌های یادگیری: 0 از 21 فراگرفته شد');
   assert.match(card.querySelector('.quiz-progress').textContent, /فصل 1 · واحد 1 از 1 · در جریان/);
   assert.match(card.querySelector('.atom-chip').textContent, /شروع نشده/);
-  assert.equal(card.querySelector('select').getAttribute('aria-label'), 'زبان تدریس');
   document.getElementById('course-view').replaceChildren();
   window.setUILanguage('en');
   window.renderUnitCourse(atom, chapter, unit);

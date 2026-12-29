@@ -73,3 +73,20 @@ def test_failed_request_keeps_user_message(workspace):
     assert status == "failed"
     assert json.loads(saved)["messages"][0]["content"] == "A question"
     assert error == "Unavailable"
+
+
+def test_progress_file_keeps_each_attempt_and_topic_scores(workspace):
+    _, base = workspace
+    question = {"question": "What is a graph?", "topic": "Graphs", "node_id": "atom-1"}
+    request = {"chat_id": "chat-12345", "document_id": "a" * 64, "action": "unit_submit",
+               "unit_id": "unit-1", "answers": ["answer"]}
+    for score in (20, 60, 95):
+        (base / "course.json").write_text(json.dumps({"teaching_units": {"unit-1": {
+            "assessment": {"questions": [question]}}}}), encoding="utf-8")
+        activity = learning_history.begin(request)
+        learning_history.finish(activity, request, {"result": {"score": score, "review": [
+            {"question": question["question"], "selected": "answer", "score": score}]}})
+    progress = json.loads((base / "learning-progress.json").read_text(encoding="utf-8"))
+    assert [attempt["score"] for attempt in progress["attempts"]] == [20, 60, 95]
+    assert [attempt["questions"][0]["topic"] for attempt in progress["attempts"]] == ["Graphs"] * 3
+    assert [attempt["questions"][0]["score"] for attempt in progress["attempts"]] == [20, 60, 95]

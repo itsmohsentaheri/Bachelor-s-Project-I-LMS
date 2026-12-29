@@ -253,6 +253,12 @@ function renderFiles() {
   for (const chat of chatsList) {
     addReport(chat.quizReport, libraryLabel('Learner assessment · quiz report', 'Learner assessment · quiz report'));
     addReport(chat.finalQuizReport, libraryLabel('Final course assessment', 'Final course assessment'));
+    if (chat.documentId) {
+      const url = `/api/agent/learning-progress?chat_id=${encodeURIComponent(chat.id)}&document_id=${encodeURIComponent(chat.documentId)}`;
+      rows.push(libraryRow({ name: 'learning-progress.json', iconText: 'JSON',
+        meta: `${libraryLabel('Learning progress', 'Learning progress')} · ${chat.courseName || chat.title || ''}`,
+        category: 'generated', actions: [libraryDownloadLink(libraryLabel('Download', 'Download'), url, 'learning-progress.json')] }));
+    }
   }
   const total = rows.length;
   count.textContent = window.t ? window.t('{count} files', { count: total }) : `${total} ${total === 1 ? 'file' : 'files'}`;

@@ -186,4 +186,4 @@ def assess(document_id: str, chat_id: str, quiz_id: str, answers: list[Any]) -> 
     from process.stages.stage_02_adaptive_teaching.course import mark_quiz
     mark_quiz(document_id, chat_id, bool(quiz.get("final")))
     path.unlink(missing_ok=True)
-    return {"score": score, "total": len(reviewed), "review": [{"type": q.get("type", "multiple_choice"), "selected": q["selected"], "answer": q.get("answer", q.get("expected_answer", "")), "correct": q["correct"], "explanation": q.get("feedback", q.get("explanation", ""))} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}&kind={'final' if quiz.get('final') else 'opening'}"}
+    return {"score": score, "total": len(reviewed), "review": [{"type": q.get("type", "multiple_choice"), "selected": q["selected"], "answer": q.get("answer", q.get("expected_answer", "")), "correct": q["correct"], "score": q["score"], "explanation": q.get("feedback", q.get("explanation", ""))} for q in reviewed], "report_url": f"/api/agent/quiz-report?chat_id={chat_id}&document_id={document_id}&kind={'final' if quiz.get('final') else 'opening'}"}

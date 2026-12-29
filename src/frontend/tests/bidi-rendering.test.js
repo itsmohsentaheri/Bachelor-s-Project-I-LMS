@@ -45,7 +45,7 @@ test('Greek math commands render the correct Unicode symbols', () => {
   assert.ok(math.textContent.includes('σ'));
 });
 
-test('interactive lesson start sends the selected Persian language', () => {
+test('interactive lesson start uses the interface language', () => {
   const { window, document } = createFrontendDom();
   const view = document.getElementById('course-view');
   const atom = { node_id: 'a', title: 'Topic', status: 'not_started' };
@@ -63,12 +63,13 @@ test('interactive lesson start sends the selected Persian language', () => {
     appendCourseActionError: () => {}, renderAtomTestHistory: () => {},
     appendNextAtomButton: () => {}, appendChapterQuiz: () => {},
   });
-  window.renderUnitCourse(atom, chapter, unit);
-  const selector = view.querySelector('select');
-  selector.value = 'fa';
-  buttons.get('Start interactive lesson')();
-  assert.equal(submitted.action, 'interactive_start');
-  assert.equal(submitted.extra.language, 'fa');
+  for (const language of ['fa', 'en']) {
+    window.setUILanguage(language);
+    window.renderUnitCourse(atom, chapter, unit);
+    buttons.get('Start interactive lesson')();
+    assert.equal(submitted.action, 'interactive_start');
+    assert.equal(submitted.extra.language, language);
+  }
 });
 
 test('Persian quiz options isolate their English answer markers', () => {

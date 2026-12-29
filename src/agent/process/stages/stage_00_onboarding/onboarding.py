@@ -14,7 +14,7 @@ import json
 import re
 from difflib import SequenceMatcher
 from typing import Callable
-from knowledge_graph.language import document_language
+from knowledge_graph.language import teaching_language as document_language
 
 CompleteFn = Callable[[str, str, int], str]
 

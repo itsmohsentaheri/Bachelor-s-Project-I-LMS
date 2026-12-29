@@ -14,6 +14,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]),
 from process.stages import book_questions
 from process.stages.stage_01_placement import quiz
 from process.stages.stage_02_adaptive_teaching import course
+from knowledge_graph.language import teaching_language_context
 
 
 def mcq(question, answer="A"):
@@ -23,6 +24,20 @@ def mcq(question, answer="A"):
 
 
 class BookQuestionsTest(unittest.TestCase):
+    def test_cross_language_book_question_preserves_source_and_translates_stem(self):
+        for language, source, translated in [
+            ("fa", "What is a token?", "توکن چیست؟"),
+            ("en", "توکن در متن چیست؟", "What is a token in text?"),
+        ]:
+            with self.subTest(language=language), teaching_language_context(language):
+                def complete(system, user, limit):
+                    self.assertIn("source_question", system)
+                    return json.dumps({"questions": [{**mcq(translated), "source_question": source}]})
+                questions = book_questions.build_questions(source, source, complete, count=1)
+                self.assertEqual(questions[0]["question"], translated)
+                self.assertEqual(questions[0]["source_quote"], source)
+                self.assertEqual(questions[0]["origin"], "book")
+
     def test_rejects_unanswerable_multiple_choice_questions(self):
         for answer, options in [("", {letter: letter for letter in "ABCD"}),
                                 ("AB", {letter: letter for letter in "ABCD"}),

@@ -32,7 +32,7 @@ The learning engine still renders into its original DOM hooks (`#course-view`, `
 
 ## Interface language and theme
 
-The workspace UI is bilingual (English/Persian) with RTL support. Static labels use `data-i18n` attributes; dynamic strings call `window.t(key, vars)` where the English source string is the dictionary key, `{name}` placeholders interpolate variables, and unknown keys fall back to the English source. Switching the interface language stores the choice, updates `document.documentElement.dir`, and re-renders translated views. The teaching language is selected independently for interactive lessons; lesson content keeps its own language and direction. The theme toggle switches the light/dark palettes through the `data-theme` attribute on `<html>` and respects `prefers-color-scheme` on first visit. A small inline script in `<head>` applies both before first paint.
+The workspace UI is bilingual (English/Persian) with RTL support. Static labels use `data-i18n` attributes; dynamic strings call `window.t(key, vars)` where the English source string is the dictionary key, `{name}` placeholders interpolate variables, and unknown keys fall back to the English source. Switching the interface language stores the choice, updates `document.documentElement.dir`, and re-renders translated views. New teaching and assessment requests use the interface language. Existing interactive sessions retain their original language and direction. The theme toggle switches the light/dark palettes through the `data-theme` attribute on `<html>` and respects `prefers-color-scheme` on first visit. A small inline script in `<head>` applies both before first paint.
 
 ## Browser state and server boundary
 

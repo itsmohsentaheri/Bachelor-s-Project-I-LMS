@@ -14,6 +14,7 @@ import json
 import logging
 import re
 from typing import Callable
+from knowledge_graph.language import detect_language, teaching_language
 
 CompleteFn = Callable[[str, str, int], str]
 _LOGGER = logging.getLogger(__name__)
@@ -161,6 +162,10 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
                count: int, topic_title: str) -> list[dict]:
     if not candidates:
         return []
+    target_language = teaching_language()
+    translate = target_language in ("fa", "en") and any(
+        detect_language([candidate]) not in (None, target_language) for candidate in candidates
+    )
     system = (
         "You are an assessment agent. Use only the supplied book text. "
         f"Use the candidate list to assess the distinct concepts in the supplied material. The value {count} "
@@ -168,7 +173,9 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
         "useful coverage, include more when the source supports more distinct questions, and never pad with "
         "duplicates or weak questions. "
         "Do not create new question stems while usable book questions remain. "
-        "Copy each chosen question verbatim from the candidate list; do not rewrite it. "
+        + ("Translate each chosen question into the requested language, preserving its meaning. "
+           "Include source_question copied verbatim from the candidate list for each question. "
+           if translate else "Copy each chosen question verbatim from the candidate list; do not rewrite it. ") +
         "For each question choose type multiple_choice or explanatory. Use explanatory for prompts "
         "that invite broad answers such as explain, compare, or discuss; provide expected_answer and "
         "a grading explanation. Otherwise use four options A-D with one correct answer. "
@@ -180,7 +187,8 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
         "while keeping all distractors plausible. Do not make A the default correct answer. "
         "Return JSON only: {questions:[{question:string, options:{A:string,B:string,"
         "C:string,D:string}, answer:string, expected_answer:string, type:string, explanation:string}]}. "
-        "The question field must exactly match one candidate."
+        + ("The source_question field must exactly match one candidate." if translate else
+           "The question field must exactly match one candidate.")
     )
     user = json.dumps({
         "topic": topic_title,
@@ -201,13 +209,13 @@ def _book_mcqs(candidates: list[str], source_text: str, complete_fn: CompleteFn,
         if not isinstance(item, dict):
             continue
         question = _clean(item.get("question", ""))
-        key = _norm(question)
+        key = _norm(item.get("source_question", "") if translate else question)
         if key not in allowed or key in seen:
             continue
         mcq = _valid_mcq(item)
         if mcq:
             seen.add(key)
-            questions.append({**mcq, "question": allowed[key], "origin": "book",
+            questions.append({**mcq, "question": question if translate else allowed[key], "origin": "book",
                               "source_quote": allowed[key]})
     return questions
 

@@ -333,8 +333,9 @@ function shellOpenCourseFiles() {
   const resultLabel = isLinear ? shellT('Download reading path') : shellT('Download graph file');
   const result = upload?.result && !upload.resultUnavailable ? libraryResultAction(upload, resultLabel)
     : doc?.graphDownloadUrl ? libraryDownloadLink(resultLabel, doc.graphDownloadUrl, 'graph.csv') : null;
-  downloads.replaceChildren(...[original, result].filter(Boolean));
-  if (!original && !result) downloads.append(shellEl('p', 'context-caption', shellT('No downloadable files for this course.')));
+  const progress = chat?.documentId ? libraryDownloadLink(shellT('Learning progress'), `/api/agent/learning-progress?chat_id=${encodeURIComponent(chat.id)}&document_id=${encodeURIComponent(chat.documentId)}`, 'learning-progress.json') : null;
+  downloads.replaceChildren(...[original, result, progress].filter(Boolean));
+  if (!original && !result && !progress) downloads.append(shellEl('p', 'context-caption', shellT('No downloadable files for this course.')));
   caption.textContent = doc?.name || upload?.file?.name || (chat?.documentId ? chat.courseName || chat.title || '' : '');
   caption.hidden = !caption.textContent;
   dialog.showModal();

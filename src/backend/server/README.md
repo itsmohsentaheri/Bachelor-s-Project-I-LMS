@@ -22,6 +22,8 @@ Uploaded chunks are stored as CSV under `.chunk_store/` by default (override wit
 
 Learner chat, onboarding, interactive lesson and assessment requests and responses are recorded in `.local_data/learning_history.sqlite3`, in the `learning_activity` table. Records include the chat and document IDs, action, submitted messages or answers, and available question, atom, chapter and lesson context. Assessment starts retain their questions even after the active test is removed; submission records retain the pre-submission context. This is local server data and should be backed up and protected as sensitive learner information. Existing interactions that were not saved cannot be reconstructed.
 
+After an assessment, the journal also builds `.agent_chats/<chat>/documents/<document>/learning-progress.json` with all recorded scored attempts and available question and topic scores. The file is downloadable from Files and the course files dialog; the teaching assistant uses recent attempts for context. It is scoped to a chat and document and contains sensitive learner data.
+
 ## API surface
 
 - `POST /api/process` processes a PDF; `GET /api/progress?id=...` reads its in-memory job state.

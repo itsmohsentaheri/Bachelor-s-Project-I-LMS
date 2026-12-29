@@ -308,7 +308,7 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     assert.equal(files.open, true);
     assert.equal(window.lmsShell.getView(), 'course');
     const links = [...get('course-files-downloads').querySelectorAll('a')];
-    assert.deepEqual(links.map(link => link.getAttribute('href')), ['/original.pdf', '/graph.csv']);
+    assert.deepEqual(links.map(link => link.getAttribute('href')), ['/original.pdf', '/graph.csv', `/api/agent/learning-progress?chat_id=sample-course&document_id=${'a'.repeat(64)}`]);
     links.forEach(link => matchesLanguage(link.textContent));
     get('course-files-library').click();
     assert.equal(files.open, false);

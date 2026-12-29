@@ -1140,7 +1140,7 @@ def _atom_questions(document_id: str, topic: dict, chapter: dict | None, linear:
                 seen.add(key)
     if len(questions) < MIN_ATOM_TEST_SIZE:
         raise ValueError("The assessment agent could not prepare enough valid questions. Please retry.")
-    return questions
+    return [{**question, "topic": topic.get("title", ""), "node_id": topic.get("node_id", "")} for question in questions]
 
 
 def _json_response(raw: str) -> dict:

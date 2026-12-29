@@ -132,7 +132,7 @@ function createRequestHandler(dependencies) {
             ? { action: 'graph', document_id: payload.document_id }
             : url.pathname.endsWith('/quiz') || url.pathname.endsWith('/roadmap')
               ? { action: payload.action, document_id: payload.document_id, chat_id: payload.chat_id, quiz_id: payload.quiz_id, node_id: payload.node_id, test_id: payload.test_id, chapter: payload.chapter, message: payload.message, answer: payload.answer, answers: payload.answers, unit_id: payload.unit_id, reason: payload.reason, force: payload.force, replace: payload.replace, session_id: payload.session_id, question_id: payload.question_id, revision: payload.revision, submission_id: payload.submission_id, ...(Object.hasOwn(payload, 'language') ? { language: payload.language } : {}) }
-              : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages, node_id: payload.node_id, unit_id: payload.unit_id, chapter: payload.chapter };
+            : { document_id: payload.document_id, chat_id: payload.chat_id, messages: payload.messages, node_id: payload.node_id, unit_id: payload.unit_id, chapter: payload.chapter, ...(Object.hasOwn(payload, 'language') ? { language: payload.language } : {}) };
         if (url.pathname.endsWith('/quiz') && !['quiz_generate', 'quiz_submit', 'final_quiz_generate', 'final_quiz_submit'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid quiz action.' });
         if (url.pathname.endsWith('/roadmap') && !['discover_resources', 'graph_view', 'roadmap', 'teach', 'teach_unit', 'teaching_plan', 'interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify', 'expand_atom', 'atom_test', 'atom_submit', 'socratic_test', 'socratic_reply', 'unit_test', 'unit_submit', 'chapter_quiz', 'chapter_submit', 'onboarding_start', 'onboarding_reply', 'onboarding_build', 'placement_start', 'placement_submit', 'placement_nodes_start', 'placement_nodes_submit', 'skip_opening'].includes(payload.action)) return json(res, 400, { error: 'Choose a valid roadmap action.' });
         const result = await runAgentRequest(request);
@@ -140,6 +140,22 @@ function createRequestHandler(dependencies) {
       } catch (error) {
         const status = error.status || (/not available to the agent/i.test(error.message) ? 403 : 500);
         return json(res, status, { error: status === 500 ? error.message || 'Agent request failed.' : error.message, ...(error.code === 'interactive_conflict' ? { code: error.code } : {}) });
+      }
+    }
+    if (url.pathname === '/api/agent/learning-progress') {
+      if (req.method !== 'GET') return json(res, 405, { error: 'Use GET to download learning progress.' });
+      const chatId = url.searchParams.get('chat_id') || '';
+      const documentId = url.searchParams.get('document_id') || '';
+      if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[a-f0-9]{64}$/.test(documentId)) return json(res, 400, { error: 'Invalid learning progress request.' });
+      const report = path.resolve(project, '.agent_chats', chatId, 'documents', documentId, 'learning-progress.json');
+      try {
+        const content = await fs.readFile(report);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="learning-progress.json"' });
+        return res.end(content);
+      } catch (error) {
+        if (error.code !== 'ENOENT') return json(res, 500, { error: 'Could not read learning progress.' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="learning-progress.json"' });
+        return res.end(JSON.stringify({ chat_id: chatId, document_id: documentId, attempts: [] }, null, 2));
       }
     }
     if (url.pathname === '/api/agent/quiz-report') {

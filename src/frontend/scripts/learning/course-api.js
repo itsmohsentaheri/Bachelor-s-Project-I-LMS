@@ -89,7 +89,7 @@ function selectedTeachingLanguage() {
 
 async function quizRequest(action, extra = {}) {
   const chat = activeChat();
-  const language = selectedTeachingLanguage();
+  const language = typeof window !== 'undefined' ? window.uiLanguage || 'en' : 'en';
   const response = await fetch('/api/agent/quiz', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...(language ? { language } : {}), ...extra }) });
   const body = await response.json();
@@ -98,8 +98,10 @@ async function quizRequest(action, extra = {}) {
 }
 
 async function roadmapRequest(action, extra = {}, chat = activeChat()) {
+  const language = ['interactive_answer', 'interactive_clarify', 'interactive_continue'].includes(action)
+    ? {} : { language: typeof window !== 'undefined' ? window.uiLanguage || 'en' : 'en' };
   const response = await fetch('/api/agent/roadmap', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...extra }) });
+    body: JSON.stringify({ action, chat_id: chat.id, document_id: chat.documentId, ...language, ...extra }) });
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || 'The roadmap request failed.');
   return body;
@@ -429,8 +431,7 @@ async function chapterAction(action, chapter, extra = {}) {
   const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
   courseBusy = true; renderCourse();
   try {
-    const language = selectedTeachingLanguage();
-    const result = await roadmapRequest(action, { chapter, ...(language ? { language } : {}), ...extra });
+    const result = await roadmapRequest(action, { chapter, ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result);
     if (action.startsWith('placement_')) {

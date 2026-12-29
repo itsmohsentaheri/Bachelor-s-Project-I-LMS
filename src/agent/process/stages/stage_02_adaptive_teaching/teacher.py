@@ -232,6 +232,8 @@ def build_unit_prompt(course: Any, chapter_title: str, unit: Mapping,
     if persian:
         system += ("\n" + language_instruction("fa") + " توضیحات، عنوان بخش‌ها، مثال‌ها و جمع‌بندی را "
                    "به فارسی روان و آموزشی بنویس. اصطلاحات تخصصی را در صورت نیاز همراه معادل اصلی بیاور.")
+    else:
+        system += "\n" + language_instruction("en")
     user = json.dumps({
         "course": course,
         "chapter": chapter_title,

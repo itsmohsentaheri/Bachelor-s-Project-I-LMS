@@ -47,6 +47,8 @@ def context_for(request, response=None):
         context["chapter_state"] = (state.get("chapters") or {}).get(chapter, {})
     if unit_id:
         unit_state = (state.get("teaching_units") or {}).get(unit_id, {})
+        if request.get("action") == "unit_submit":
+            context["test"] = unit_state.get("assessment")
         session = unit_state.get("interactive") or {}
         context["interactive"] = {key: session.get(key) for key in ("section", "section_index", "question", "hint", "session_id")}
         for title, plan in (state.get("teaching_plans") or {}).items():
@@ -64,6 +66,8 @@ def context_for(request, response=None):
         test = context.get("quiz")
     elif action in ("atom_submit", "socratic_reply"):
         test = context.get("atom", {}).get("test")
+    elif action == "unit_submit":
+        test = context.get("test")
     elif action in ("chapter_submit", "placement_submit", "placement_nodes_submit"):
         chapter_state = context.get("chapter_state", {})
         test = (chapter_state.get("quiz") if action == "chapter_submit" else
@@ -106,3 +110,52 @@ def finish(activity_id, request, response=None, error=None):
                            ("failed" if error else "completed",
                             json.dumps({"result": response, "context_after": context}, ensure_ascii=False) if response is not None else None,
                             str(error) if error else None, activity_id))
+        if not error and request.get("action") in ASSESSMENT_ACTIONS:
+            _write_progress(connection, request["chat_id"], request["document_id"])
+
+
+ASSESSMENT_ACTIONS = ("quiz_submit", "final_quiz_submit", "atom_submit", "unit_submit",
+                      "chapter_submit", "placement_submit", "placement_nodes_submit", "socratic_reply")
+
+
+def _write_progress(connection, chat_id, document_id):
+    rows = connection.execute(
+        "SELECT id, created_at, action, context, response FROM learning_activity "
+        "WHERE chat_id = ? AND document_id = ? AND status = 'completed' ORDER BY id",
+        (chat_id, document_id)).fetchall()
+    attempts = []
+    for activity_id, created, action, raw_context, raw_response in rows:
+        if action not in ASSESSMENT_ACTIONS or not raw_response:
+            continue
+        context = json.loads(raw_context)
+        response = json.loads(raw_response).get("result") or {}
+        result = response.get("result", response)
+        if not isinstance(result, dict):
+            continue
+        review = result.get("review") or []
+        score = result.get("score")
+        if not isinstance(score, (int, float)) and action == "placement_nodes_submit" and review:
+            score = review[0].get("score") if isinstance(review[0], dict) else None
+        if not isinstance(score, (int, float)):
+            continue
+        question_answers = context.get("question_answers") or []
+        details = []
+        for index, item in enumerate(review):
+            if not isinstance(item, dict):
+                continue
+            question = question_answers[index].get("question", {}) if index < len(question_answers) else {}
+            question = question if isinstance(question, dict) else {}
+            details.append({"topic": question.get("topic") or context.get("node_id") or context.get("chapter") or "",
+                            "node_id": question.get("node_id") or context.get("node_id"),
+                            "question": question.get("question") or item.get("question"),
+                            "answer": item.get("selected"), "score": item.get("score"),
+                            "feedback": item.get("explanation") or item.get("feedback")})
+        attempts.append({"id": activity_id, "submitted_at": created, "action": action,
+                         "chapter": context.get("chapter"), "node_id": context.get("node_id"),
+                         "unit": context.get("unit"), "score": score, "questions": details})
+    base = _directory() / ".agent_chats" / chat_id / "documents" / document_id
+    base.mkdir(parents=True, exist_ok=True)
+    temporary = base / "learning-progress.json.tmp"
+    temporary.write_text(json.dumps({"chat_id": chat_id, "document_id": document_id, "attempts": attempts},
+                                    ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, base / "learning-progress.json")

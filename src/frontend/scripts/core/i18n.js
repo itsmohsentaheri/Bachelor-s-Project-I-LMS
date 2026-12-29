@@ -429,6 +429,7 @@ const PERSIAN_UI_STRINGS = {
   "Download graph file": "دانلود فایل گراف",
   "Download reading path": "دانلود مسیر مطالعه",
   "No downloadable files for this course.": "فایل قابل دانلودی برای این دوره وجود ندارد.",
+  "Learning progress": "پیشرفت یادگیری",
   "Download": "دانلود",
   "Download process log": "دانلود گزارش فرایند",
   "The saved original is missing from this browser.": "نسخه اصلی ذخیره‌شده در این مرورگر نیست.",
