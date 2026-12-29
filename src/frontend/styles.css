@@ -2,7 +2,7 @@
 @import url('/styles/shell.css');
 @import url('/styles/dashboard.css');
 @import url('/styles/learning.css?v=20261229-graph-resources');
-@import url('/styles/chat.css');
+@import url('/styles/chat.css?v=20261229-chat-context');
 @import url('/styles/library.css');
 @import url('/styles/graph.css?v=20261229-graph-resources');
 @import url('/styles/panels.css');

@@ -124,6 +124,7 @@
 
 @keyframes message-spin { to { transform: rotate(360deg); } }
 
+.agent-context-hint { color: var(--text-muted); font-size: var(--text-xs); margin: 0 0 6px; }
 .agent-form {
   display: flex;
   align-items: flex-end;

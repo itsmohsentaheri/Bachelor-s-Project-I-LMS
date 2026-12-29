@@ -36,6 +36,8 @@ The workspace UI is bilingual (English/Persian) with RTL support. Static labels 
 
 The related-resource dialog can attach a public catalog result to a selected atom. Attached resources appear as purple nodes in the knowledge graph for that chat and graph version; their links are not added to lesson sources or assessments.
 
+Start a chat message with `$ ` to include saved lessons, assessment activity, and learning history for the active chat and document. The context is bounded; the assistant is told when records are omitted and should identify missing evidence.
+
 ## Browser state and server boundary
 
 Chat settings, selected document references, message history, and saved result metadata live in localStorage under `lms-workspace`. Source files and generated downloads can be restored from server storage or the local IndexedDB file store. The chat workspace can clear conversation messages, and the library can delete an original PDF while retaining the course and generated resources. The browser does not connect directly to PostgreSQL or Neo4j.

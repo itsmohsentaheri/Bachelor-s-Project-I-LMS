@@ -9,6 +9,7 @@ const UI_LANGUAGE_STORAGE_KEY = 'lms-ui-language';
 const UI_THEME_STORAGE_KEY = 'lms-ui-theme';
 
 const PERSIAN_UI_STRINGS = {
+  "Start with $ and a space to ask about your lessons, tests, and learning history.": "برای پرسش درباره درس‌ها، آزمون‌ها و سابقه یادگیری، پیام را با $ و یک فاصله شروع کنید.",
   "Explore related resources": "منابع مرتبط را پیدا کنید",
   "Discover books and articles related to your course, including ideas for further study.": "کتاب‌ها و مقاله‌های مرتبط با دوره و ایده‌هایی برای ادامه یادگیری را پیدا کنید.",
   "Course and topic titles are used to search public catalogs.": "عنوان دوره و موضوعات آن برای جست‌وجو در فهرست‌های عمومی استفاده می‌شوند.",
