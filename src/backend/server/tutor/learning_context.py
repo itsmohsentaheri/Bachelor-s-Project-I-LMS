@@ -10,7 +10,12 @@ from persistence import learning_history
 
 
 def requested(text: str) -> bool:
-    return bool(re.match(r"^\s*\$(?![^\s$]+\$)", text or ""))
+    return bool(re.match(r"^\s*\$(?![^\s$]+\$)", text or "") or atom_numbers(text))
+
+
+def atom_numbers(text: str) -> list[int]:
+    return list(dict.fromkeys(int(match.group(1)) for match in
+                              re.finditer(r"(?<![\w$])\$(\d{1,6})(?![\w$])", text or "")))[:5]
 
 
 def _read(path: Path):
@@ -49,6 +54,26 @@ def build(chat_id: str, document_id: str, question: str, node_id: str = "", unit
     root = learning_history._directory()
     base = root / ".agent_chats" / chat_id / "documents" / document_id
     state = _read(base / "course.json")
+    numbers = atom_numbers(question)
+    references = []
+    if numbers:
+        try:
+            from tutor.agent_tools import _load_graph
+            from process.stages.stage_02_adaptive_teaching.course import _chapters_for
+            graph = _load_graph(document_id)
+            ordered = [topic for chapter in _chapters_for(state, graph) for topic in chapter["atoms"]]
+            for number in numbers:
+                if 1 <= number <= len(ordered):
+                    topic = ordered[number - 1]
+                    references.append({"number": number, "node_id": topic["node_id"],
+                                       "title": topic.get("title", ""),
+                                       "objective": topic.get("learning_objective", "")})
+                else:
+                    references.append({"number": number, "error": "Atom number is outside the course list."})
+        except Exception:
+            references = [{"number": number, "error": "The course atom order is unavailable."} for number in numbers]
+        node_id = references[0].get("node_id", "")
+        unit_id = ""
     record = _read(root / ".agent_chats" / chat_id / "user_path.json")
     profile = (record.get("documents") or {}).get(document_id, {}) if record.get("chat_id") == chat_id else {}
     terms = set(re.findall(r"[\w\u0600-\u06ff]+", question.lower())) - {
@@ -61,11 +86,13 @@ def build(chat_id: str, document_id: str, question: str, node_id: str = "", unit
 
     if not unit_id and node_id:
         unit_id = ((state.get("atoms") or {}).get(node_id) or {}).get("unit_id") or ""
+    reference_ids = {item["node_id"] for item in references if item.get("node_id")}
+    reference_units = {((state.get("atoms") or {}).get(atom_id) or {}).get("unit_id") for atom_id in reference_ids}
     candidates = []
     for key, unit in (state.get("teaching_units") or {}).items():
         data = {name: unit[name] for name in ("lesson", "interactive_lesson", "interactive", "assessment", "assessment_score", "assessment_review") if name in unit}
         candidates.append({"unit_id": key, **data})
-    candidates.sort(key=lambda item: (item["unit_id"] == unit_id, relevance(item)), reverse=True)
+    candidates.sort(key=lambda item: (item["unit_id"] in reference_units or item["unit_id"] == unit_id, relevance(item)), reverse=True)
     atom = (state.get("atoms") or {}).get(node_id, {}) if node_id else {}
 
     events = []
@@ -100,8 +127,9 @@ def build(chat_id: str, document_id: str, question: str, node_id: str = "", unit
             events.append({"id": activity_id, "time": created, "action": action,
                            "context": {key: context[key] for key in ("chapter", "node_id", "unit_id", "unit", "question_answers", "question_answer", "quiz", "test_id", "quiz_id") if key in context},
                            "result": result})
-    events.sort(key=lambda item: (relevance(item), item["id"]), reverse=True)
+    events.sort(key=lambda item: (item["context"].get("node_id") in reference_ids, relevance(item), item["id"]), reverse=True)
     result = {"selected_atom_id": node_id or None, "selected_unit_id": unit_id or None,
+              "atom_references": _bounded(references, 1800),
               "selected_atom": _bounded(atom, 1800), "profile": _bounded(profile, 2000),
               "learning_log": _bounded(_read(base / "log.json"), 1200), "lessons": [], "activities": [],
               "omitted_lessons": 0, "omitted_activities": older_events_omitted}

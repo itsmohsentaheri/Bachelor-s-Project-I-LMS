@@ -17,6 +17,8 @@ def test_discovery_uses_real_results_and_persian_summary(monkeypatch):
     def complete(system, user, limit):
         prompts.append(json.loads(user))
         if len(prompts) == 1:
+            assert 'broad terms' in system
+            assert 'synonyms' in system
             return '{"search_query":"calculus"}'
         return json.dumps({'summary': 'منابعی برای یادگیری بیشتر', 'recommendations': [
             {'id': 'book-1', 'level': 'next', 'reason': 'برای مطالعه پیشرفته', 'atom_id': 'atom-1'},

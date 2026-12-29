@@ -40,6 +40,51 @@ def test_marker_only_matches_explicit_leading_command():
     assert learning_context.requested('  $')
     assert not learning_context.requested('What is $x$?')
     assert not learning_context.requested('$x$ is a variable')
+    assert learning_context.requested('Explain $3 please')
+    assert not learning_context.requested('The formula is $3$')
+
+
+def test_numbered_atom_uses_displayed_order_and_overrides_selection(saved_learning, monkeypatch):
+    from tutor import agent_tools
+    chat, document = saved_learning
+    base = learning_history._directory() / '.agent_chats' / chat / 'documents' / document
+    state = json.loads((base / 'course.json').read_text(encoding='utf-8'))
+    state['atoms']['atom-3'] = {'unit_id': 'unit-3', 'test': {'question': 'Third atom question'}}
+    state['teaching_units']['unit-3'] = {'lesson': {'title': 'Third lesson', 'content': 'Third atom content'}}
+    state['onboarding'] = {'status': 'complete', 'plan': {'chapters': [
+        {'title': 'Plan', 'atom_ids': ['atom-3', 'atom-1']}]}}
+    (base / 'course.json').write_text(json.dumps(state), encoding='utf-8')
+    monkeypatch.setattr(agent_tools, '_load_graph', lambda doc: {'topics': [
+        {'node_id': 'atom-1', 'title': 'First'}, {'node_id': 'atom-3', 'title': 'Third'}]})
+    context = learning_context.build(chat, document, 'Explain $۱', 'atom-1', 'unit-1')
+    assert context['selected_atom_id'] == 'atom-3'
+    assert context['selected_unit_id'] == 'unit-3'
+    assert context['atom_references'][0]['title'] == 'Third'
+    assert context['lessons'][0]['unit_id'] == 'unit-3'
+    assert 'Third atom question' in json.dumps(context)
+    missing = learning_context.build(chat, document, '$3', 'atom-1', 'unit-1')
+    assert missing['selected_atom_id'] is None
+    assert 'outside' in missing['atom_references'][0]['error']
+
+
+def test_numbered_atom_reaches_model(saved_learning, monkeypatch, capsys):
+    from tutor import agent_tools
+    chat, document = saved_learning
+    monkeypatch.setattr(agent_tools, '_load_graph', lambda doc: {'topics': [
+        {'node_id': 'atom-1', 'title': 'Graphs'}]})
+    sent = []
+    def create(**kwargs):
+        sent.append(kwargs['messages'])
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[], content='Answer'))])
+    monkeypatch.setattr(agent_chat, '_client', lambda: (SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))), 'test'))
+    monkeypatch.setattr(agent_chat, 'allowed_tools', lambda: [])
+    agent_chat._dispatch({'chat_id': chat, 'document_id': document, 'messages': [
+        {'role': 'user', 'content': 'Explain $1'}]}, {'title': 'Course'}, document)
+    assert json.loads(capsys.readouterr().out)['reply'] == 'Answer'
+    assert 'atom_references' in sent[0][0]['content']
+    assert 'Graphs' in sent[0][0]['content']
+    assert 'What is a graph?' in sent[0][0]['content']
+    assert sent[0][-1]['content'] == 'Explain $1'
 
 
 def test_context_includes_lessons_attempts_and_log_for_selected_course(saved_learning):
