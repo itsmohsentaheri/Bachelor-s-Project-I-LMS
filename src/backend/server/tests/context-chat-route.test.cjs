@@ -66,15 +66,26 @@ test('chat form sends $ through HTTP and the Python agent to the model', async t
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.match(window.document.getElementById('agent-messages').textContent, /Your quiz score was 35/);
-  assert.equal(requests[0].messages.at(-1).content, '$ What did I score on the graph quiz?');
-  assert.equal(requests[0].node_id, 'atom-1');
+  const chatRequest = requests.find(request => !request.action);
+  assert.equal(chatRequest.messages.at(-1).content, '$ What did I score on the graph quiz?');
+  assert.equal(chatRequest.node_id, 'atom-1');
   const modelRequest = JSON.parse(fs.readFileSync(path.join(directory, 'model-requests.jsonl'), 'utf8').trim());
   const system = modelRequest.messages[0].content;
   assert.match(system, /Graphs have nodes and edges/);
   assert.match(system, /What is a graph\?/);
   assert.match(system, /Studied graphs/);
   assert.match(system, /"score": 35/);
+  assert.match(system, /Trees/);
+  assert.match(system, /Compare the selected topic with document order/);
   assert.equal(modelRequest.messages.at(-1).content, '$ What did I score on the graph quiz?');
   assert.equal(modelRequest.model, 'offline-test-model');
   assert.ok(Buffer.byteLength(system, 'utf8') < 16000);
+  const saved = await runAgent({ action: 'chat_history', chat_id: 'chat-12345', document_id: 'a'.repeat(64) }, directory);
+  assert.equal(saved.messages.length, 2);
+  await runAgent({ chat_id: 'chat-12345', document_id: 'a'.repeat(64), node_id: 'atom-1',
+    messages: [{ role: 'user', content: 'What about trees?' }] }, directory);
+  const records = fs.readFileSync(path.join(directory, 'model-requests.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.ok(records[1].messages.some(message => message.content === '$ What did I score on the graph quiz?'));
+  assert.match(records[1].messages[0].content, /Graphs have nodes and edges/);
+  assert.equal(records[1].messages.at(-1).content, 'What about trees?');
 });

@@ -14,9 +14,10 @@ from process.stages.stage_02_adaptive_teaching import course
 def test_graph_view_preserves_relationships_and_runtime_state(tmp_path):
     from knowledge_graph.stages.stage_08_review_publish import neo4j_store
 
+    resources = [{'title': 'Chapter book', 'url': 'https://openlibrary.org/works/OL42W', 'kind': 'book'}]
     graph = {'document_id': 'd' * 64, 'version': 7, 'course': 'Example', 'mode': 'knowledge_graph',
-             'topics': [{'node_id': 'a', 'title': 'First', 'topic': 'Chapter', 'learning_objective': 'Understand A', 'chunk_ids': ['source']},
-                        {'node_id': 'b', 'title': 'Second', 'topic': 'Chapter'}],
+             'topics': [{'node_id': 'a', 'title': 'First', 'topic': 'Chapter', 'learning_objective': 'Understand A', 'chunk_ids': ['source'], 'related_resources': resources},
+                        {'node_id': 'b', 'title': 'Second', 'topic': 'Chapter', 'related_resources': resources}],
              'prerequisites': [], 'candidate_prerequisites': [{'prerequisite_id': 'a', 'dependent_id': 'b'}]}
     state = {'opening_complete': True, 'final_complete': False, 'chapters': {}, 'teaching_plans': {}, 'teaching_units': {},
              'atoms': {'a': {'status': 'complete', 'score': 91}, 'b': {'status': 'not_started', 'score': None}},
@@ -44,6 +45,8 @@ def test_graph_view_preserves_relationships_and_runtime_state(tmp_path):
     assert nodes['a']['status'] == 'complete'
     assert nodes['a']['mastery'] == 'mastered'
     assert nodes['a']['source_refs'] == ['source']
+    assert nodes['a']['related_resources'] == resources
+    assert nodes['b']['related_resources'] == resources
     assert nodes['b']['available'] is True
     assert nodes['resource:r1']['title'] == 'Further reading'
     assert {'source': 'resource:r1', 'target': 'a', 'type': 'RESOURCE_FOR'} in result['edges']

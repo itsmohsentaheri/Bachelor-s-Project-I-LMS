@@ -179,6 +179,29 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       (state.type === 'all' || node.type === state.type) &&
       (state.status === 'all' || (node.type === 'atom' && (node.status === state.status || (state.status === 'in_progress' && ['taught', 'testing'].includes(node.status))))));
   }
+  function appendRelatedResources(host, resources, linkedResources = []) {
+    const list = element('ul', 'kg-related');
+    const seen = new Set();
+    for (const resource of resources) {
+      if (!resource || typeof resource.title !== 'string' || !resource.title.trim() || typeof resource.url !== 'string') continue;
+      let url;
+      try { url = new URL(resource.url); } catch { continue; }
+      if (!['http:', 'https:'].includes(url.protocol) || seen.has(url.href)) continue;
+      seen.add(url.href);
+      const item = element('li');
+      const link = element('a', '', resource.title);
+      link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; item.append(link);
+      if (typeof resource.detail === 'string' && resource.detail.trim()) item.append(element('small', '', resource.detail));
+      list.append(item);
+    }
+    for (const resource of linkedResources) {
+      if (seen.has(resource.url)) continue;
+      const item = element('li');
+      item.append(button(resource.title, () => { state.selected = resource.id; render(); }));
+      list.append(item);
+    }
+    if (list.childNodes.length) host.append(element('h4', '', tr('Related resources')), list);
+  }
   function detail(graph, host) {
     const node = graph.nodes.find(item => item.id === state.selected);
     host.replaceChildren();
@@ -198,12 +221,18 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
       if (atom) host.append(button(atom.title, () => { state.selected = atom.id; render(); }));
       return;
     }
+    if (node.type === 'topic') {
+      const atomIds = new Set(graph.edges.filter(edge => edge.type === 'IN_TOPIC' && edge.target === node.id).map(edge => edge.source));
+      appendRelatedResources(host, graph.nodes.filter(item => atomIds.has(item.id))
+        .flatMap(item => Array.isArray(item.related_resources) ? item.related_resources : []));
+      return;
+    }
     if (node.type !== 'atom') return;
     const line = (label, value) => {
       const row = element('p', 'kg-detail-row');
       row.append(element('strong', '', `${tr(label)}: `), document.createTextNode(value || tr('Unspecified'))); host.append(row);
     };
-    line('Learning objective', node.objective);
+    line('Learning objective', window.displayLearningObjective(node.objective, document.documentElement.lang));
     line('Topic', node.topic);
     if (node.chapter) line('Chapter in learning plan', node.chapter);
     const labels = { not_started: 'Not started', in_progress: 'In progress', taught: 'Taught', testing: 'Testing', complete: 'Complete', needs_review: 'Needs review' };
@@ -234,12 +263,7 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     host.append(element('p', 'kg-note', tr('Prerequisites are informative; course locks follow the learning plan.')));
     if (Array.isArray(node.source_refs) && node.source_refs.length) line('Source references', node.source_refs.join(', '));
     const resources = graph.edges.filter(edge => edge.type === 'RESOURCE_FOR' && edge.target === node.id).map(edge => byId.get(edge.source)).filter(Boolean);
-    if (resources.length) {
-      host.append(element('h4', '', tr('Related resources')));
-      const list = element('ul', 'kg-related');
-      for (const resource of resources) { const item = element('li'); item.append(button(resource.title, () => { state.selected = resource.id; render(); })); list.append(item); }
-      host.append(list);
-    }
+    appendRelatedResources(host, Array.isArray(node.related_resources) ? node.related_resources : [], resources);
     const actions = element('div', 'kg-detail-actions');
     const chain = button('Show prerequisite chain', () => { state.chain = !state.chain; render(); });
     chain.setAttribute('aria-pressed', String(state.chain)); actions.append(chain);

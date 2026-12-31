@@ -163,6 +163,7 @@ async function preloadRoadmap(chat, force = false) {
       selectedUnitId = result.atoms.find(atom => atom.node_id === selectedAtomId)?.unit_id || null;
       renderRoadmap();
       renderCourse();
+      renderAgentMessages();
       if (window.lmsShell?.getView?.() === 'graph') loadGraph(false);
       renderRoadmapPreview();
       maybeStartOnboarding();
@@ -399,6 +400,12 @@ function discardInteractiveSubmission(unitId, sessionId) {
 
 async function courseAction(action, extra = {}) {
   const chatId = activeChat()?.id, documentId = activeChat()?.documentId, nodeId = selectedAtomId;
+  const lessonUnitId = extra.unit_id || (action === 'teach' ? roadmap?.atoms?.find(atom => atom.node_id === nodeId)?.unit_id || nodeId : null);
+  if (['teach', 'teach_unit', 'interactive_start'].includes(action) && lessonUnitId) {
+    const chat = activeChat();
+    chat.lessonContentPosition = { unitId: lessonUnitId, offset: chat.messages?.length || 0 };
+    saveWorkspace();
+  }
   courseActionError = null;
   courseBusy = true; activeCourseAction = action; renderCourse();
   try {
@@ -421,7 +428,10 @@ async function courseAction(action, extra = {}) {
     }
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
-    if (action === 'unit_submit') { unitAnswers = []; unitAnswerTestId = null; }
+    if (action === 'unit_submit') {
+      unitAnswers = []; unitAnswerTestId = null;
+    }
+    if (['unit_submit', 'teach', 'teach_unit', 'interactive_start', 'interactive_continue'].includes(action)) await loadAgentHistory(activeChat());
     renderRoadmap();
   } catch (error) { courseActionError = { action, nodeId, message: error.message }; errorNotification(error.message); }
   finally { courseBusy = false; activeCourseAction = null; renderCourse(); }
@@ -429,7 +439,7 @@ async function courseAction(action, extra = {}) {
 
 async function chapterAction(action, chapter, extra = {}) {
   const chatId = activeChat()?.id, documentId = activeChat()?.documentId;
-  courseBusy = true; renderCourse();
+  courseBusy = true; renderCourse(); renderAgentMessages();
   try {
     const result = await roadmapRequest(action, { chapter, ...extra });
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
@@ -444,9 +454,10 @@ async function chapterAction(action, chapter, extra = {}) {
       chapterResult = null;
     } else { chapterResult = result.result || null; placementResult = null; }
     chapterAnswers = [];
+    if (action === 'chapter_submit') await loadAgentHistory(activeChat());
     renderRoadmap();
   } catch (error) { chapterResult = { error: error.message }; errorNotification(error.message); }
-  finally { courseBusy = false; renderCourse(); }
+  finally { courseBusy = false; renderCourse(); renderAgentMessages(); }
 }
 
 async function onboardingAction(action, extra = {}) {

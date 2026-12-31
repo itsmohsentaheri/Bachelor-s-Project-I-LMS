@@ -99,7 +99,7 @@ def test_context_includes_lessons_attempts_and_log_for_selected_course(saved_lea
     assert context['selected_unit_id'] == 'unit-1'
 
 
-def test_chat_passes_saved_context_only_for_marker(saved_learning, monkeypatch, capsys):
+def test_chat_includes_current_lesson_and_marker_requests_saved_history(saved_learning, monkeypatch, capsys):
     chat, document = saved_learning
     prompts = []
     class Completions:
@@ -112,7 +112,8 @@ def test_chat_passes_saved_context_only_for_marker(saved_learning, monkeypatch, 
         agent_chat._dispatch({'chat_id': chat, 'document_id': document, 'node_id': 'atom-1',
                               'messages': [{'role': 'user', 'content': question}]}, {'title': 'Course'}, document)
         assert json.loads(capsys.readouterr().out)['reply'] == 'Answer'
-    assert 'A graph has nodes.' not in prompts[0]
+    assert 'A graph has nodes.' in prompts[0]
+    assert 'Studied graphs' not in prompts[0]
     assert 'A graph has nodes.' in prompts[1]
     assert 'Studied graphs' in prompts[1]
     assert 'What is a graph?' in prompts[1]

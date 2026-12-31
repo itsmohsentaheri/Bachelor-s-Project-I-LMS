@@ -181,6 +181,8 @@ const PERSIAN_UI_STRINGS = {
   "Practice questions · {count} questions": "پرسش‌های تمرینی · {count} پرسش",
   "Unit test": "آزمون واحد",
   "Score at least 70% to complete this unit and unlock the next one.": "برای تکمیل این واحد و باز شدن واحد بعدی، دست‌کم ۷۰٪ امتیاز کسب کنید.",
+  "Proceed to the next lesson": "رفتن به درس بعدی",
+  "No next lesson is available yet. Check your course progress.": "درس بعدی هنوز در دسترس نیست. پیشرفت دوره را بررسی کنید.",
   "Last unit test score: {score}%": "آخرین نمره آزمون واحد: {score}٪",
   "Start unit test": "شروع آزمون واحد",
   "Submit unit test": "ثبت آزمون واحد",
@@ -267,6 +269,7 @@ const PERSIAN_UI_STRINGS = {
   "Submit chapter quiz": "ثبت آزمون فصل",
   "Chapter {index} complete. Pass the chapter quiz to unlock the next chapter.": "فصل {index} کامل شد. برای باز شدن فصل بعد، آزمون فصل را پاس کنید.",
   "Start chapter quiz": "شروع آزمون فصل",
+  "Start the first unit of the next chapter": "شروع اولین واحد فصل بعد",
   "Chapter quiz score: {score}%": "نمره آزمون فصل: {score}%",
   "Score at least 80% to unlock the next chapter.": "برای باز شدن فصل بعد دست‌کم ۸۰٪ بگیرید.",
   "Score at least 80% to complete this atom. Review the explanation and retest.": "برای کامل شدن این اتم دست‌کم ۸۰٪ بگیرید. توضیح را مرور کنید و دوباره آزمون بدهید.",
@@ -528,6 +531,13 @@ const PERSIAN_UI_STRINGS = {
   "Recent course progress": "پیشرفت دوره‌های اخیر",
   "Conversations": "گفت‌وگوها",
   "Conversation": "گفت‌وگو",
+  "Could not load conversation: {message}": "بارگذاری گفت‌وگو ممکن نشد: {message}",
+  "Could not clear conversation: {message}": "پاک کردن گفت‌وگو ممکن نشد: {message}",
+  "Next unit: {title}": "بخش بعدی: {title}",
+  "Learning objective: {objective}": "هدف یادگیری: {objective}",
+  "Choose how you would like to learn this unit.": "روش یادگیری این بخش را انتخاب کنید.",
+  "Interactive lesson": "درس تعاملی",
+  "Preparing your teaching plan…": "در حال آماده‌سازی طرح آموزشی شما…",
   "Resources": "منابع",
   "No courses yet": "هنوز دوره‌ای نیست",
   "Create your first course": "نخستین دوره خود را بسازید",
@@ -772,6 +782,12 @@ function applyUILanguageChrome() {
   }
   applyStaticUITranslations(document);
 }
+
+window.displayLearningObjective = function displayLearningObjective(objective, language = window.uiLanguage) {
+  const text = String(objective || '');
+  if (language !== 'fa' || !/[\u0600-\u06ff]/.test(text)) return text;
+  return text.replace(/^\s*the\s+learner\s+can\s+/i, 'یادگیرنده می‌تواند ');
+};
 
 window.setUILanguage = function setUILanguage(language) {
   const next = language === 'fa' ? 'fa' : 'en';

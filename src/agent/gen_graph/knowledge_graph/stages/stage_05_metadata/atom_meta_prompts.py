@@ -3,7 +3,8 @@ Given an atomic topic (with its decomposition summary and learning objective whe
 available) and excerpts from the course textbook, produce its metadata.
 
 Rules:
-- learning_objective: one measurable sentence starting with "The learner can ...".
+- learning_objective: one measurable sentence describing what the learner can do.
+  Write the entire sentence in the requested language, including its opening phrase.
 - estimated_time_min: 1-10 (an atom is teachable in about 10 minutes).
 - difficulty_weight: 1 (easy) to 5 (hard).
 - type: one of "concept", "practical", "test", "reading".

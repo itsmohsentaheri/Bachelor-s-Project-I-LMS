@@ -115,6 +115,9 @@ def delete_course(document_id, file_ids):
             with sqlite3.connect(history) as connection:
                 if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_activity'").fetchone():
                     connection.execute("DELETE FROM learning_activity WHERE document_id = ?", (document_id,))
+                    for table in ("chat_message", "chat_conversation"):
+                        if connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+                            connection.execute(f"DELETE FROM {table} WHERE document_id = ?", (document_id,))
 
         for chat_dir in chat_dirs:
             if not chat_dir.is_dir() or chat_dir.is_symlink():

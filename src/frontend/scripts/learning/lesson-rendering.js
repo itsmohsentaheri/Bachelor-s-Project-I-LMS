@@ -596,7 +596,7 @@ function renderAssessmentQuestion(block, q, index, name, answers, onAnswer) {
     response.setAttribute('aria-label', window.t('Answer to question {index}', { index: index + 1 })); response.value = answers[index] || '';
     response.addEventListener('input', () => {
       answers[index] = response.value;
-      const submit = block.closest('.atom-test')?.querySelector('button[type="button"]');
+      const submit = block.closest('.atom-test')?.querySelector('button[type="button"]') || block.assessmentSubmit;
       if (submit) submit.disabled = courseBusy || answers.filter(answer => String(answer || '').trim()).length !== answers.length;
     }); block.append(response); return;
   }
@@ -609,6 +609,18 @@ function renderAssessmentQuestion(block, q, index, name, answers, onAnswer) {
   }
 }
 
+function chapterQuizResultIndex(chat, chapter) {
+  const unitIds = new Set((chapter.units || []).map(unit => unit.unit_id));
+  const nodeIds = new Set([...(chapter.atom_ids || []), ...(chapter.units || []).flatMap(unit => unit.atom_ids || [])]);
+  const messages = chat?.messages || [];
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message.kind === 'unit_test_result' && message.passed &&
+        (unitIds.has(message.unit_id) || nodeIds.has(message.node_id))) return index;
+  }
+  return -1;
+}
+
 function appendChapterQuiz(card, chapter) {
   if (chapter.quiz) {
     const quiz = document.createElement('div'); quiz.className = 'atom-test';
@@ -616,18 +628,19 @@ function appendChapterQuiz(card, chapter) {
     quizHeading.textContent = window.t('Chapter {index} quiz · {count} questions', { index: chapter.index + 1, count: chapter.quiz.questions.length });
     quiz.append(quizHeading);
     chapter.quiz.questions.forEach((q, index) => {
-      const block = document.createElement('fieldset');
+      const block = document.createElement('fieldset'); block.classList.add('course-chat-followup');
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = window.t(q.origin === 'book' ? 'From the book' : 'Generated from the book text'); block.append(origin); }
       renderAssessmentQuestion(block, q, index, 'chapter', chapterAnswers, renderCourse);
       quiz.append(block);
     });
     const submit = courseButton('Submit chapter quiz', () => chapterAction('chapter_submit', chapter.title, { quiz_id: chapter.quiz.id, answers: chapterAnswers }), true);
     submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.quiz.questions.length;
+    submit.classList.add('course-chat-followup');
     quiz.append(submit); card.append(quiz);
   } else if (chapter.complete && !chapter.quiz_complete && chapter.quiz_required !== false) {
-    const quiz = document.createElement('div'); quiz.className = 'course-final';
+    const quiz = document.createElement('div'); quiz.className = 'course-final course-chat-followup';
     quiz.textContent = window.t('Chapter {index} complete. Pass the chapter quiz to unlock the next chapter.', { index: chapter.index + 1 });
-    quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
+    if (chapterQuizResultIndex(activeChat(), chapter) < 0) quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
     card.append(quiz);
   }
   if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
@@ -636,7 +649,7 @@ function appendChapterQuiz(card, chapter) {
     chapterResult.review.forEach((item, index) => { const row = document.createElement('div'); row.className = 'quiz-review-row'; appendMarkdown(row, item.type === 'explanatory' ? `${index + 1}. ${window.t('Your answer: {selected} · Expected idea: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation}` : `${index + 1}. ${window.t('Your answer: {selected} · Correct: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation}`); card.append(row); });
     if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = window.t('Score at least 80% to unlock the next chapter.'); card.append(hint); }
   }
-  if (chapter.quiz_complete) {
+  if (chapter.quiz_complete && !(activeChat()?.messages || []).some(message => message.kind === 'chapter_test_result' && message.chapter_title === chapter.title)) {
     const nextChapter = roadmap.chapters[chapter.index + 1];
     if (nextChapter) card.append(courseButton(window.t('Start chapter {index}: {title}', { index: nextChapter.index + 1, title: nextChapter.title }), () => {
       selectedAtomId = nextChapter.atom_ids[0]; selectedUnitId = null; atomResult = null; chapterResult = null; chapterAnswers = [];
@@ -649,14 +662,19 @@ function ensureChapterPlan(chapter) {
   const chat = activeChat();
   if (!chat?.documentId || courseBusy || !roadmap?.adaptive?.enabled) return;
   const key = `${chat.id}:${chat.documentId}:${chapter.title}`;
-  if (planBootstraps.has(key)) return;
+  if (planBootstraps.has(key) || planBootstrapErrors.has(key)) return;
   planBootstraps.add(key);
   roadmapRequest('teaching_plan', { chapter: chapter.title })
     .then(result => {
       if (activeChat()?.id !== chat.id || activeChat()?.documentId !== chat.documentId) return;
       rememberRoadmap(chat, result); renderRoadmap(); renderCourse();
     })
-    .catch(error => { roadmapCaption.textContent = error.message; errorNotification(error.message); });
+    .catch(error => {
+      planBootstraps.delete(key);
+      planBootstrapErrors.set(key, error.message);
+      if (activeChat()?.id === chat.id && activeChat()?.documentId === chat.documentId) renderCourse();
+      errorNotification(error.message);
+    });
 }
 
 function renderSocraticTest(card, atom) {
@@ -685,16 +703,18 @@ function renderSocraticTest(card, atom) {
   } else {
     form.append(socraticMessage(window.t('Tutor · Question'), test.question || window.t('Explain this idea in your own words.'), 'tutor prompt'));
   }
+  for (const message of form.querySelectorAll('.socratic-message')) message.classList.add('course-chat-followup');
+  const response = document.createElement('div'); response.className = 'course-chat-followup';
   const input = document.createElement('textarea');
   input.rows = 4; input.maxLength = 3000; input.dir = 'auto'; input.placeholder = window.t('Write your answer…');
-  input.setAttribute('aria-label', window.t('Your Socratic answer')); form.append(input);
+  input.setAttribute('aria-label', window.t('Your Socratic answer')); response.append(input);
   const switchControls = document.createElement('div'); switchControls.className = 'socratic-switch-controls';
   switchControls.append(courseButton('Switch to standard test', () => courseAction('atom_test', { replace: true })));
-  appendCourseActionError(switchControls, ['atom_test']); form.append(switchControls);
+  appendCourseActionError(switchControls, ['atom_test']); response.append(switchControls);
   const submit = courseButton(test.phase === 'probe' && test.question_index + 1 === test.question_count ? 'Finish Socratic assessment' : 'Continue',
     () => courseAction('socratic_reply', { test_id: test.id, answer: input.value }), true);
-  submit.disabled = courseBusy; form.append(submit);
-  appendCourseActionError(form, ['socratic_reply']);
+  submit.disabled = courseBusy; response.append(submit);
+  appendCourseActionError(response, ['socratic_reply']); form.append(response);
   card.append(form);
 }
 
@@ -719,6 +739,66 @@ function renderRelatedResources(container, atoms) {
   container.append(section);
 }
 
+function createLessonControls(unit, atom, chapter, interactive, runAction = (...args) => courseAction(...args)) {
+  const controls = document.createElement('div'); controls.className = 'course-controls';
+  if (unit.lesson && !interactive) {
+    controls.append(courseButton('Start interactive lesson', () => runAction('interactive_start', { unit_id: unit.unit_id, language: window.uiLanguage || 'en' }), true));
+    controls.append(courseButton('Rework · explain again', () => runAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
+    if (!atom.test) {
+      controls.append(courseButton('Practice questions', () => runAction('atom_test')));
+      if (atom.socratic_eligible) controls.append(courseButton('Socratic test', () => runAction('socratic_test')));
+    }
+  }
+  const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
+  if (unit.lesson && weak) controls.append(courseButton('Explain this concept more', () => runAction('expand_atom', { node_id: atom.node_id, reason: 'review' })));
+  return controls;
+}
+
+function createUnitAssessmentOverview(unit, runAction = (...args) => courseAction(...args)) {
+  const overview = document.createElement('div'); overview.className = 'atom-test';
+  const heading = document.createElement('h3'); heading.textContent = window.t('Unit test'); overview.append(heading);
+  const hint = document.createElement('p'); hint.textContent = window.t('Score at least 70% to complete this unit and unlock the next one.'); overview.append(hint);
+  if (unit.assessment_score != null) {
+    const score = document.createElement('p'); score.textContent = window.t('Last unit test score: {score}%', { score: unit.assessment_score }); overview.append(score);
+  }
+  if (!unit.assessment && unit.status !== 'complete') overview.append(courseButton('Start unit test', () => runAction('unit_test', { unit_id: unit.unit_id }), true));
+  return overview;
+}
+
+function renderSavedCourseLesson(container, message) {
+  container.className = 'course-lesson-followup';
+  if (message.lesson_mode === 'interactive' && Number.isInteger(message.section_index) && Number.isInteger(message.section_count)) {
+    const progress = document.createElement('p');
+    progress.textContent = `${window.t('Lesson progress')}: ${Math.min(message.section_index + 1, message.section_count)}/${message.section_count}`;
+    setTextDirection(progress, progress.textContent);
+    container.append(progress);
+  }
+  renderLesson(container, message.lesson);
+  renderRelatedResources(container, message.atoms || []);
+  if (message.lesson_scope !== 'unit') return;
+  const chapter = (roadmap?.chapters || []).find(item => item.units?.some(unit => unit.unit_id === message.unit_id))
+    || { title: message.chapter_title };
+  const currentUnit = chapter.units?.find(unit => unit.unit_id === message.unit_id);
+  const unit = { ...message.unit_state, ...currentUnit, unit_id: message.unit_id, lesson: message.lesson };
+  const nodeId = message.node_id || currentUnit?.atom_ids?.[0] || message.atoms?.[0]?.node_id;
+  const atom = roadmap?.atoms?.find(item => item.node_id === nodeId) || message.atoms?.find(item => item.node_id === nodeId) || { node_id: nodeId };
+  const interactive = message.lesson_mode === 'interactive' ? { status: 'active' } : null;
+  const runAction = (action, extra) => {
+    if (!nodeId || !roadmap?.atoms?.some(item => item.node_id === nodeId)) return;
+    if (selectedAtomId !== nodeId) selectAtom(nodeId);
+    window.lmsShell?.setView?.('course');
+    courseAction(action, extra);
+  };
+  const controls = createLessonControls(unit, atom, chapter, interactive, runAction);
+  if (controls.childNodes.length) container.append(controls);
+  if (message.lesson_mode === 'standard' || (currentUnit?.interactive && currentUnit.interactive.session_id === message.session_id && currentUnit.interactive.status === 'completed')) {
+    container.append(createUnitAssessmentOverview(unit, runAction));
+  }
+  if (!roadmap?.atoms?.some(item => item.node_id === nodeId)) {
+    for (const button of container.querySelectorAll('.course-controls button, .atom-test button')) button.disabled = true;
+  }
+}
+
 function renderUnitCourse(atom, chapter, unit) {
   const card = document.createElement('div'); card.className = 'course-card';
   const index = chapter.units.findIndex(item => item.unit_id === unit.unit_id);
@@ -729,6 +809,19 @@ function renderUnitCourse(atom, chapter, unit) {
   });
   card.append(heading);
   const title = document.createElement('h3'); title.textContent = unit.title; card.append(title);
+  {
+    const introduction = document.createElement('p');
+    introduction.textContent = window.t('Next unit: {title}', { title: unit.title }); card.append(introduction);
+    const objectives = (unit.learning_objectives || []).filter(Boolean);
+    if (!objectives.length && atom.objective) objectives.push(atom.objective);
+    for (const objective of objectives) {
+      const description = document.createElement('p');
+      description.textContent = window.t('Learning objective: {objective}', { objective: displayLearningObjective(objective) });
+      setTextDirection(description, description.textContent); card.append(description);
+    }
+    const choice = document.createElement('p');
+    choice.textContent = window.t('Choose how you would like to learn this unit.'); card.append(choice);
+  }
   const meta = document.createElement('div'); meta.className = 'unit-meta';
   const depth = document.createElement('span'); depth.className = `depth-badge ${unit.teaching_depth}`; depth.textContent = depthLabel(unit.teaching_depth);
   const minutes = document.createElement('span'); minutes.textContent = window.t('{minutes} min', { minutes: unit.estimated_minutes });
@@ -763,6 +856,7 @@ function renderUnitCourse(atom, chapter, unit) {
   }
   list.append(chips); card.append(list);
   const interactive = unit.interactive;
+  let lessonContent = null;
   if (interactive) {
     const tutor = document.createElement('section'); tutor.className = 'course-lesson lesson-structured';
     const fa = interactive.language === 'fa';
@@ -772,65 +866,74 @@ function renderUnitCourse(atom, chapter, unit) {
     const progress = document.createElement('p');
     progress.textContent = `${window.t('Lesson progress')}: ${Math.min(interactive.section_index + 1, interactive.section_count)}/${interactive.section_count}`;
     setTextDirection(progress, progress.textContent);
-    tutor.append(progress);
     if (interactive.section) {
-      renderLesson(tutor, { teaching_language: interactive.language, sections: [interactive.section] });
+      const teaching = document.createElement('div'); teaching.className = 'course-chat-followup course-lesson-followup';
+      lessonContent = teaching;
+      teaching.dataset.unitId = unit.unit_id;
+      teaching.dataset.lessonMode = 'interactive';
+      teaching.dataset.sessionId = interactive.session_id || '';
+      teaching.dataset.sectionIndex = String(interactive.section_index);
+      teaching.append(progress);
+      renderLesson(teaching, { teaching_language: interactive.language, sections: [interactive.section] });
       const sectionIds = interactive.section.atom_ids || [];
-      renderRelatedResources(tutor, roadmap.atoms.filter(item => sectionIds.includes(item.node_id)));
+      renderRelatedResources(teaching, roadmap.atoms.filter(item => sectionIds.includes(item.node_id)));
+      tutor.append(teaching);
     }
+    if (interactive.feedback) { const feedback = document.createElement('div'); feedback.className = 'course-chat-followup'; appendMarkdown(feedback, interactive.feedback); tutor.append(feedback); }
+    if (interactive.hint) { const hint = document.createElement('div'); hint.className = 'course-chat-followup'; appendMarkdown(hint, interactive.hint); tutor.append(hint); }
+    const interaction = document.createElement('div'); interaction.className = 'course-chat-followup';
     if (interactive.question && interactive.status === 'waiting_for_answer') {
       const question = document.createElement('div'); question.className = 'interactive-question';
-      appendMarkdown(question, interactive.question); tutor.append(question);
+      appendMarkdown(question, interactive.question); interaction.append(question);
     }
-    if (interactive.feedback) appendMarkdown(tutor, interactive.feedback);
-    if (interactive.hint) appendMarkdown(tutor, interactive.hint);
     let pending = null;
     try { pending = pendingInteractiveSubmission(unit.unit_id, interactive.session_id); }
-    catch { const error = document.createElement('p'); error.textContent = window.t('Pending submission storage is unavailable.'); tutor.append(error); }
+    catch { const error = document.createElement('p'); error.textContent = window.t('Pending submission storage is unavailable.'); interaction.append(error); }
     if (pending) {
       const notice = document.createElement('p');
       notice.textContent = window.t('A previous submission has an unknown outcome. Retry it or explicitly discard it before continuing.');
-      tutor.append(notice);
-      tutor.append(courseButton('Retry pending submission', () => courseAction(pending.action, { unit_id: unit.unit_id, answer: pending.answer, retry_pending: true }), true));
-      tutor.append(courseButton('Discard pending submission', () => discardInteractiveSubmission(unit.unit_id, interactive.session_id)));
+      interaction.append(notice);
+      interaction.append(courseButton('Retry pending submission', () => courseAction(pending.action, { unit_id: unit.unit_id, answer: pending.answer, retry_pending: true }), true));
+      interaction.append(courseButton('Discard pending submission', () => discardInteractiveSubmission(unit.unit_id, interactive.session_id)));
     } else if (interactive.status === 'waiting_for_answer') {
       const input = document.createElement('textarea'); input.className = 'interactive-answer'; input.dir = 'auto'; input.maxLength = 4000;
       input.placeholder = window.t('Write your answer or question');
-      input.setAttribute('aria-label', input.placeholder); tutor.append(input);
+      input.setAttribute('aria-label', input.placeholder); interaction.append(input);
       const actions = document.createElement('div'); actions.className = 'interactive-actions';
       actions.append(courseButton('Submit answer', () => courseAction('interactive_answer', { unit_id: unit.unit_id, answer: input.value }), true));
       actions.append(courseButton('Ask for clarification', () => courseAction('interactive_clarify', { unit_id: unit.unit_id, answer: input.value })));
-      tutor.append(actions);
+      interaction.append(actions);
     } else if (interactive.status === 'ready_to_continue') {
-      tutor.append(courseButton('Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
+      interaction.append(courseButton('Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
     } else if (interactive.status === 'completed') {
-      const done = document.createElement('p'); done.textContent = window.t('Interactive lesson complete. You can continue to the next topic.'); tutor.append(done);
+      const done = document.createElement('p'); done.textContent = window.t('Interactive lesson complete. You can continue to the next topic.'); interaction.append(done);
     }
-    appendCourseActionError(tutor, ['interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify']);
+    appendCourseActionError(interaction, ['interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify']);
+    if (interaction.childNodes.length) tutor.append(interaction);
     card.append(tutor);
   } else {
     if (unit.lesson) {
-      const content = document.createElement('div');
+      const content = document.createElement('div'); content.className = 'course-chat-followup course-lesson-followup';
+      lessonContent = content;
+      content.dataset.unitId = unit.unit_id;
+      content.dataset.lessonMode = 'standard';
       renderLesson(content, unit.lesson);
       renderRelatedResources(content, roadmap.atoms.filter(item => unit.atom_ids.includes(item.node_id)));
       card.append(content);
     }
-    card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: window.uiLanguage || 'en' }), true));
     appendCourseActionError(card, ['interactive_start']);
   }
   const controls = document.createElement('div'); controls.className = 'course-controls';
-  if (!unit.lesson) {
-    controls.append(courseButton('Teach this unit', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title }), true));
-  } else {
-    controls.append(courseButton('Rework · explain again', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title, force: true })));
-    if (!atom.test && interactive?.status !== 'completed') {
-      controls.append(courseButton('Practice questions', () => courseAction('atom_test')));
-      if (atom.socratic_eligible) controls.append(courseButton('Socratic test', () => courseAction('socratic_test')));
-    }
-  }
-  const weak = (atom.score != null && atom.score < 80) || atom.status === 'needs_review';
-  if (unit.lesson && weak) controls.append(courseButton('Explain this concept more', () => courseAction('expand_atom', { node_id: atom.node_id, reason: 'review' })));
+  const teach = courseButton('Teach this unit', () => courseAction('teach_unit', { unit_id: unit.unit_id, chapter: chapter.title }), true);
+  const startInteractive = courseButton('Interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: window.uiLanguage || 'en' }));
+  if (unit.lesson || unit.interactive) { teach.disabled = true; startInteractive.disabled = true; }
+  controls.append(teach, startInteractive);
   card.append(controls);
+  const lessonControls = createLessonControls(unit, atom, chapter, interactive);
+  if (lessonControls.childNodes.length) {
+    if (lessonContent) lessonContent.append(lessonControls);
+    else { lessonControls.classList.add('course-chat-followup'); card.append(lessonControls); }
+  }
   appendCourseActionError(card, ['teach_unit', 'expand_atom', 'atom_test', 'socratic_test', 'unit_test', 'unit_submit']);
   if (atom.expansion) renderExpansion(card, atom.expansion);
   if (atom.test) {
@@ -845,12 +948,13 @@ function renderUnitCourse(atom, chapter, unit) {
     const form = document.createElement('div'); form.className = 'atom-test';
     const testHeading = document.createElement('h3'); testHeading.textContent = window.t('Practice questions · {count} questions', { count: atom.test.questions.length }); form.append(testHeading);
     atom.test.questions.forEach((q, qIndex) => {
-      const block = document.createElement('fieldset');
+      const block = document.createElement('fieldset'); block.classList.add('course-chat-followup');
       if (q.origin) { const origin = document.createElement('div'); origin.className = 'quiz-origin'; origin.textContent = window.t(q.origin === 'book' ? 'From the book' : 'Generated from the book text'); block.append(origin); }
       renderAssessmentQuestion(block, q, qIndex, 'atom', atomAnswers, renderCourse);
       form.append(block);
     });
     const submit = courseButton('Submit test', () => courseAction('atom_submit', { test_id: atom.test.id, answers: atomAnswers }), true);
+    submit.classList.add('course-chat-followup');
     submit.disabled = courseBusy || atomAnswers.filter(answer => String(answer || '').trim()).length !== atom.test.questions.length; form.append(submit);
     appendCourseActionError(form, ['atom_submit']); card.append(form);
   }
@@ -858,15 +962,12 @@ function renderUnitCourse(atom, chapter, unit) {
   appendNextAtomButton(card, atom);
   if (unit.lesson || interactive?.status === 'completed') {
     const assessment = document.createElement('section'); assessment.className = 'atom-test';
-    const heading = document.createElement('h3'); heading.textContent = window.t('Unit test'); assessment.append(heading);
-    const hint = document.createElement('p'); hint.textContent = window.t('Score at least 70% to complete this unit and unlock the next one.'); assessment.append(hint);
-    if (unit.assessment_score != null) {
-      const score = document.createElement('p'); score.textContent = window.t('Last unit test score: {score}%', { score: unit.assessment_score }); assessment.append(score);
-    }
-    for (const [index, item] of (unit.assessment_review || []).entries()) {
-      const row = document.createElement('div'); row.className = 'quiz-review-row';
-      appendMarkdown(row, `${index + 1}. ${item.question || ''} ${window.t('Your answer: {selected} · Correct: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation || ''}`);
-      assessment.append(row);
+    const overview = createUnitAssessmentOverview(unit);
+    if (lessonContent) {
+      lessonContent.append(overview);
+    } else {
+      overview.classList.add('course-chat-followup');
+      assessment.append(overview);
     }
     if (unit.assessment) {
       if (unitAnswerTestId !== unit.assessment.id) {
@@ -874,15 +975,14 @@ function renderUnitCourse(atom, chapter, unit) {
         unitAnswers = Array(unit.assessment.questions.length).fill('');
       }
       unit.assessment.questions.forEach((question, index) => {
-        const block = document.createElement('fieldset');
+        const block = document.createElement('fieldset'); block.classList.add('course-chat-followup');
         renderAssessmentQuestion(block, question, index, 'unit', unitAnswers, renderCourse);
         assessment.append(block);
       });
       const submit = courseButton('Submit unit test', () => courseAction('unit_submit', { unit_id: unit.unit_id, test_id: unit.assessment.id, answers: unitAnswers }), true);
+      submit.classList.add('course-chat-followup');
       submit.disabled = courseBusy || unitAnswers.filter(answer => String(answer || '').trim()).length !== unit.assessment.questions.length;
       assessment.append(submit);
-    } else if (unit.status !== 'complete') {
-      assessment.append(courseButton('Start unit test', () => courseAction('unit_test', { unit_id: unit.unit_id }), true));
     }
     card.append(assessment);
   }
@@ -997,7 +1097,20 @@ function renderCourseContent() {
   const blockedAtom = roadmap.atoms.find(item => item.node_id === blockedId && item.status !== 'complete');
   if (blockedAtom) { selectedAtomId = blockedId; atom = blockedAtom; }
   if (chapter && renderPlacement(chapter)) return;
-  if (chapter && roadmap.adaptive?.enabled && chapter.plan === null && chapter.unlocked && !chapter.complete && !blockedAtom) ensureChapterPlan(chapter);
+  if (chapter && roadmap.adaptive?.enabled && chapter.plan === null && chapter.unlocked && !chapter.complete && !blockedAtom) {
+    const key = `${chat.id}:${chat.documentId}:${chapter.title}`;
+    ensureChapterPlan(chapter);
+    const card = document.createElement('div'); card.className = 'course-card';
+    const title = document.createElement('p'); title.textContent = window.t('Next unit: {title}', { title: atom.title }); card.append(title);
+    if (atom.objective) {
+      const objective = document.createElement('p'); objective.textContent = window.t('Learning objective: {objective}', { objective: displayLearningObjective(atom.objective) }); card.append(objective);
+    }
+    if (planBootstrapErrors.has(key)) {
+      const error = document.createElement('p'); error.className = 'course-error'; error.textContent = planBootstrapErrors.get(key); card.append(error);
+      card.append(courseButton('Retry', () => { planBootstrapErrors.delete(key); renderCourse(); }));
+    } else card.append(loadingState('Preparing your teaching plan…'));
+    courseView.append(card); return;
+  }
   if (atom.locked) {
     const locked = document.createElement('p'); locked.className = 'course-error';
     locked.textContent = window.t(chapter?.unlocked
@@ -1016,7 +1129,7 @@ function renderCourseContent() {
     ? window.t('Chapter {chapter} · Atom {atom} of {count} · {status}', { chapter: chapter.index + 1, atom: chapter.atom_ids.indexOf(atom.node_id) + 1, count: chapter.atom_ids.length, status: atomStatus })
     : window.t('Stages 2–3 · Atom {atom} of {count} · {status}', { atom: roadmap.atoms.indexOf(atom) + 1, count: roadmap.atoms.length, status: atomStatus });
   const title = document.createElement('h3'); title.textContent = atom.title;
-  const objective = document.createElement('p'); objective.textContent = atom.objective;
+  const objective = document.createElement('p'); objective.textContent = displayLearningObjective(atom.objective);
   card.append(heading, title, objective);
   const metadata = document.createElement('div'); metadata.className = 'selected-atom-metadata';
   const metadataValues = [
@@ -1047,6 +1160,9 @@ function renderCourseContent() {
   }
   if (atom.lesson) {
     const content = document.createElement('div');
+    content.className = 'course-chat-followup course-lesson-followup';
+    content.dataset.unitId = atom.unit_id || atom.node_id;
+    content.dataset.lessonMode = 'standard';
     renderLesson(content, atom.lesson); renderRelatedResources(content, [atom]); card.append(content);
   }
   const controls = document.createElement('div'); controls.className = 'course-controls';
@@ -1105,9 +1221,9 @@ function renderCourseContent() {
       submit.disabled = courseBusy || chapterAnswers.filter(answer => String(answer || '').trim()).length !== chapter.quiz.questions.length;
       quiz.append(submit); card.append(quiz);
     } else if (chapter.complete && !chapter.quiz_complete && chapter.quiz_required !== false) {
-      const quiz = document.createElement('div'); quiz.className = 'course-final';
+      const quiz = document.createElement('div'); quiz.className = 'course-final course-chat-followup';
       quiz.textContent = window.t('Chapter {index} complete. Pass the chapter quiz to unlock the next chapter.', { index: chapter.index + 1 });
-      quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
+      if (chapterQuizResultIndex(activeChat(), chapter) < 0) quiz.append(courseButton('Start chapter quiz', () => chapterAction('chapter_quiz', chapter.title), true));
       card.append(quiz);
     }
     if (chapterResult?.error) { const error = document.createElement('p'); error.className = 'course-error'; error.textContent = chapterResult.error; card.append(error); }
@@ -1116,7 +1232,7 @@ function renderCourseContent() {
       chapterResult.review.forEach((item, index) => { const row = document.createElement('div'); row.className = 'quiz-review-row'; appendMarkdown(row, item.type === 'explanatory' ? `${index + 1}. ${window.t('Your answer: {selected} · Expected idea: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation}` : `${index + 1}. ${window.t('Your answer: {selected} · Correct: {answer}', { selected: item.selected, answer: item.answer })}. ${item.explanation}`); card.append(row); });
       if (!chapter.quiz_complete) { const hint = document.createElement('p'); hint.textContent = window.t('Score at least 80% to unlock the next chapter.'); card.append(hint); }
     }
-    if (chapter.quiz_complete) {
+    if (chapter.quiz_complete && !(activeChat()?.messages || []).some(message => message.kind === 'chapter_test_result' && message.chapter_title === chapter.title)) {
       const nextChapter = roadmap.chapters[chapter.index + 1];
       if (nextChapter) card.append(courseButton(window.t('Start chapter {index}: {title}', { index: nextChapter.index + 1, title: nextChapter.title }), () => {
         selectedAtomId = nextChapter.atom_ids[0]; atomResult = null; chapterResult = null; chapterAnswers = [];
@@ -1135,6 +1251,22 @@ function renderCourseContent() {
   courseView.append(card);
 }
 
+function restoreCourseFollowups(messages) {
+  for (const bubble of messages.querySelectorAll('.agent-course-followup')) {
+    if (bubble.coursePlaceholder?.isConnected) bubble.coursePlaceholder.replaceWith(bubble.firstElementChild);
+    bubble.remove();
+  }
+}
+
+function placeLessonMessage(messages, lesson, chat) {
+  if (!lesson) return;
+  const offset = Number.isSafeInteger(chat?.lessonMessageOffset) ? Math.max(0, chat.lessonMessageOffset) : 0;
+  const next = messages.querySelector(`[data-chat-message-index="${offset}"]`);
+  if (next) messages.insertBefore(lesson, next);
+  else if (offset === 0) messages.prepend(lesson);
+  else messages.append(lesson);
+}
+
 function syncLessonConversation() {
   const conversation = document.getElementById('agent-conversation');
   const courseSlot = document.getElementById('course-chat-slot');
@@ -1146,23 +1278,47 @@ function syncLessonConversation() {
   if (conversation.parentElement !== destination) destination.append(conversation);
   const messages = document.getElementById('agent-messages');
   if (!messages) return;
+  restoreCourseFollowups(messages);
   const content = document.getElementById('course-message-content');
   const placeholder = document.getElementById('course-message-placeholder');
   const previous = messages.querySelector('.agent-lesson-message');
   if (!content || !placeholder) return;
   if (inCourse && !previous) {
     const bubble = document.createElement('div'); bubble.className = 'agent-message assistant agent-lesson-message';
-    bubble.append(content); messages.prepend(bubble);
+    bubble.append(content); placeLessonMessage(messages, bubble, activeChat());
     messages.querySelector('.agent-empty')?.remove();
   } else if (!inCourse && previous) {
     placeholder.after(content);
     previous.remove();
   }
+  if (inCourse) {
+    placeLessonMessage(messages, messages.querySelector('.agent-lesson-message'), activeChat());
+    for (const item of content.querySelectorAll('.course-chat-followup')) {
+      if (item.matches('fieldset')) item.assessmentSubmit = item.closest('.atom-test')?.querySelector('button[type="button"]');
+      const marker = document.createComment('course follow-up');
+      item.before(marker);
+      const bubble = document.createElement('div');
+      bubble.className = `agent-message ${item.classList.contains('learner') ? 'user' : 'assistant'} agent-course-followup`;
+      bubble.coursePlaceholder = marker;
+      bubble.append(item);
+      const chat = activeChat();
+      const position = chat?.lessonContentPosition;
+      const offset = position && position.unitId === item.dataset.unitId ? position.offset : chat?.lessonMessageOffset;
+      const next = item.classList.contains('course-lesson-followup') && Number.isSafeInteger(offset)
+        ? [...messages.querySelectorAll('[data-chat-message-index]')].find(message => Number(message.dataset.chatMessageIndex) >= Math.max(0, offset)) : null;
+      if (next) messages.insertBefore(bubble, next);
+      else messages.append(bubble);
+    }
+    if (messages.querySelector('.agent-course-followup')) messages.scrollTop = messages.scrollHeight;
+  }
 }
 
 function renderCourse() {
+  const messages = document.getElementById('agent-messages');
+  if (messages) restoreCourseFollowups(messages);
   renderCourseContent();
   syncLessonConversation();
+  if (typeof renderAgentMessages === 'function') renderAgentMessages();
   // Lesson content carries its own lang/dir, but the document direction must
   // follow the interface language so a Persian lesson never flips an English UI
   // (or vice versa).

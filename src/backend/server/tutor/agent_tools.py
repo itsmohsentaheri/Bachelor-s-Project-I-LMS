@@ -19,7 +19,7 @@ if str(_GRAPH_PACKAGE) not in sys.path:
     sys.path.insert(0, str(_GRAPH_PACKAGE))
 
 DEFAULT_ALLOWED_TOOLS = frozenset({
-    "read_graph", "read_db", "read_user_path", "read_roadmap_file", "read_log", "update_user_path",
+    "read_graph", "read_db", "read_chat_history", "read_teaching_history", "read_user_path", "read_roadmap_file", "read_log", "update_user_path",
     "set_learning_scope",
 })
 
@@ -272,6 +272,13 @@ def dispatch_tool(name: str, arguments: dict[str, Any], authorized_document_id: 
         raise PermissionError("The agent can only access the document selected for this chat.")
     if name == "read_graph":
         return _load_graph(authorized_document_id)
+    if name in ("read_chat_history", "read_teaching_history"):
+        if not chat_id:
+            raise PermissionError("This chat data is not available without a chat context.")
+        from persistence import learning_history
+        search = learning_history.search_conversation if name == 'read_chat_history' else learning_history.search_teaching_conversation
+        return search(chat_id, authorized_document_id, arguments.get('query', ''),
+                      arguments.get('offset', 0), arguments.get('limit', 20))
     if name == "set_learning_scope":
         if not chat_id:
             raise PermissionError("A chat is required to save a personal learning scope.")

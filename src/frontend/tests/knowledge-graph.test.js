@@ -5,6 +5,7 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 
 const source = fs.readFileSync(path.join(__dirname, '../scripts/graph/viewer.js'), 'utf8');
+const i18nSource = fs.readFileSync(path.join(__dirname, '../scripts/core/i18n.js'), 'utf8');
 const layoutSource = fs.readFileSync(path.join(__dirname, '../scripts/graph/layout.js'), 'utf8');
 const ELK = require('elkjs/lib/elk.bundled');
 const settled = () => new Promise(resolve => setTimeout(resolve, 600));
@@ -25,12 +26,26 @@ async function setup(graph = fixture, language = 'en') {
   window.activeChat = () => ({ id: 'chat-12345', documentId: 'doc' });
   window.roadmapRequest = async () => ({ graph });
   window.ELK = class { constructor() { this.engine = new ELK(); } layout(graph) { return this.engine.layout(JSON.parse(JSON.stringify(graph))); } };
+  window.eval(i18nSource);
+  window.setUILanguage(language);
   window.eval(layoutSource);
   window.eval(source);
   await window.knowledgeGraph.load();
   await settled();
   return window;
 }
+
+test('graph displays saved Persian learning objectives without the English prefix', async () => {
+  const graph = { ...fixture, nodes: fixture.nodes.map(node => node.id === 'a'
+    ? { ...node, objective: 'The learner can راه‌حل کمترین مربعات را توضیح دهد.' } : node) };
+  const window = await setup(graph, 'fa');
+  window.document.querySelector('[data-node-id="a"]').dispatchEvent(new window.MouseEvent('click'));
+  await settled();
+  const details = window.document.querySelector('.kg-details').textContent;
+  assert.match(details, /هدف یادگیری: یادگیرنده می‌تواند راه‌حل کمترین مربعات را توضیح دهد/);
+  assert.doesNotMatch(details, /The learner can/);
+  window.close();
+});
 
 test('renders a distinct resource connected to its atom with a safe link', async () => {
   const graph = { ...fixture, nodes: [...fixture.nodes, { id: 'resource:r1', type: 'resource', title: 'Further reading', url: 'https://openlibrary.org/works/OL123W' }],
@@ -45,6 +60,34 @@ test('renders a distinct resource connected to its atom with a safe link', async
   doc.querySelector('[data-node-id="resource:r1"]').dispatchEvent(new window.MouseEvent('click'));
   await settled();
   assert.equal(doc.querySelector('.kg-details a').href, 'https://openlibrary.org/works/OL123W');
+  window.close();
+});
+
+test('chapter resources appear in each atom and topic detail with safe links', async () => {
+  const sources = [
+    { title: 'Chapter book', detail: 'Author', url: 'https://openlibrary.org/works/OL42W' },
+    { title: 'Chapter article', url: 'https://en.wikipedia.org/wiki/Graph_theory' },
+    { title: 'Unsafe', url: 'javascript:alert(1)' },
+    { title: '<img src=x onerror=alert(1)>', url: 'https://example.org/reference' },
+  ];
+  const graph = { ...fixture, nodes: fixture.nodes.map(node => ['a', 'b'].includes(node.id) ? { ...node, related_resources: sources } : node),
+    edges: [...fixture.edges, { source: 'b', target: 'topic:T', type: 'IN_TOPIC' }] };
+  const window = await setup(graph, 'fa');
+  const doc = window.document;
+  for (const id of ['a', 'b', 'topic:T']) {
+    doc.querySelector(`[data-node-id="${id}"]`).dispatchEvent(new window.MouseEvent('click'));
+    const details = doc.querySelector('.kg-details');
+    assert.match(details.textContent, /منابع مرتبط/);
+    assert.match(details.textContent, /Chapter book/);
+    assert.match(details.textContent, /Chapter article/);
+    assert.doesNotMatch(details.textContent, /Unsafe/);
+    assert.equal(details.querySelectorAll('a[href="https://openlibrary.org/works/OL42W"]').length, 1);
+    assert.equal(details.querySelector('a').target, '_blank');
+    assert.equal(details.querySelector('a').rel, 'noopener noreferrer');
+    assert.equal(details.querySelector('img'), null);
+  }
+  doc.querySelector('[data-node-id="c"]').dispatchEvent(new window.MouseEvent('click'));
+  assert.doesNotMatch(doc.querySelector('.kg-details').textContent, /Chapter book/);
   window.close();
 });
 

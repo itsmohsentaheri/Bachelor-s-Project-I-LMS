@@ -1,5 +1,25 @@
 ﻿function activeChat() { return chats.find(chat => chat.id === activeChatId) || null; }
 
+async function loadAgentHistory(chat) {
+  if (!chat?.documentId) return;
+  const documentId = chat.documentId;
+  const snapshot = JSON.stringify(chat.messages || []);
+  try {
+    const response = await fetch('/api/agent/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'chat_history', chat_id: chat.id, document_id: documentId, messages: chat.messages || [] }),
+    });
+    const body = await response.json();
+    if (!response.ok || !Array.isArray(body.messages)) throw new Error(body.error || 'Could not load conversation.');
+    if (chat.documentId !== documentId || pendingChats.has(chat.id) || JSON.stringify(chat.messages || []) !== snapshot) return;
+    chat.messages = body.messages;
+    saveWorkspace();
+    if (activeChatId === chat.id) { renderChats(); renderAgentMessages(); }
+  } catch (error) {
+    if (activeChatId === chat.id) errorNotification(window.t('Could not load conversation: {message}', { message: error.message }));
+  }
+}
+
 function renderChats() {
   chatList.replaceChildren();
   for (const chat of chats) {
@@ -100,8 +120,23 @@ function deleteChat(id) {
 function renderAgentMessages() {
   const chat = activeChat();
   const lesson = agentMessages.querySelector('.agent-lesson-message');
+  const courseFollowups = [...agentMessages.querySelectorAll('.agent-course-followup')];
+  const activeLesson = courseFollowups.map(bubble => bubble.firstElementChild)
+    .find(item => item?.classList.contains('course-lesson-followup'));
+  let activeLessonIndex = -1;
+  if (activeLesson) {
+    for (let index = (chat?.messages?.length || 0) - 1; index >= 0; index--) {
+      const message = chat.messages[index];
+      if (message.kind === 'course_lesson' && message.unit_id === activeLesson.dataset.unitId &&
+          message.lesson_mode === activeLesson.dataset.lessonMode &&
+          (message.lesson_mode !== 'interactive' || (message.session_id === activeLesson.dataset.sessionId &&
+            String(message.section_index) === activeLesson.dataset.sectionIndex))) {
+        activeLessonIndex = index;
+        break;
+      }
+    }
+  }
   agentMessages.replaceChildren();
-  if (lesson) agentMessages.append(lesson);
   if (!chat || !chat.messages?.length) {
     if (!lesson) {
       const empty = document.createElement('div');
@@ -111,12 +146,83 @@ function renderAgentMessages() {
     }
   } else {
     for (const [index, message] of chat.messages.entries()) {
+      if (index === activeLessonIndex) continue;
       const bubble = document.createElement('div');
       bubble.className = `agent-message ${message.role}`;
+      bubble.dataset.chatMessageIndex = index;
       const content = document.createElement('div');
-      if (message.role === 'assistant') appendMarkdown(content, message.content);
+      if (message.kind === 'course_lesson' && message.lesson) {
+        bubble.classList.add('agent-saved-lesson');
+        const language = document.documentElement.lang, direction = document.documentElement.dir;
+        renderSavedCourseLesson(content, message);
+        document.documentElement.lang = language; document.documentElement.dir = direction;
+      } else if (message.kind === 'unit_test_question' && message.question) {
+        bubble.classList.add('agent-assessment-question');
+        const block = document.createElement('fieldset'); block.className = 'course-chat-followup';
+        if (message.question.origin) {
+          const origin = document.createElement('div'); origin.className = 'quiz-origin';
+          origin.textContent = window.t(message.question.origin === 'book' ? 'From the book' : 'Generated from the book text');
+          block.append(origin);
+        }
+        const answers = Array(message.question_index + 1).fill('');
+        answers[message.question_index] = message.selected || '';
+        renderAssessmentQuestion(block, message.question, message.question_index, `completed-${message.assessment_id}`, answers);
+        block.disabled = true;
+        bubble.append(block);
+      } else if (message.role === 'assistant') appendMarkdown(content, message.content);
       else { content.textContent = message.content; setTextDirection(content, message.content); }
-      bubble.append(content);
+      if (message.kind !== 'unit_test_question' || !message.question) bubble.append(content);
+      if (message.kind === 'unit_test_result' && message.passed) {
+        const chapter = (roadmap?.chapters || []).find(item => item.complete && !item.quiz_complete &&
+          item.quiz_required !== false && chapterQuizResultIndex(chat, item) === index);
+        if (!chapter?.quiz) {
+          const next = document.createElement('button');
+          next.type = 'button'; next.className = 'primary chat-next-lesson';
+          next.textContent = window.t(chapter ? 'Start chapter quiz' : 'Proceed to the next lesson');
+          if (chapter) {
+            next.classList.add('chat-chapter-quiz');
+            next.disabled = courseBusy;
+            next.addEventListener('click', () => {
+              const unit = (chapter.units || []).find(item => item.unit_id === message.unit_id);
+              const nodeId = message.node_id || unit?.atom_ids?.[0];
+              if (nodeId && selectedAtomId !== nodeId && roadmap?.atoms?.some(atom => atom.node_id === nodeId)) selectAtom(nodeId);
+              window.lmsShell?.setView?.('course');
+              chapterAction('chapter_quiz', chapter.title);
+            });
+          } else next.addEventListener('click', () => {
+            const units = (roadmap?.chapters || []).flatMap(chapter => chapter.units || []);
+            const unit = units.find(item => item.unit_id === message.unit_id);
+            const unitAtoms = unit?.atom_ids || [message.node_id];
+            const indices = unitAtoms.map(id => roadmap?.atoms?.findIndex(atom => atom.node_id === id) ?? -1);
+            const lastIndex = Math.max(-1, ...indices);
+            const target = lastIndex < 0 ? null : roadmap.atoms.slice(lastIndex + 1).find(atom => atom.status !== 'complete');
+            if (!target || target.locked) { courseNotification(window.t('No next lesson is available yet. Check your course progress.')); return; }
+            chat.lessonMessageOffset = chat.messages.length;
+            selectAtom(target.node_id);
+            window.lmsShell?.setView?.('course');
+            renderAgentMessages();
+          });
+          bubble.append(next);
+        }
+      }
+      if (message.kind === 'chapter_test_result') {
+        const chapters = roadmap?.chapters || [];
+        const chapterIndex = chapters.findIndex(chapter => chapter.title === message.chapter_title);
+        const nextChapter = chapterIndex < 0 ? null : chapters[chapterIndex + 1];
+        const nodeId = nextChapter?.units?.[0]?.atom_ids?.[0] || nextChapter?.atom_ids?.[0];
+        if (nodeId && nextChapter.unlocked !== false) {
+          const next = document.createElement('button');
+          next.type = 'button'; next.className = 'primary chat-next-chapter';
+          next.textContent = window.t('Start the first unit of the next chapter');
+          next.addEventListener('click', () => {
+            chat.lessonMessageOffset = chat.messages.length;
+            selectAtom(nodeId);
+            window.lmsShell?.setView?.('course');
+            renderAgentMessages();
+          });
+          bubble.append(next);
+        }
+      }
       if (message.role === 'user' && index === chat.messages.length - 1 && pendingChats.has(chat.id)) {
         const status = document.createElement('div');
         status.className = 'message-status';
@@ -131,8 +237,18 @@ function renderAgentMessages() {
       }
       agentMessages.append(bubble);
     }
-    agentMessages.scrollTop = agentMessages.scrollHeight;
   }
+  placeLessonMessage(agentMessages, lesson, chat);
+  for (const bubble of courseFollowups) {
+    const item = bubble.firstElementChild;
+    const position = chat?.lessonContentPosition;
+    const offset = position && position.unitId === item?.dataset.unitId ? position.offset : chat?.lessonMessageOffset;
+    const next = item?.classList.contains('course-lesson-followup') && Number.isSafeInteger(offset)
+      ? [...agentMessages.querySelectorAll('[data-chat-message-index]')].find(message => Number(message.dataset.chatMessageIndex) >= Math.max(0, offset)) : null;
+    if (next) agentMessages.insertBefore(bubble, next);
+    else agentMessages.append(bubble);
+  }
+  if (chat?.messages?.length || courseFollowups.length) agentMessages.scrollTop = agentMessages.scrollHeight;
   agentDocument.value = chat?.documentId || '';
   agentSend.disabled = !chat?.documentId || pendingChats.has(chat.id);
   document.getElementById('chat-clear').disabled = !chat?.messages?.length || pendingChats.has(chat.id);
@@ -181,6 +297,7 @@ function activateChat(id, initial = false) {
   renderFiles();
   renderGraphPreview();
   renderRoadmapPreview();
+  void loadAgentHistory(chat);
   if (window.lmsShell?.getView?.() === 'graph') loadGraph(true);
   scheduleOutline(chat);
   maybeStartOnboarding();

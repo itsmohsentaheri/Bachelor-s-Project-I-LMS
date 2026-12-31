@@ -67,6 +67,7 @@ const roadmapCache = new Map();
 const graphLoads = new Set();
 const graphCache = new Map();
 const planBootstraps = new Set();
+const planBootstrapErrors = new Map();
 
 function cachedOutline(chat) {
   return chat && chat.outline?.document_id === chat.documentId ? chat.outline : null;

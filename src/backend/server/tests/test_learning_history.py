@@ -75,6 +75,40 @@ def test_failed_request_keeps_user_message(workspace):
     assert error == "Unavailable"
 
 
+def test_conversation_is_central_scoped_and_migrates_only_once(workspace):
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    legacy = [{'role': 'user', 'content': 'Earlier question'}, {'role': 'assistant', 'content': 'Earlier answer'}]
+    assert learning_history.conversation(chat_id, document_id, legacy) == legacy
+    learning_history.append_message(chat_id, document_id, 'message-123', 'user', 'What comes later?', 'atom-1', 'unit-1')
+    learning_history.append_message(chat_id, document_id, 'message-123', 'assistant', 'The next topic.')
+    learning_history.append_message(chat_id, document_id, 'message-123', 'assistant', 'Duplicate')
+    learning_history.append_message('other-chat', document_id, 'message-123', 'user', 'Private')
+    assert len(learning_history.conversation(chat_id, document_id)) == 4
+    result = learning_history.search_conversation(chat_id, document_id, 'later')
+    assert result['messages'][0]['node_id'] == 'atom-1'
+    assert len(result['messages']) == 1
+    assert learning_history.search_conversation(chat_id, document_id, limit=2)['next_offset'] == 2
+    learning_history.clear_conversation(chat_id, document_id)
+    assert learning_history.conversation(chat_id, document_id, legacy) == []
+    assert learning_history.conversation('other-chat', document_id)[0]['content'] == 'Private'
+
+
+def test_teaching_exchanges_are_searchable_by_the_assistant(workspace):
+    _, base = workspace
+    (base / 'course.json').write_text(json.dumps({'teaching_units': {'unit-1': {'interactive': {
+        'question': {'question': 'Why are edges useful?'}}}}}), encoding='utf-8')
+    request = {'chat_id': 'chat-12345', 'document_id': 'a' * 64, 'action': 'interactive_answer',
+               'unit_id': 'unit-1', 'answer': 'Edges connect nodes'}
+    activity = learning_history.begin(request)
+    learning_history.finish(activity, request, {'chapters': [{'units': [{'unit_id': 'unit-1',
+        'interactive': {'feedback': 'Correct'}}]}]})
+    results = learning_history.search_teaching_conversation('chat-12345', 'a' * 64, 'Edges')
+    assert results['activities'][0]['user'] == 'Edges connect nodes'
+    assert results['activities'][0]['question']['question'] == 'Why are edges useful?'
+    assert results['activities'][0]['assistant']['feedback'] == 'Correct'
+    assert learning_history.search_teaching_conversation('other-chat', 'a' * 64)['activities'] == []
+
+
 def test_progress_file_keeps_each_attempt_and_topic_scores(workspace):
     _, base = workspace
     question = {"question": "What is a graph?", "topic": "Graphs", "node_id": "atom-1"}
@@ -90,3 +124,103 @@ def test_progress_file_keeps_each_attempt_and_topic_scores(workspace):
     assert [attempt["score"] for attempt in progress["attempts"]] == [20, 60, 95]
     assert [attempt["questions"][0]["topic"] for attempt in progress["attempts"]] == ["Graphs"] * 3
     assert [attempt["questions"][0]["score"] for attempt in progress["attempts"]] == [20, 60, 95]
+
+
+@pytest.mark.parametrize('passed,language', [(True, 'en'), (False, 'fa')])
+def test_unit_test_transcript_persists_in_chat(workspace, passed, language):
+    _, base = workspace
+    question = {'question': 'What is an edge?', 'options': {'A': 'A connection', 'B': 'A node'}}
+    (base / 'course.json').write_text(json.dumps({'teaching_units': {'unit-1': {
+        'assessment': {'questions': [question]}}}}), encoding='utf-8')
+    request = {'chat_id': 'chat-12345', 'document_id': 'a' * 64, 'action': 'unit_submit',
+               'node_id': 'atom-1', 'unit_id': 'unit-1', 'answers': ['A'], 'language': language}
+    activity = learning_history.begin(request)
+    learning_history.finish(activity, request, {'result': {'score': 100 if passed else 40, 'passed': passed,
+        'review': [{'explanation': 'Feedback'}]}})
+    messages = learning_history.conversation(request['chat_id'], request['document_id'])
+    assert [message['role'] for message in messages] == ['assistant', 'assistant']
+    assert 'What is an edge?' in messages[0]['content']
+    assert 'A. A connection' in messages[0]['content']
+    assert messages[0]['kind'] == 'unit_test_question'
+    assert messages[0]['question']['options'] == question['options']
+    assert messages[0]['selected'] == 'A'
+    assert messages[1]['kind'] == 'unit_test_result'
+    assert messages[1]['passed'] is passed
+    assert messages[1]['unit_id'] == 'unit-1'
+    assert ('passed' if passed else 'مرور') in messages[1]['content']
+    learning_history.finish(activity, request, {'result': {'score': 100 if passed else 40, 'passed': passed}})
+    assert len(learning_history.conversation(request['chat_id'], request['document_id'])) == 2
+
+
+@pytest.mark.parametrize('language', ['en', 'fa'])
+def test_chapter_success_message_is_saved_only_after_passing(workspace, language):
+    request = {'chat_id': 'chat-12345', 'document_id': 'a' * 64, 'action': 'chapter_submit',
+               'chapter': 'Graphs', 'answers': ['A'], 'language': language}
+    activity = learning_history.begin(request)
+    failed = {'chapters': [{'title': 'Graphs', 'quiz_complete': False}, {'title': 'Trees'}], 'result': {'score': 50}}
+    learning_history.finish(activity, request, failed)
+    assert learning_history.conversation(request['chat_id'], request['document_id']) == []
+    activity = learning_history.begin(request)
+    passed = {'chapters': [{'title': 'Graphs', 'quiz_complete': True}, {'title': 'Trees'}], 'result': {'score': 100}}
+    learning_history.finish(activity, request, passed)
+    learning_history.finish(activity, request, passed)
+    messages = learning_history.conversation(request['chat_id'], request['document_id'])
+    assert len(messages) == 1
+    assert messages[0]['kind'] == 'chapter_test_result'
+    assert messages[0]['chapter_title'] == 'Graphs'
+    assert ('mastered' if language == 'en' else 'مسلط') in messages[0]['content']
+    assert ('next chapter' if language == 'en' else 'فصل بعد') in messages[0]['content']
+
+
+def test_lesson_history_survives_navigation_and_clear(workspace):
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    learning_history.conversation(chat_id, document_id)
+    def record(unit_id, text):
+        request = {'chat_id': chat_id, 'document_id': document_id, 'action': 'teach_unit', 'unit_id': unit_id}
+        activity = learning_history.begin(request)
+        lesson = {'teaching_language': 'en', 'sections': [{'title': unit_id, 'content': text}]}
+        response = {'chapters': [{'units': [{'unit_id': unit_id, 'atom_ids': ['a1'], 'lesson': lesson}]}],
+                    'atoms': [{'node_id': 'a1', 'title': 'Graphs', 'related_resources': []}]}
+        learning_history.finish(activity, request, response)
+        return activity
+    record('u1', 'First explanation')
+    record('u2', 'Second explanation')
+    messages = learning_history.conversation(chat_id, document_id)
+    assert [message['unit_id'] for message in messages] == ['u1', 'u2']
+    assert messages[0]['lesson']['sections'][0]['content'] == 'First explanation'
+    assert messages[0]['atoms'][0]['title'] == 'Graphs'
+    assert learning_history.conversation('other-chat', document_id) == []
+    assert learning_history.search_teaching_conversation(chat_id, document_id, 'First explanation')['activities'][0]['assistant']['sections'][0]['content'] == 'First explanation'
+    learning_history.clear_conversation(chat_id, document_id)
+    assert learning_history.conversation(chat_id, document_id) == []
+    record('u3', 'New explanation')
+    assert [message['unit_id'] for message in learning_history.conversation(chat_id, document_id)] == ['u3']
+
+
+def test_interactive_history_preserves_new_sections_only(workspace):
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    def record(action, index, previous_index=None):
+        _, base = workspace
+        (base / 'course.json').write_text(json.dumps({'teaching_units': {'u1': {'interactive': {
+            'session_id': 'session', 'section_index': previous_index}}}}), encoding='utf-8')
+        request = {'chat_id': chat_id, 'document_id': document_id, 'action': action, 'unit_id': 'u1'}
+        activity = learning_history.begin(request)
+        interactive = {'session_id': 'session', 'section_index': index, 'language': 'en',
+                       'section': {'title': f'Section {index}', 'content': f'Explanation {index}'}}
+        learning_history.finish(activity, request, {'chapters': [{'units': [{'unit_id': 'u1', 'interactive': interactive}]}]})
+    record('interactive_start', 0)
+    record('interactive_continue', 1, 0)
+    record('interactive_continue', 1, 1)
+    messages = learning_history.conversation(chat_id, document_id)
+    assert [message['section_index'] for message in messages] == [0, 1]
+    assert messages[0]['lesson']['sections'][0]['content'] == 'Explanation 0'
+
+
+def test_atom_lesson_is_available_in_conversation_history(workspace):
+    request = {'chat_id': 'chat-12345', 'document_id': 'a' * 64, 'action': 'teach', 'node_id': 'a1'}
+    activity = learning_history.begin(request)
+    lesson = {'sections': [{'title': 'Graphs', 'content': 'Edges connect nodes.'}]}
+    learning_history.finish(activity, request, {'atoms': [{'node_id': 'a1', 'lesson': lesson}]})
+    message = learning_history.conversation(request['chat_id'], request['document_id'])[0]
+    assert message['unit_id'] == 'a1'
+    assert message['lesson'] == lesson

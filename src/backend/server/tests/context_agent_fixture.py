@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from knowledge_graph.sources import chunk_store
 from persistence import learning_history
 from tutor import agent_chat
+from tutor import agent_tools
 
 root = Path(os.environ['BACHELOR_PROJECT_DIR'])
 chat_id = 'chat-12345'
@@ -31,6 +32,10 @@ agent_chat.authorize_document = lambda *args, **kwargs: {'title': 'Course'}
 chunk_store.has_document = lambda *_: True
 chunk_store.load_chunks = lambda *_: [{'content': 'English source'}]
 agent_chat.allowed_tools = lambda: []
+agent_tools._load_graph = lambda *_: {'topics': [
+    {'node_id': 'atom-1', 'title': 'Graphs', 'learning_objective': 'Explain nodes', 'topic': 'Basics', 'toc_order': 0},
+    {'node_id': 'atom-2', 'title': 'Trees', 'learning_objective': 'Explain trees', 'topic': 'Later', 'toc_order': 1},
+], 'prerequisites': [], 'candidate_prerequisites': [{'prerequisite_id': 'atom-1', 'dependent_id': 'atom-2'}]}
 
 def create(**kwargs):
     with (root / 'model-requests.jsonl').open('a', encoding='utf-8') as stream:

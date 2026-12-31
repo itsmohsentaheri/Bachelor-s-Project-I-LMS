@@ -66,7 +66,7 @@ test('interactive lesson start uses the interface language', () => {
   for (const language of ['fa', 'en']) {
     window.setUILanguage(language);
     window.renderUnitCourse(atom, chapter, unit);
-    buttons.get('Start interactive lesson')();
+    buttons.get('Interactive lesson')();
     assert.equal(submitted.action, 'interactive_start');
     assert.equal(submitted.extra.language, language);
   }

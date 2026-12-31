@@ -8,6 +8,30 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "read_chat_history",
+            "description": "Search or page through this course conversation, including older messages.",
+            "parameters": {"type": "object", "properties": {
+                "query": {"type": "string", "maxLength": 200},
+                "offset": {"type": "integer", "minimum": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            }, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_teaching_history",
+            "description": "Search or page through onboarding and interactive lesson exchanges in this course.",
+            "parameters": {"type": "object", "properties": {
+                "query": {"type": "string", "maxLength": 200},
+                "offset": {"type": "integer", "minimum": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            }, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_graph",
             "description": "Read the published topic graph for the selected course document.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},

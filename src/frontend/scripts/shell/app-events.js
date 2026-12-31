@@ -10,6 +10,14 @@
 function selectDocumentForActiveChat(value) {
   const chat = activeChat();
   if (!chat) return;
+  if (chat.documentId && chat.documentId !== (value || '')) {
+    void loadAgentHistory(chat);
+    chat.messages = [];
+    chat.lessonMessageOffset = 0;
+    chat.lessonContentPosition = null;
+    chat.draft = '';
+    agentInput.value = '';
+  }
   chat.documentId = value || '';
   const doc = savedDocs.find(entry => entry.id === chat.documentId);
   chat.courseMode = doc?.mode || null;
@@ -27,18 +35,31 @@ function selectDocumentForActiveChat(value) {
   renderGraphPreview();
   renderRoadmapPreview();
   void setupCourseWindow(chat);
+  void loadAgentHistory(chat);
   window.lmsShell?.onActiveChatChanged?.();
 }
 window.selectDocumentForActiveChat = selectDocumentForActiveChat;
 agentDocument.addEventListener('change', () => selectDocumentForActiveChat(agentDocument.value));
 
-document.getElementById('chat-clear').addEventListener('click', () => {
+document.getElementById('chat-clear').addEventListener('click', async () => {
   const chat = activeChat();
   if (!chat || pendingChats.has(chat.id) || !chat.messages?.length) return;
   if (!window.confirm(window.t('Clear this conversation’s messages? Course progress will be kept.'))) return;
+  const documentId = chat.documentId;
+  if (documentId) {
+    try {
+      const response = await fetch('/api/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'clear_chat_history', chat_id: chat.id, document_id: documentId }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Could not clear conversation.');
+    } catch (error) { errorNotification(window.t('Could not clear conversation: {message}', { message: error.message })); return; }
+  }
+  if (chat.documentId !== documentId) return;
   chat.messages = [];
+  chat.lessonMessageOffset = 0;
+  chat.lessonContentPosition = null;
   chat.draft = '';
-  agentInput.value = '';
+  if (activeChatId === chat.id) agentInput.value = '';
   saveWorkspace();
   renderChats();
   renderAgentMessages();
@@ -50,6 +71,7 @@ agentForm.addEventListener('submit', async event => {
   const chat = activeChat();
   const text = agentInput.value.trim();
   if (!text || !chat || !chat.documentId || pendingChats.has(chat.id) || agentSend.disabled) return;
+  const documentId = chat.documentId;
   pendingChats.add(chat.id);
   chat.messages ||= [];
   chat.messages.push({ role: 'user', content: text });
@@ -64,11 +86,12 @@ agentForm.addEventListener('submit', async event => {
   try {
     const response = await fetch('/api/agent/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat.id, document_id: chat.documentId, messages: chat.messages, language: window.uiLanguage || 'en',
-        node_id: selectedAtomId || undefined, unit_id: selectedUnitId || roadmap?.atoms?.find(atom => atom.node_id === selectedAtomId)?.unit_id || undefined })
+      body: JSON.stringify({ chat_id: chat.id, document_id: documentId, messages: chat.messages, message_id: crypto.randomUUID(), language: window.uiLanguage || 'en',
+        node_id: selectedAtomId || undefined, unit_id: roadmap?.atoms?.find(atom => atom.node_id === selectedAtomId)?.unit_id || selectedUnitId || undefined })
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'The agent request failed.');
+    if (chat.documentId !== documentId) return;
     chat.messages.push({ role: 'assistant', content: body.reply || 'The agent returned an empty response.' });
     if (body.tools?.includes('set_learning_scope')) {
       const scoped = await roadmapRequest('roadmap', {}, chat);
@@ -91,12 +114,13 @@ agentForm.addEventListener('submit', async event => {
       }
     }
   } catch (error) {
-    chat.messages.push({ role: 'assistant', content: window.t('Could not get an answer: {message}', { message: error.message }) });
+    if (chat.documentId === documentId) chat.messages.push({ role: 'assistant', content: window.t('Could not get an answer: {message}', { message: error.message }) });
     errorNotification(window.t('Could not get an answer: {message}', { message: error.message }));
   } finally {
     pendingChats.delete(chat.id);
     saveWorkspace();
     if (activeChatId === chat.id) renderAgentMessages();
+    if (chat.documentId) void loadAgentHistory(chat);
     window.lmsShell?.onActiveChatChanged?.();
   }
 });

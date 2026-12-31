@@ -4,6 +4,14 @@ This file documents the tools the tutor agent can request. The tool schemas live
 
 ## Available tools
 
+### `read_chat_history`
+
+Searches or pages through the centrally stored conversation for the current chat and document. Optional `query`, `offset`, and `limit` select messages in newest-first order; `next_offset` identifies the next page. The backend scopes this tool to the active conversation.
+
+### `read_teaching_history`
+
+Searches or pages through recorded onboarding and interactive lesson exchanges for the current chat and document, using the same optional `query`, `offset`, and `limit` fields.
+
 ### `read_graph`
 
 Reads the published graph for the document selected in the current chat. The result contains the graph version and course, topic records (including learning objectives and source chunk IDs), the drawn `prerequisites`, and `candidate_prerequisites`. Knowledge-graph uploads publish the linear graph first, so `prerequisites` is empty until onboarding selects the goal-relevant induced subgraph from `candidate_prerequisites`. It takes no arguments. A published, frozen graph must exist for the selected document.

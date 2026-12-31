@@ -880,6 +880,7 @@ def graph_view(document_id: str, chat_id: str) -> dict:
                           "status": saved.get("status"), "score": saved.get("score"),
                           "mastery": (mastery.get(node_id) or {}).get("status"),
                           "source_refs": atom.get("chunk_ids") or [],
+                          "related_resources": atom.get("related_resources") if isinstance(atom.get("related_resources"), list) else [],
                           "available": available, "placement_blocked": blocked or placement_test,
                           "in_plan": bool(item), "excluded_reason": (excluded.get(node_id) or {}).get("reason")})
         ids = {node["id"] for node in nodes}
