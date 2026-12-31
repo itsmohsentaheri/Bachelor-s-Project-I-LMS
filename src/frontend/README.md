@@ -40,7 +40,7 @@ Start a chat message with `$ ` to include saved lessons, assessment activity, an
 
 ## Browser state and server boundary
 
-Chat settings, selected document references, message history, and saved result metadata live in localStorage under `lms-workspace`. Source files and generated downloads can be restored from server storage or the local IndexedDB file store. The chat workspace can clear conversation messages, and the library can delete an original PDF while retaining the course and generated resources. The browser does not connect directly to PostgreSQL or Neo4j.
+Chat settings, selected document references, drafts, and cached workspace metadata live in localStorage under `lms-workspace`. Conversation messages and learning activity are also stored on the server, scoped to each chat and document. Question History displays recorded questions, submitted answers, and correct or expected answers when available. Clearing the conversation removes displayed messages but retains the learning activity and course progress. Source files and generated downloads can be restored from server storage or the local IndexedDB file store. The library can delete an original PDF while retaining the course and generated resources. The browser does not connect directly to PostgreSQL or Neo4j.
 
 The UI calls the backend for PDF processing, graph import, status and progress, tutor chat, graph/roadmap data, and quiz reports. See [`PROCESS.MD`](PROCESS.MD) for the interaction sequence and [`TOOLS.MD`](TOOLS.MD) for the chat/tool boundary.
 
@@ -54,7 +54,7 @@ There is no dedicated frontend test runner configured beyond `node --test`:
 cd src/frontend && npm ci && npm test
 ```
 
-The tests cover bidi-aware lesson rendering and the i18n layer (translation, direction flip, and a check that every `t()` key exists in the Persian dictionary). Also run `node --check` on each JavaScript file after edits. API and user-flow checks require the backend and its configured services.
+The tests cover lesson and chat rendering, interactive progression, dialogs, and the i18n layer. Server integration tests also verify the static asset routes and the Question History button-to-API flow.
 # Knowledge graph workspace
 
 The course outline and its Knowledge graph button open a graph workspace backed by the `graph_view` roadmap action. The response contains persisted Neo4j `Topic` and `Atom` entities, `IN_TOPIC` memberships, and directed `PREREQUISITE_OF` and `CANDIDATE_PREREQUISITE_OF` relationships. Candidate links remain visually distinct; the active marker follows the existing planner's selected atom set. Atom IDs match the teaching runtime. Completion, availability, assessment scores, and optional assessment-based mastery come from the existing learner records; prerequisite links are informative and do not independently unlock lessons.

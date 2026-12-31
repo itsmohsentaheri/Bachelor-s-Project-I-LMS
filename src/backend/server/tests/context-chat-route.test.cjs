@@ -7,6 +7,7 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 const { JSDOM } = require('../../../frontend/node_modules/jsdom');
 const { createRequestHandler } = require('../http/router');
+const { publicFiles, types } = require('../http/assets');
 
 const project = path.resolve(__dirname, '../../../..');
 const frontend = path.join(project, 'src/frontend');
@@ -38,6 +39,7 @@ test('chat form sends $ through HTTP and the Python agent to the model', async t
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const requests = [];
   const handler = createRequestHandler({
+    fs: fs.promises, root: path.join(project, 'src/backend/server'), publicFiles, types,
     readJson: async req => { let body = ''; for await (const chunk of req) body += chunk; return JSON.parse(body); },
     json: (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); },
     runAgentRequest: payload => { requests.push(payload); return runAgent(payload, directory); }
@@ -57,8 +59,17 @@ test('chat form sends $ through HTTP and the Python agent to the model', async t
     : Promise.resolve({ ok: false, json: async () => ({ error: 'Unavailable in test' }) });
   const scripts = [...html.matchAll(/<script src="\/([^"?]+)(?:\?[^\"]*)?"><\/script>/g)]
     .map(match => match[1]).filter(name => !name.includes('elk-api'));
-  window.eval(scripts.map(name => fs.readFileSync(path.join(frontend, name), 'utf8')).join('\n;'));
-  await new Promise(resolve => window.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  const sources = await Promise.all(scripts.map(async name => {
+    const response = await fetch(`${origin}/${name}`);
+    assert.equal(response.status, 200, `${name} must be served by the application`);
+    return response.text();
+  }));
+  window.eval(sources.join('\n;'));
+  if (window.document.readyState === 'loading') {
+    await new Promise(resolve => window.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  } else {
+    window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+  }
   window.document.getElementById('agent-input').value = '$ What did I score on the graph quiz?';
   window.document.getElementById('agent-send').disabled = false;
   window.document.getElementById('agent-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
@@ -89,6 +100,16 @@ test('chat form sends $ through HTTP and the Python agent to the model', async t
   assert.equal(history.questions[0].question, 'What is a graph?');
   assert.equal(history.questions[0].answer, 'B');
   assert.equal(history.questions[0].correct_answer, 'A');
+  const dialog = window.document.getElementById('question-history-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  window.document.getElementById('question-history-open').click();
+  for (let index = 0; index < 100 && !dialog.textContent.includes('What is a graph?'); index++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(dialog.open, true);
+  assert.match(dialog.textContent, /What is a graph\?/);
+  assert.match(dialog.textContent, /Your answer: B/);
+  assert.match(dialog.textContent, /Correct answer: A/);
   await runAgent({ chat_id: 'chat-12345', document_id: 'a'.repeat(64), node_id: 'atom-1',
     messages: [{ role: 'user', content: 'What about trees?' }] }, directory);
   const records = fs.readFileSync(path.join(directory, 'model-requests.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);

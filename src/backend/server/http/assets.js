@@ -22,6 +22,7 @@ const publicFiles = new Map([
     "learning/course-api.js",
     "learning/lesson-rendering.js",
     "learning/assessments.js",
+    "learning/question-history.js",
     "graph/layout.js",
     "graph/viewer.js",
     "learning/resource-discovery.js",

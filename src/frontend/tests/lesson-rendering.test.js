@@ -542,6 +542,11 @@ test('passed test result keeps its next lesson action in the chat', () => {
 
 test('interactive completion offers the next unit and stays in chat', () => {
   const { window, document } = createFrontendDom();
+  for (const file of ['base.css', 'chat.css']) {
+    const style = document.createElement('style');
+    style.textContent = fs.readFileSync(path.join(__dirname, '../styles', file), 'utf8');
+    document.head.append(style);
+  }
   document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"><div class="agent-message assistant agent-lesson-message">Interactive lesson</div></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
   const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
   window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
@@ -560,7 +565,12 @@ test('interactive completion offers the next unit and stays in chat', () => {
   window.renderAgentMessages();
   const result = document.querySelector('[data-chat-message-index="1"]');
   assert.match(result.textContent, /passed this unit/);
-  result.querySelector('.chat-next-lesson').click();
+  const button = result.querySelector('.chat-next-lesson');
+  assert.ok(button.classList.contains('btn') && button.classList.contains('primary'));
+  assert.equal(window.getComputedStyle(button).display, 'inline-flex');
+  assert.equal(window.getComputedStyle(button).whiteSpace, 'normal');
+  assert.equal(window.getComputedStyle(button).minHeight, '40px');
+  button.click();
   assert.equal(selected, 'a2');
   assert.equal(document.querySelector('#agent-messages').lastElementChild.textContent, 'Next unit');
   window.renderAgentMessages();
@@ -734,7 +744,9 @@ test('completed interactive sessions without recorded history can still advance'
     courseButton: (label, action) => { const button = document.createElement('button'); button.textContent = label; button.onclick = action; return button; },
     pendingInteractiveSubmission: () => null, appendCourseActionError: () => {}, renderAtomTestHistory: () => {}, appendNextAtomButton: () => {} });
   window.renderUnitCourse(atom, chapter, unit);
-  [...document.querySelectorAll('button')].find(button => button.textContent === 'Proceed to the next lesson').click();
+  const button = [...document.querySelectorAll('button')].find(item => item.textContent === 'Proceed to the next lesson');
+  assert.ok(button.classList.contains('btn') && button.classList.contains('chat-completion-action'));
+  button.click();
   assert.equal(selected, 'a2');
   assert.equal(chat.lessonMessageOffset, 1);
   chat.messages.push({ kind: 'interactive_unit_result', unit_id: 'u1', session_id: 'session' });

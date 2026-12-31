@@ -224,7 +224,7 @@ function renderAgentMessages() {
           item.quiz_required !== false && chapterQuizResultIndex(chat, item) === index);
         if (!chapter?.quiz) {
           const next = document.createElement('button');
-          next.type = 'button'; next.className = 'primary chat-next-lesson';
+          next.type = 'button'; next.className = 'btn primary chat-completion-action chat-next-lesson';
           next.textContent = window.t(chapter ? 'Start chapter quiz' : 'Proceed to the next lesson');
           if (chapter) {
             next.classList.add('chat-chapter-quiz');
@@ -259,7 +259,7 @@ function renderAgentMessages() {
         const nodeId = nextChapter?.units?.[0]?.atom_ids?.[0] || nextChapter?.atom_ids?.[0];
         if (nodeId && nextChapter.unlocked !== false) {
           const next = document.createElement('button');
-          next.type = 'button'; next.className = 'primary chat-next-chapter';
+          next.type = 'button'; next.className = 'btn primary chat-completion-action chat-next-chapter';
           next.textContent = window.t('Start the first unit of the next chapter');
           next.addEventListener('click', () => {
             chat.lessonMessageOffset = chat.messages.length;

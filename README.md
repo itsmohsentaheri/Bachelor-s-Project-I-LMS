@@ -69,14 +69,12 @@ lesson per unit, with the following progression rules:
    provenance and valid pages; legacy atoms without embedded snapshots fall back
    to chunk-store retrieval. Imported graph metadata is not treated as textbook
    text.
-3. In standard teaching, test each atom independently with three questions.
-   A score of 80% or more completes it; a failed test must be retaken. A unit
-   completes when all of its atoms pass, unlocking the next unit.
+3. For a standard lesson, pass the unit test with at least 70% to complete
+   the unit and unlock the next one. Atom practice questions are also available.
 4. Completing an interactive lesson completes its unit without a separate
-   atom test. After a chapter containing interactive completion is finished,
-   the next chapter unlocks without requiring its chapter quiz. For chapters
-   completed entirely through standard tests, passing the chapter quiz still
-   unlocks the next chapter.
+   unit test. The completion message offers the next unit, or the chapter quiz
+   when the chapter is complete. Passing the chapter quiz unlocks the next
+   chapter.
 5. Once all chapters meet their progression requirements, the final quiz
    becomes available.
 
@@ -91,6 +89,17 @@ are persisted in the course state. A cached, unverified lesson is retried when
 starting a new interactive session; interactive teaching requires a validated
 structured lesson. Failed drafts remain available for review and do not by
 themselves mark atoms as taught.
+
+The course workspace presents lessons, interactive questions, answers, feedback,
+and assessments as messages alongside the assistant chat. The learner can ask
+follow-up questions while studying and, in a standard lesson, ask the assistant
+to start the current unit test. **Question History** opens a dialog with recorded
+questions, submitted answers, and correct or expected answers when available.
+**Full list** opens the course's atoms in a separate dialog.
+
+During graph construction, the resource catalog is searched once per chapter;
+the results are shared by the chapter's atoms. Available resources appear in
+node details and lesson content as additional references.
 
 If genuine source passages are unavailable, the system reports insufficient
 source material rather than presenting imported graph titles or objectives as
@@ -153,18 +162,21 @@ The full state machine, API actions, and data shapes are documented in
 [`docs/process_flow.md`](docs/process_flow.md) with a rendered diagram
 (`docs/process_flow.svg` / `.png`).
 
-## Browser history
+## Conversation and browser state
 
-The browser saves each sidebar chat's messages, selected document, upload
-settings, draft, quiz, and open panel. Uploaded source files and generated CSVs
-are retained in PostgreSQL when uploaded or generated, with download links saved
-alongside the chat metadata in localStorage. IndexedDB remains a local fallback
-for files saved by older versions of the app. Chat history still belongs to the
-current browser profile and is removed if that site's browser data is cleared;
-the server does not automatically delete the stored file bytes when a chat is closed.
-Use **Clear conversation** to clear a chat's messages, or **Delete PDF** in the
-library to remove an uploaded original from browser and server storage while
-keeping the course and generated resources.
+The browser stores chat and document selections, drafts, display settings, and
+cached workspace metadata in localStorage. Conversation messages and the learner
+activity journal are stored centrally in `.local_data/learning_history.sqlite3`,
+scoped to the chat and document. The journal supports lesson history, assistant
+context, and Question History; protect and back up this file as learner data.
+Clearing a conversation removes its displayed messages while retaining the
+learning activity and course progress. Earlier interactions that were never
+recorded cannot be reconstructed.
+
+Uploaded files and generated downloads are retained in the configured server
+storage, with IndexedDB as a fallback for older browser-saved files. Use
+**Delete PDF** in the library to remove an uploaded original while keeping the
+course and generated resources.
 
 After the page finishes loading or a document finishes processing, a lightweight
 outline request saves only topic and chapter names for that chat. The Graph and
@@ -235,6 +247,8 @@ into each snapshot; it is kept separate from source relevance.
 
 - The CSV chunk store (`.chunk_store/`, override with `CHUNK_STORE_DIR`) is the temporary working store for uploaded PDF chunks and their embeddings during graph generation; cosine retrieval runs in Python. Atoms embed their own source snapshots, so the store is not needed at runtime. Cleanup is configurable (`archive`/`purge`), runs only after graph persistence succeeds, and never deletes data still referenced by an active graph.
 - PostgreSQL stores ordinary LMS data and saved chat files.
+- `.local_data/learning_history.sqlite3` stores conversation messages and the
+  learning activity journal for each chat and document.
 - Neo4j stores versioned knowledge graphs with topic, atom, and relationship records. Linear uploads publish atoms only. Knowledge-graph uploads publish the linear graph (atoms only) plus `CANDIDATE_PREREQUISITE_OF` candidates; after onboarding, the goal-relevant induced subgraph is drawn from those candidates. Topic and atom nodes carry `toc_order` so a published graph can be re-read in reading order.
 
 ## Setup

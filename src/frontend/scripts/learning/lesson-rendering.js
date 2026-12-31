@@ -919,12 +919,16 @@ function renderUnitCourse(atom, chapter, unit) {
           const indices = (unit.atom_ids || []).map(id => roadmap.atoms.findIndex(item => item.node_id === id));
           const lastIndex = Math.max(-1, ...indices);
           const next = lastIndex < 0 ? null : roadmap.atoms.slice(lastIndex + 1).find(item => item.status !== 'complete');
-          if (next && !next.locked) interaction.append(courseButton('Proceed to the next lesson', () => {
-            const chat = activeChat();
-            if (chat) chat.lessonMessageOffset = chat.messages?.length || 0;
-            selectAtom(next.node_id);
-            window.lmsShell?.setView?.('course');
-          }, true));
+          if (next && !next.locked) {
+            const button = courseButton('Proceed to the next lesson', () => {
+              const chat = activeChat();
+              if (chat) chat.lessonMessageOffset = chat.messages?.length || 0;
+              selectAtom(next.node_id);
+              window.lmsShell?.setView?.('course');
+            }, true);
+            button.classList.add('btn', 'chat-completion-action');
+            interaction.append(button);
+          }
         }
       }
     }

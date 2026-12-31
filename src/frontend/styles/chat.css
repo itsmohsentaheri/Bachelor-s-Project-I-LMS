@@ -127,7 +127,15 @@
 
 .agent-message p { margin: 0 0 0.65em; }
 .agent-message p:last-child { margin-bottom: 0; }
-.chat-next-lesson { margin-top: 12px; }
+.agent-message .chat-completion-action {
+  max-width: 100%;
+  min-height: 40px;
+  margin-block-start: 12px;
+  padding: 9px 16px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+}
 .agent-message pre { max-width: 100%; overflow-x: auto; white-space: pre; }
 .agent-message img { max-width: 100%; height: auto; }
 
