@@ -97,10 +97,16 @@
 }
 
 .resource-discovery-action { display: flex; justify-content: flex-end; }
-.resource-dialog { width: min(680px, calc(100% - 32px)); max-height: 85vh; overflow: auto; padding: 24px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); }
+.resource-dialog { position: fixed; inset: 0; margin: auto; width: min(680px, calc(100% - 32px)); max-height: 85vh; overflow: auto; padding: 24px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); }
 .resource-dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .resource-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .resource-dialog-header h2 { margin: 0; }
+.question-history-dialog, .atom-list-dialog { width: min(850px, calc(100% - 32px)); }
+.question-history-list { display: grid; gap: 12px; margin-top: 16px; }
+.question-history-item { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.question-history-item h3 { margin: 0 0 12px; font-size: var(--text-base); }
+.question-history-item p { margin: 8px 0 0; }
+.question-history-item .question-history-meta { color: var(--text-muted); font-size: var(--text-sm); }
 .course-files-dialog { width: min(420px, calc(100% - 24px)); }
 .course-files-dialog > .context-caption { margin-block-start: 8px; overflow-wrap: anywhere; }
 .course-files-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
@@ -327,7 +333,7 @@
   gap: 12px;
 }
 
-.atom-list-heading h3 { margin: 0; font-size: var(--text-md); font-weight: 650; }
+.atom-list-heading h2 { margin: 0; font-size: var(--text-md); font-weight: 650; }
 
 .atom-list-cards {
   display: grid;

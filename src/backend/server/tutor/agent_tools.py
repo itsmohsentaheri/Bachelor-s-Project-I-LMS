@@ -20,7 +20,7 @@ if str(_GRAPH_PACKAGE) not in sys.path:
 
 DEFAULT_ALLOWED_TOOLS = frozenset({
     "read_graph", "read_db", "read_chat_history", "read_teaching_history", "read_user_path", "read_roadmap_file", "read_log", "update_user_path",
-    "set_learning_scope",
+    "set_learning_scope", "start_unit_test",
 })
 
 

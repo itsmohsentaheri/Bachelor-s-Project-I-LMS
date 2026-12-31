@@ -8,6 +8,14 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "start_unit_test",
+            "description": "Start the currently selected unit test only when the learner explicitly asks to take it now. Do not use for questions about a test or future intentions.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_chat_history",
             "description": "Search or page through this course conversation, including older messages.",
             "parameters": {"type": "object", "properties": {

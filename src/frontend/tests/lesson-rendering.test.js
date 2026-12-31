@@ -4,6 +4,122 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createFrontendDom, renderMarkdown } = require('./helpers');
 
+test('question history displays answers, options and unanswered questions in Persian', () => {
+  const { window, document } = createFrontendDom();
+  window.eval(fs.readFileSync(path.join(__dirname, '../scripts/learning/question-history.js'), 'utf8'));
+  window.setUILanguage('fa');
+  const container = document.createElement('div');
+  window.renderQuestionHistory(container, [
+    { action: 'unit_submit', chapter: 'فصل اول', question: 'کدام گزینه؟', question_type: 'multiple_choice',
+      options: { A: 'اول', B: 'دوم' }, answer: 'A', correct_answer: 'B', feedback: 'توضیح' },
+    { action: 'interactive_start', question: 'چرا؟', answer: null, correct_answer: null },
+  ]);
+  const cards = container.querySelectorAll('article');
+  assert.match(cards[0].textContent, /پاسخ شما: A\. اول/);
+  assert.match(cards[0].textContent, /پاسخ درست: B\. دوم/);
+  assert.match(cards[0].textContent, /بازخورد: توضیح/);
+  assert.match(cards[1].textContent, /هنوز پاسخ داده نشده است/);
+  assert.match(cards[1].textContent, /پاسخ مورد انتظار: در دسترس نیست/);
+});
+
+test('question history opens in a dialog outside the course chat', async () => {
+  const { window, document } = createFrontendDom();
+  const page = new window.DOMParser().parseFromString(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), 'text/html');
+  const dialog = page.getElementById('question-history-dialog');
+  assert.equal(dialog.closest('#course-message-content, #agent-messages'), null);
+  document.body.append(document.importNode(dialog, true));
+  const popup = document.getElementById('question-history-dialog');
+  popup.showModal = () => { popup.open = true; };
+  Object.assign(window, { activeChat: () => ({ id: 'chat', documentId: 'doc' }),
+    fetch: async () => ({ ok: true, json: async () => ({ questions: [{ question: 'Why?', answer: 'Because' }] }) }) });
+  window.eval(fs.readFileSync(path.join(__dirname, '../scripts/learning/question-history.js'), 'utf8'));
+  await window.openQuestionHistory();
+  assert.equal(popup.open, true);
+  assert.match(popup.textContent, /Why\?/);
+});
+
+test('full list opens in a dialog without replacing the lesson and closes on selection', () => {
+  const { window, document } = createFrontendDom();
+  const page = new window.DOMParser().parseFromString(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), 'text/html');
+  const dialog = page.getElementById('atom-full-list-dialog');
+  assert.equal(dialog.closest('#course-message-content, #agent-messages'), null);
+  document.body.insertAdjacentHTML('beforeend', '<div id="atom-navigator"><strong id="atom-navigator-title"></strong><button id="full-atom-list">Full list</button><div id="atom-strip"></div></div><div id="agent-messages">Existing lesson</div>');
+  document.body.append(document.importNode(dialog, true));
+  const popup = document.getElementById('atom-full-list-dialog');
+  popup.showModal = () => { popup.open = true; };
+  popup.close = () => { popup.open = false; popup.dispatchEvent(new window.Event('close')); };
+  const chat = { documentId: 'doc' };
+  const atoms = [{ node_id: 'a1', title: 'First', status: 'not_started' }, { node_id: 'a2', title: 'Second', status: 'not_started' }];
+  Object.assign(window, { activeChat: () => chat, roadmap: { mode: 'linear', atoms }, selectedAtomId: 'a1', selectedUnitId: null,
+    atomNavigator: document.getElementById('atom-navigator'), atomStrip: document.getElementById('atom-strip'),
+    atomFullList: document.getElementById('atom-full-list'), showAtomList: false, courseBusy: false,
+    saveWorkspace: () => {}, renderRoadmap: () => {}, renderCourse: () => {}, errorNotification: () => {} });
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/learning/course-navigation.js'), 'utf8');
+  window.eval(source.slice(0, source.indexOf("document.getElementById('knowledge-yes')")));
+  window.renderAtomNavigator();
+  document.getElementById('full-atom-list').click();
+  assert.equal(popup.open, true);
+  assert.equal(document.getElementById('agent-messages').textContent, 'Existing lesson');
+  assert.equal(document.getElementById('atom-strip').hidden, false);
+  const cards = popup.querySelectorAll('.atom-list-card');
+  assert.equal(cards.length, 2);
+  cards[1].querySelector('.open-atom').click();
+  assert.equal(popup.open, false);
+  assert.equal(window.selectedAtomId, 'a2');
+  assert.equal(document.getElementById('agent-messages').textContent, 'Existing lesson');
+});
+
+test('chat starts the selected unit test through the existing course action', async () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<form id="agent-form"></form><textarea id="agent-input"></textarea><button id="agent-send"></button>');
+  const chat = { id: 'chat-12345', documentId: 'doc', title: 'Course', messages: [
+    { role: 'assistant', kind: 'course_lesson', content: 'درس'.repeat(100000), lesson: { content: 'درس'.repeat(100000) } },
+  ] };
+  const actions = [];
+  let sent;
+  let resolveAction;
+  const actionCalled = new Promise(resolve => { resolveAction = resolve; });
+  Object.assign(window, {
+    agentForm: document.getElementById('agent-form'), agentInput: document.getElementById('agent-input'),
+    agentSend: document.getElementById('agent-send'), activeChat: () => chat, activeChatId: chat.id,
+    selectedAtomId: 'a1', selectedUnitId: 'u1', roadmap: { atoms: [{ node_id: 'a1', unit_id: 'u1' }] },
+    pendingChats: new Set(), courseBusy: false, saveWorkspace: () => {}, renderChats: () => {},
+    renderAgentMessages: () => {}, loadAgentHistory: () => {}, errorNotification: () => {},
+    courseAction: async (action, args) => { actions.push([action, args.unit_id]); resolveAction(); },
+    fetch: async (url, options) => { sent = JSON.parse(options.body); return { ok: true, json: async () => ({ reply: 'Let’s start.', course_action: { action: 'unit_test', unit_id: 'u1', node_id: 'a1' } }) }; },
+  });
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/shell/app-events.js'), 'utf8');
+  window.eval(source.slice(source.indexOf("agentForm.addEventListener('submit'"), source.indexOf("agentInput.addEventListener('keydown'")));
+  window.agentInput.value = 'I understand; start the unit test.';
+  window.agentForm.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await actionCalled;
+  assert.deepEqual(actions, [['unit_test', 'u1']]);
+  assert.equal(chat.messages[2].content, 'Let’s start.');
+  assert.equal(sent.messages.length, 1);
+  assert.equal(sent.messages[0].content, 'I understand; start the unit test.');
+});
+
+test('large legacy history is imported in bounded batches without lesson payloads', async () => {
+  const { window } = createFrontendDom();
+  const original = Array.from({ length: 15 }, (_, index) => ({ role: 'user', content: `${index} ${'آ'.repeat(5997)}` }));
+  const chat = { id: 'chat-12345', documentId: 'doc', messages: [
+    { role: 'assistant', kind: 'course_lesson', content: 'درس'.repeat(100000), lesson: { content: 'درس'.repeat(100000) } }, ...original,
+  ] };
+  const requests = [];
+  Object.assign(window, { activeChatId: chat.id, pendingChats: new Set(), saveWorkspace: () => {}, renderChats: () => {}, renderAgentMessages: () => {}, errorNotification: () => {},
+    fetch: async (url, options) => {
+      assert.ok(Buffer.byteLength(options.body) < 128 * 1024);
+      const payload = JSON.parse(options.body); requests.push(payload);
+      return { ok: true, json: async () => ({ messages: payload.legacy_final ? original : [], importing: !payload.legacy_final }) };
+    } });
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('const agentHistoryLoads'), source.indexOf('function renderChats()')));
+  assert.equal(await window.loadAgentHistory(chat), true);
+  assert.ok(requests.length > 1);
+  assert.deepEqual(requests.flatMap(request => request.messages).map(message => message.content), original.map(message => message.content));
+  assert.equal(chat.messages.length, original.length);
+});
+
 test('course conversation opens immediately and preserves its draft', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content">Course setup</div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"></div><textarea>draft</textarea></section></div>');
@@ -15,6 +131,84 @@ test('course conversation opens immediately and preserves its draft', () => {
   window.lmsShell.getView = () => 'chat';
   window.syncLessonConversation();
   assert.equal(document.querySelector('#standalone-chat-slot textarea').value, 'draft');
+});
+
+test('unit introduction stays before the lesson and later chat when its indexed message is hidden', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"><div class="agent-message user" data-chat-message-index="0">Earlier exchange</div><div class="agent-message user" data-chat-message-index="2">Question</div><div class="agent-message assistant" data-chat-message-index="3">Answer</div></div>');
+  const messages = document.getElementById('agent-messages');
+  const introduction = document.createElement('div');
+  introduction.textContent = 'Unit introduction';
+  window.placeLessonMessage(messages, introduction, { lessonMessageOffset: 1 });
+  assert.deepEqual([...messages.children].map(message => message.textContent), ['Earlier exchange', 'Unit introduction', 'Question', 'Answer']);
+});
+
+test('sending chat preserves the introduction before the active lesson', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"><div class="agent-message assistant agent-lesson-message">Unit introduction</div><div class="agent-message assistant agent-course-followup"><div class="course-lesson-followup" data-unit-id="u1" data-lesson-mode="standard">Lesson</div></div></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
+  const chat = { id: 'chat', documentId: 'doc', lessonMessageOffset: 1, lessonContentPosition: { unitId: 'u1', offset: 1 }, messages: [
+    { role: 'user', content: 'Earlier exchange' },
+    { role: 'assistant', kind: 'course_lesson', unit_id: 'u1', lesson_mode: 'standard', lesson: {}, content: 'Lesson' },
+    { role: 'user', content: 'Explain this' },
+  ] };
+  Object.assign(window, { activeChat: () => chat, agentMessages: document.getElementById('agent-messages'),
+    agentDocument: document.getElementById('agent-document'), agentSend: document.getElementById('agent-send'),
+    pendingChats: new Set(), roadmap: { chapters: [] }, renderLearningStart: () => {} });
+  window.renderAgentMessages();
+  chat.messages.push({ role: 'assistant', content: 'Explanation' });
+  window.renderAgentMessages();
+  assert.deepEqual([...window.agentMessages.children].map(message => message.textContent.trim()),
+    ['Earlier exchange', 'Unit introduction', 'Lesson', 'Explain this', 'Explanation']);
+});
+
+test('continued interactive sections follow earlier exchanges in saved order', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"><div class="agent-message assistant agent-lesson-message">Introduction</div><div class="agent-message assistant agent-course-followup"><div class="course-lesson-followup" data-unit-id="u1" data-lesson-mode="interactive" data-session-id="s1" data-section-index="1">Second section</div></div></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
+  const chat = { id: 'chat', documentId: 'doc', lessonMessageOffset: 0, lessonContentPosition: { unitId: 'u1', offset: 0 }, messages: [
+    { role: 'assistant', kind: 'course_lesson', unit_id: 'u1', lesson_mode: 'interactive', session_id: 's1', section_index: 0, lesson: { content: 'First section' } },
+    { role: 'assistant', content: 'Question' },
+    { role: 'user', content: 'Answer' },
+    { role: 'assistant', kind: 'course_lesson', unit_id: 'u1', lesson_mode: 'interactive', session_id: 's1', section_index: 1, lesson: { content: 'Second section' } },
+    { role: 'user', content: 'Follow-up question' },
+  ] };
+  Object.assign(window, { activeChat: () => chat, agentMessages: document.getElementById('agent-messages'),
+    agentDocument: document.getElementById('agent-document'), agentSend: document.getElementById('agent-send'),
+    pendingChats: new Set(), renderLearningStart: () => {}, renderSavedCourseLesson: (element, message) => { element.textContent = message.lesson.content; } });
+  window.renderAgentMessages();
+  window.renderAgentMessages();
+  assert.deepEqual([...window.agentMessages.children].map(message => message.textContent.trim()),
+    ['Introduction', 'First section', 'Question', 'Answer', 'Second section', 'Follow-up question']);
+});
+
+test('continuing anchors a new section after existing messages only on success', async () => {
+  const { window } = createFrontendDom();
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/learning/course-api.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('async function courseAction('), source.indexOf('async function chapterAction(')));
+  const chat = { id: 'chat', documentId: 'doc', lessonContentPosition: { unitId: 'u1', offset: 0 }, messages: [{}, {}, {}] };
+  const session = { session_id: 's1', section_index: 0, section: { content: 'First section' } };
+  let fail = false;
+  Object.assign(window, { activeChat: () => chat, selectedAtomId: 'a1', roadmap: { chapters: [{ units: [{ unit_id: 'u1', interactive: session }] }] },
+    selectedTeachingLanguage: () => 'en', renderCourse: () => {}, saveWorkspace: () => {}, renderRoadmap: () => {}, errorNotification: () => {},
+    prepareInteractiveSubmission: async () => ({ action: 'interactive_continue', submission_id: 'submission' }),
+    interactivePendingKey: () => 'pending',
+    roadmapRequest: async () => {
+      assert.equal(chat.lessonContentPosition.offset, 0);
+      if (fail) throw new Error('Request failed');
+      return { chapters: [{ units: [{ unit_id: 'u1', interactive: { ...session, section_index: 1, section: { content: 'Second section' } } }] }] };
+    },
+    rememberRoadmap: (current, result) => { window.roadmap = result; },
+    loadAgentHistory: async () => { chat.messages.push({}); },
+  });
+  fail = true;
+  await window.courseAction('interactive_continue', { unit_id: 'u1' });
+  assert.equal(chat.lessonContentPosition.offset, 0);
+  fail = false;
+  await window.courseAction('interactive_continue', { unit_id: 'u1' });
+  assert.equal(chat.lessonContentPosition.offset, 3);
 });
 
 test('course content moves into the assistant message stream and returns when leaving', () => {
@@ -68,6 +262,68 @@ test('interactive questions appear after chat in separate messages and keep thei
   window.syncLessonConversation();
   assert.equal(document.querySelector('#agent-messages .agent-course-followup'), null);
   assert.match(document.getElementById('course-message-content').textContent, /What is an edge/);
+});
+
+test('submitted interactive exchange remains before feedback and the next question', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"><div class="agent-message assistant agent-lesson-message">Introduction</div><div class="agent-message assistant agent-course-followup"><div>Feedback</div></div><div class="agent-message assistant agent-course-followup"><div>Next question</div></div></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
+  const chat = { id: 'chat', documentId: 'doc', messages: [
+    { role: 'assistant', kind: 'interactive_question', content: 'Why is this true?' },
+    { role: 'user', kind: 'interactive_answer', content: 'Because of the evidence.' },
+  ] };
+  Object.assign(window, { activeChat: () => chat, agentMessages: document.getElementById('agent-messages'),
+    agentDocument: document.getElementById('agent-document'), agentSend: document.getElementById('agent-send'),
+    pendingChats: new Set(), roadmap: { chapters: [] }, renderLearningStart: () => {} });
+  window.renderAgentMessages();
+  window.renderAgentMessages();
+  assert.deepEqual([...window.agentMessages.children].map(message => message.textContent.trim()),
+    ['Introduction', 'Why is this true?', 'Because of the evidence.', 'Feedback', 'Next question']);
+});
+
+test('continue is attached to feedback and the feedback remains after advancing', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"></div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"></div></section></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
+  document.getElementById('course-message-content').append(document.getElementById('course-view'));
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
+  const atom = { node_id: 'a1', title: 'Graphs', status: 'not_started' };
+  const interactive = { language: 'en', status: 'ready_to_continue', session_id: 's1', section_index: 0, section_count: 2,
+    section: { title: 'First', content: 'First section', atom_ids: ['a1'] }, feedback: 'Correct!' };
+  const unit = { unit_id: 'u1', title: 'Graphs', status: 'not_started', teaching_depth: 'standard', estimated_minutes: 5, atom_ids: ['a1'], interactive };
+  const chapter = { index: 0, title: 'Chapter', units: [unit], quiz_required: false };
+  const chat = { id: 'chat', documentId: 'doc', lessonContentPosition: { unitId: 'u1', offset: 0 }, messages: [
+    { role: 'assistant', kind: 'interactive_question', content: 'Why?' },
+    { role: 'user', kind: 'interactive_answer', content: 'Because' },
+    { role: 'assistant', kind: 'interactive_feedback', unit_id: 'u1', session_id: 's1', section_index: 0, content: 'Correct!' },
+  ] };
+  let action;
+  Object.assign(window, { activeChat: () => chat, agentMessages: document.getElementById('agent-messages'),
+    agentDocument: document.getElementById('agent-document'), agentSend: document.getElementById('agent-send'), pendingChats: new Set(),
+    lmsShell: { getView: () => 'course' }, courseView: document.getElementById('course-view'),
+    roadmap: { atoms: [atom], chapters: [chapter], progress: {} }, selectedAtomId: 'a1', courseBusy: false, chapterResult: null,
+    pendingInteractiveSubmission: () => null, courseAction: value => { action = value; }, renderLearningStart: () => {},
+    courseButton: (label, callback) => { const button = document.createElement('button'); button.textContent = label; button.onclick = callback; return button; },
+    appendCourseActionError: () => {}, renderAtomTestHistory: () => {}, appendNextAtomButton: () => {},
+    renderCourseContent: () => { window.courseView.replaceChildren(); window.renderUnitCourse(atom, chapter, unit); } });
+  window.renderCourse();
+  const feedback = [...window.agentMessages.children].find(message => message.textContent.includes('Correct!'));
+  assert.equal((window.agentMessages.textContent.match(/Correct!/g) || []).length, 1);
+  feedback.querySelector('button').click();
+  assert.equal(action, 'interactive_continue');
+  Object.assign(interactive, { status: 'waiting_for_answer', section_index: 1, feedback: '', question: 'Next question?',
+    section: { title: 'Second', content: 'Second section', atom_ids: ['a1'] } });
+  chat.messages.push({ role: 'assistant', kind: 'course_lesson', unit_id: 'u1', lesson_mode: 'interactive', session_id: 's1', section_index: 1,
+    lesson: { teaching_language: 'en', sections: [interactive.section] } });
+  window.renderCourse();
+  window.renderCourse();
+  const messages = [...window.agentMessages.children];
+  const savedFeedback = messages.find(message => message.textContent.includes('Correct!'));
+  assert.ok(savedFeedback);
+  assert.equal(savedFeedback.querySelector('button'), null);
+  assert.equal((window.agentMessages.textContent.match(/Correct!/g) || []).length, 1);
+  assert.ok(messages.indexOf(savedFeedback) < messages.findIndex(message => message.textContent.includes('Second section')));
 });
 
 test('teaching adds a separate lesson message after the introduction', () => {

@@ -93,6 +93,51 @@ def test_conversation_is_central_scoped_and_migrates_only_once(workspace):
     assert learning_history.conversation('other-chat', document_id)[0]['content'] == 'Private'
 
 
+def test_legacy_conversation_import_batches_are_retryable_and_clear_is_final(workspace):
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    first = [{'role': 'user', 'content': 'First'}]
+    second = [{'role': 'assistant', 'content': 'Second'}]
+    assert learning_history.import_conversation_batch(chat_id, document_id, first, 0, False)
+    assert learning_history.import_conversation_batch(chat_id, document_id, first, 0, False)
+    assert not learning_history.import_conversation_batch(chat_id, document_id, second, 1, True)
+    assert [item['content'] for item in learning_history.conversation(chat_id, document_id)] == ['First', 'Second']
+    learning_history.clear_conversation(chat_id, document_id)
+    assert not learning_history.import_conversation_batch(chat_id, document_id, first, 0, False)
+    assert learning_history.conversation(chat_id, document_id) == []
+
+
+def test_question_history_includes_attempts_interactive_and_unanswered_without_leaking_answers(workspace):
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    question = {'question': 'Which?', 'type': 'multiple_choice', 'options': {'A': 'One', 'B': 'Two'}, 'answer': 'B'}
+    with learning_history._connect() as connection:
+        def add(action, request, context, result, chat=chat_id):
+            connection.execute("INSERT INTO learning_activity (chat_id, document_id, action, status, request, context, response) "
+                               "VALUES (?, ?, ?, 'completed', ?, ?, ?)",
+                               (chat, document_id, action, json.dumps(request), json.dumps(context), json.dumps({'result': result})))
+        add('unit_test', {'unit_id': 'u1'}, {}, {'chapters': [{'title': 'Chapter', 'units': [
+            {'unit_id': 'u1', 'assessment': {'id': 'test-1', 'questions': [question]}}]}]})
+        add('unit_submit', {'unit_id': 'u1', 'test_id': 'test-1'}, {'chapter': 'Chapter', 'question_answers': [
+            {'question': question, 'user_answer': 'A'}]}, {'result': {'review': [{'answer': 'B', 'correct': False, 'explanation': 'Two is right.'}]}})
+        add('unit_submit', {'unit_id': 'u1', 'test_id': 'test-2'}, {'question_answers': [
+            {'question': question, 'user_answer': 'B'}]}, {'result': {'review': [{'answer': 'B', 'correct': True}]}})
+        add('quiz_generate', {}, {}, {'quiz_id': 'pending-test', 'questions': [{'question': 'Pending?', 'options': {'A': 'Yes'}}]})
+        add('interactive_answer', {'unit_id': 'u1'}, {'question_answer': {'question': {
+            'question': 'Why?', 'expected_reasoning': 'Because.'}, 'user_answer': 'My reasoning'}}, {})
+        add('unit_submit', {}, {'question_answers': [{'question': {'question': 'Private'}, 'user_answer': 'Secret'}]}, {}, 'other-chat')
+    learning_history.append_message(chat_id, document_id, 'assistant-1', 'assistant', 'Can you explain?')
+    learning_history.append_message(chat_id, document_id, 'user-1', 'user', 'My explanation')
+    history = learning_history.question_history(chat_id, document_id)
+    attempts = [item for item in history if item['question'] == 'Which?']
+    assert len(attempts) == 2
+    assert {(item['answer'], item['correct_answer']) for item in attempts} == {('A', 'B'), ('B', 'B')}
+    pending = next(item for item in history if item['question'] == 'Pending?')
+    assert pending['answer'] is None and pending['correct_answer'] is None
+    interactive = next(item for item in history if item['question'] == 'Why?')
+    assert interactive['answer'] == 'My reasoning' and interactive['correct_answer'] == 'Because.'
+    assert next(item for item in history if item['question'] == 'Can you explain?')['answer'] == 'My explanation'
+    assert not any(item['question'] == 'Private' for item in history)
+
+
 def test_teaching_exchanges_are_searchable_by_the_assistant(workspace):
     _, base = workspace
     (base / 'course.json').write_text(json.dumps({'teaching_units': {'unit-1': {'interactive': {
@@ -107,6 +152,58 @@ def test_teaching_exchanges_are_searchable_by_the_assistant(workspace):
     assert results['activities'][0]['question']['question'] == 'Why are edges useful?'
     assert results['activities'][0]['assistant']['feedback'] == 'Correct'
     assert learning_history.search_teaching_conversation('other-chat', 'a' * 64)['activities'] == []
+
+
+def test_interactive_exchanges_remain_in_conversation_after_progress_and_retries(workspace):
+    _, base = workspace
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    state = {'teaching_units': {'unit-1': {'interactive': {'session_id': 'session-1',
+        'question': {'question': 'چرا؟', 'expected_reasoning': 'Private rubric'}}}}}
+    (base / 'course.json').write_text(json.dumps(state), encoding='utf-8')
+    request = {'chat_id': chat_id, 'document_id': document_id, 'action': 'interactive_answer',
+               'node_id': 'atom-1', 'unit_id': 'unit-1', 'session_id': 'session-1',
+               'submission_id': 'submission-1', 'answer': 'چون ارتباط دارد'}
+    for _ in range(2):
+        activity = learning_history.begin(request)
+        learning_history.finish(activity, request, {'chapters': []})
+    state['teaching_units']['unit-1']['interactive']['question'] = {'question': 'پرسش بعدی؟'}
+    (base / 'course.json').write_text(json.dumps(state), encoding='utf-8')
+    followup = {**request, 'action': 'interactive_clarify', 'submission_id': 'submission-2', 'answer': 'لطفاً توضیح بده'}
+    activity = learning_history.begin(followup)
+    learning_history.finish(activity, followup, {'chapters': []})
+    messages = learning_history.conversation(chat_id, document_id)
+    assert [(item['role'], item['content']) for item in messages] == [
+        ('assistant', 'چرا؟'), ('user', 'چون ارتباط دارد'),
+        ('assistant', 'پرسش بعدی؟'), ('user', 'لطفاً توضیح بده')]
+    assert [item['kind'] for item in messages] == ['interactive_question', 'interactive_answer'] * 2
+    assert 'Private rubric' not in json.dumps(messages)
+    assert learning_history.conversation('other-chat', document_id) == []
+    learning_history.clear_conversation(chat_id, document_id)
+    assert learning_history.conversation(chat_id, document_id) == []
+
+
+def test_interactive_feedback_remains_in_order_after_continuing(workspace):
+    _, base = workspace
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    (base / 'course.json').write_text(json.dumps({'teaching_units': {'u1': {'interactive': {
+        'session_id': 'session', 'question': {'question': 'Why?'}}}}}), encoding='utf-8')
+    request = {'chat_id': chat_id, 'document_id': document_id, 'action': 'interactive_answer',
+               'unit_id': 'u1', 'session_id': 'session', 'submission_id': 'answer-1', 'answer': 'Because'}
+    response = {'chapters': [{'units': [{'unit_id': 'u1', 'interactive': {
+        'session_id': 'session', 'section_index': 0, 'feedback': 'Correct!'}}]}]}
+    for _ in range(2):
+        activity = learning_history.begin(request)
+        learning_history.finish(activity, request, response)
+    request = {**request, 'action': 'interactive_continue', 'submission_id': 'continue-1'}
+    activity = learning_history.begin(request)
+    learning_history.finish(activity, request, {'chapters': [{'units': [{'unit_id': 'u1', 'interactive': {
+        'session_id': 'session', 'section_index': 1, 'section': {'title': 'Next', 'content': 'Next section'}}}]}]})
+    messages = learning_history.conversation(chat_id, document_id)
+    assert [message['kind'] for message in messages] == [
+        'interactive_question', 'interactive_answer', 'interactive_feedback', 'course_lesson']
+    assert messages[2]['content'] == 'Correct!'
+    assert messages[2]['session_id'] == 'session'
+    assert messages[2]['section_index'] == 0
 
 
 def test_progress_file_keeps_each_attempt_and_topic_scores(workspace):

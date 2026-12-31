@@ -72,6 +72,9 @@ agentForm.addEventListener('submit', async event => {
   const text = agentInput.value.trim();
   if (!text || !chat || !chat.documentId || pendingChats.has(chat.id) || agentSend.disabled) return;
   const documentId = chat.documentId;
+  const nodeId = selectedAtomId;
+  const unitId = roadmap?.atoms?.find(atom => atom.node_id === nodeId)?.unit_id || selectedUnitId;
+  const historyReady = loadAgentHistory(chat);
   pendingChats.add(chat.id);
   chat.messages ||= [];
   chat.messages.push({ role: 'user', content: text });
@@ -84,15 +87,25 @@ agentForm.addEventListener('submit', async event => {
   renderAgentMessages();
   agentSend.disabled = true;
   try {
+    if (await historyReady === false || chat.documentId !== documentId) throw new Error('Could not load conversation.');
     const response = await fetch('/api/agent/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat.id, document_id: documentId, messages: chat.messages, message_id: crypto.randomUUID(), language: window.uiLanguage || 'en',
-        node_id: selectedAtomId || undefined, unit_id: roadmap?.atoms?.find(atom => atom.node_id === selectedAtomId)?.unit_id || selectedUnitId || undefined })
+      body: JSON.stringify({ chat_id: chat.id, document_id: documentId, messages: [{ role: 'user', content: text }], message_id: crypto.randomUUID(), language: window.uiLanguage || 'en',
+        node_id: nodeId || undefined, unit_id: unitId || undefined })
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'The agent request failed.');
     if (chat.documentId !== documentId) return;
     chat.messages.push({ role: 'assistant', content: body.reply || 'The agent returned an empty response.' });
+    if (body.course_action?.action === 'unit_test' && body.course_action.unit_id === unitId &&
+        body.course_action.node_id === nodeId) {
+      if (activeChatId === chat.id && selectedAtomId === nodeId && !courseBusy) {
+        renderAgentMessages();
+        await courseAction('unit_test', { unit_id: unitId });
+      } else {
+        errorNotification(window.t('Select the unit again and ask to start its test.'));
+      }
+    }
     if (body.tools?.includes('set_learning_scope')) {
       const scoped = await roadmapRequest('roadmap', {}, chat);
       rememberRoadmap(chat, scoped);

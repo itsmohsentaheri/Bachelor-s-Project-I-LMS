@@ -82,6 +82,13 @@ test('chat form sends $ through HTTP and the Python agent to the model', async t
   assert.ok(Buffer.byteLength(system, 'utf8') < 16000);
   const saved = await runAgent({ action: 'chat_history', chat_id: 'chat-12345', document_id: 'a'.repeat(64) }, directory);
   assert.equal(saved.messages.length, 2);
+  const historyResponse = await fetch(origin + '/api/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'question_history', chat_id: 'chat-12345', document_id: 'a'.repeat(64) }) });
+  assert.equal(historyResponse.status, 200);
+  const history = await historyResponse.json();
+  assert.equal(history.questions[0].question, 'What is a graph?');
+  assert.equal(history.questions[0].answer, 'B');
+  assert.equal(history.questions[0].correct_answer, 'A');
   await runAgent({ chat_id: 'chat-12345', document_id: 'a'.repeat(64), node_id: 'atom-1',
     messages: [{ role: 'user', content: 'What about trees?' }] }, directory);
   const records = fs.readFileSync(path.join(directory, 'model-requests.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);

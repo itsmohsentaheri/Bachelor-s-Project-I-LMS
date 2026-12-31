@@ -15,6 +15,7 @@ function selectAtom(nodeId) {
     return;
   }
   if (roadmap?.atoms.find(item => item.node_id === nodeId)?.locked) return;
+  closeAtomFullList();
   selectedAtomId = nodeId;
   const atom = roadmap?.atoms.find(item => item.node_id === nodeId);
   selectedUnitId = atom?.unit_id || null;
@@ -88,21 +89,17 @@ function renderAtomNavigator() {
     && onboardingStatus !== 'complete' && onboardingStatus !== 'not_needed';
   const visible = Boolean((atoms.length && currentIndex >= 0) || onboardingNode);
   atomNavigator.hidden = !visible;
-  atomFullList.hidden = !visible || !showAtomList;
+  atomFullList.hidden = !visible;
+  if (!visible || !showAtomList) closeAtomFullList();
   if (!visible) return;
 
   const fullListButton = document.getElementById('full-atom-list');
-  fullListButton.textContent = showAtomList ? window.t('Back to atoms') : window.t('Full list');
-  fullListButton.hidden = showAtomList;
+  fullListButton.textContent = window.t('Full list');
+  fullListButton.hidden = false;
   atomStrip.replaceChildren();
   atomStrip.classList.toggle('with-onboarding', onboardingNode);
-  if (showAtomList) {
-    atomStrip.hidden = true;
-    renderAtomFullList(atoms);
-    return;
-  }
+  if (showAtomList) renderAtomFullList(atoms);
   atomStrip.hidden = false;
-  atomFullList.replaceChildren();
   document.getElementById('atom-navigator-title').textContent = onboardingNode
     ? window.t('Course progress · Onboarding') : window.t('Atom {index} of {count}', { index: currentIndex + 1, count: atoms.length });
   if (onboardingNode) {
@@ -157,9 +154,9 @@ function renderAtomNavigator() {
 function renderAtomFullList(atoms) {
   atomFullList.replaceChildren();
   const heading = document.createElement('div'); heading.className = 'atom-list-heading';
-  const title = document.createElement('h3'); title.textContent = window.t('All course atoms');
+  const title = document.createElement('h2'); title.id = 'atom-full-list-title'; title.textContent = window.t('All course atoms');
   const back = document.createElement('button'); back.type = 'button'; back.textContent = window.t('Back to current atom');
-  back.addEventListener('click', () => { showAtomList = false; renderCourse(); });
+  back.addEventListener('click', closeAtomFullList);
   heading.append(title, back); atomFullList.append(heading);
   const list = document.createElement('div'); list.className = 'atom-list-cards';
   atoms.forEach((atom, index) => {
@@ -210,7 +207,7 @@ function renderAtomFullList(atoms) {
     open.className = `open-atom${isComplete ? ' complete' : ''}`;
     open.textContent = atom.node_id === selectedAtomId ? window.t('Return to this atom') : window.t('Open this atom');
     open.disabled = courseBusy || atom.locked;
-    open.addEventListener('click', () => { showAtomList = false; selectAtom(atom.node_id); });
+    open.addEventListener('click', () => selectAtom(atom.node_id));
     const actions = document.createElement('div'); actions.className = 'atom-list-actions';
     actions.append(detailsButton, open);
     card.append(name, objective, actions, details); list.append(card);
@@ -218,9 +215,19 @@ function renderAtomFullList(atoms) {
   atomFullList.append(list);
 }
 
+function closeAtomFullList() {
+  showAtomList = false;
+  const dialog = document.getElementById('atom-full-list-dialog');
+  if (dialog?.open) dialog.close();
+}
+
+document.getElementById('atom-full-list-dialog').addEventListener('close', () => { showAtomList = false; });
 document.getElementById('full-atom-list').addEventListener('click', () => {
-  showAtomList = !showAtomList;
-  renderCourse();
+  const dialog = document.getElementById('atom-full-list-dialog');
+  showAtomList = true;
+  atomFullList.hidden = false;
+  renderAtomFullList(roadmap?.atoms || []);
+  if (!dialog.open) dialog.showModal();
 });
 
 document.getElementById('knowledge-yes').addEventListener('click', () => {

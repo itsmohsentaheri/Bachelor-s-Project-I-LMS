@@ -27,6 +27,9 @@ def _connect():
     connection.execute("""CREATE TABLE IF NOT EXISTS chat_conversation (
         chat_id TEXT NOT NULL, document_id TEXT NOT NULL,
         PRIMARY KEY (chat_id, document_id))""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS chat_legacy_import (
+        chat_id TEXT NOT NULL, document_id TEXT NOT NULL,
+        PRIMARY KEY (chat_id, document_id))""")
     connection.execute("""CREATE TABLE IF NOT EXISTS chat_message (
         id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL, document_id TEXT NOT NULL,
         message_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL,
@@ -37,6 +40,28 @@ def _connect():
         chat_id TEXT NOT NULL, document_id TEXT NOT NULL, activity_id INTEGER NOT NULL,
         PRIMARY KEY (chat_id, document_id))""")
     return connection
+
+
+def import_conversation_batch(chat_id, document_id, messages, offset, final):
+    if not isinstance(messages, list) or not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 or not isinstance(final, bool):
+        raise ValueError('Invalid conversation import batch.')
+    with _connect() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        created = connection.execute('INSERT OR IGNORE INTO chat_conversation VALUES (?, ?)', (chat_id, document_id)).rowcount
+        if created:
+            connection.execute('INSERT INTO chat_legacy_import VALUES (?, ?)', (chat_id, document_id))
+        importing = connection.execute('SELECT 1 FROM chat_legacy_import WHERE chat_id = ? AND document_id = ?',
+                                       (chat_id, document_id)).fetchone() is not None
+        if importing:
+            for index, message in enumerate(messages, offset):
+                if (isinstance(message, dict) and message.get('role') in ('user', 'assistant')
+                        and isinstance(message.get('content'), str) and message['content'].strip()):
+                    connection.execute('INSERT OR IGNORE INTO chat_message (chat_id, document_id, message_id, role, content) VALUES (?, ?, ?, ?, ?)',
+                                       (chat_id, document_id, f'legacy-{index}', message['role'], message['content'][:6000]))
+            if final:
+                connection.execute('DELETE FROM chat_legacy_import WHERE chat_id = ? AND document_id = ?', (chat_id, document_id))
+                importing = False
+    return importing
 
 
 def conversation(chat_id, document_id, legacy=None):
@@ -67,6 +92,11 @@ def conversation(chat_id, document_id, legacy=None):
                                      "WHERE chat_id = ? AND document_id = ? AND id > ? AND status = 'completed' "
                                      "AND action IN ('teach', 'teach_unit', 'interactive_start', 'interactive_continue') ORDER BY id",
                                      (chat_id, document_id, cutoff[0] if cutoff else 0)).fetchall()
+        interactive_exchanges = connection.execute(
+            "SELECT id, created_at, action, request, context, response FROM learning_activity "
+            "WHERE chat_id = ? AND document_id = ? AND id > ? AND status = 'completed' "
+            "AND action IN ('interactive_answer', 'interactive_clarify') ORDER BY id",
+            (chat_id, document_id, cutoff[0] if cutoff else 0)).fetchall()
     events = []
     combined_answers = set()
     for row_index, (role, content, message_id, node_id, unit_id, created_at) in enumerate(rows):
@@ -137,7 +167,37 @@ def conversation(chat_id, document_id, legacy=None):
         if interactive:
             message.update({'session_id': interactive.get('session_id'), 'section_index': interactive.get('section_index'),
                             'section_count': interactive.get('section_count')})
-        events.append((created_at, 0, activity_id, message))
+        events.append((created_at, 0, activity_id * 3, message))
+    seen_submissions = set()
+    for activity_id, created_at, action, raw_request, raw_context, raw_response in interactive_exchanges:
+        request = json.loads(raw_request)
+        submission_id = request.get('submission_id')
+        submission_key = (request.get('unit_id'), request.get('session_id'), submission_id)
+        if submission_id and submission_key in seen_submissions:
+            continue
+        if submission_id:
+            seen_submissions.add(submission_key)
+        exchange = json.loads(raw_context).get('question_answer') or {}
+        question = exchange.get('question') or {}
+        question_text = question.get('question') if isinstance(question, dict) else question
+        if isinstance(question_text, str) and question_text.strip():
+            events.append((created_at, 0, activity_id * 3,
+                           {'role': 'assistant', 'kind': 'interactive_question', 'content': question_text,
+                            'node_id': request.get('node_id'), 'unit_id': request.get('unit_id')}))
+        answer = exchange.get('user_answer')
+        if isinstance(answer, str) and answer.strip():
+            events.append((created_at, 0, activity_id * 3 + 1,
+                           {'role': 'user', 'kind': 'interactive_answer', 'content': answer,
+                            'node_id': request.get('node_id'), 'unit_id': request.get('unit_id')}))
+        result = json.loads(raw_response or '{}').get('result') or {}
+        interactive = next((unit.get('interactive') for chapter in result.get('chapters') or []
+                            for unit in chapter.get('units') or [] if unit.get('unit_id') == request.get('unit_id')), None) or {}
+        feedback = interactive.get('feedback')
+        if isinstance(feedback, str) and feedback.strip():
+            events.append((created_at, 0, activity_id * 3 + 2,
+                           {'role': 'assistant', 'kind': 'interactive_feedback', 'content': feedback,
+                            'node_id': request.get('node_id'), 'unit_id': request.get('unit_id'),
+                            'session_id': interactive.get('session_id'), 'section_index': interactive.get('section_index')}))
     events.sort(key=lambda event: event[:3])
     return [event[3] for event in events]
 
@@ -153,6 +213,7 @@ def clear_conversation(chat_id, document_id):
     with _connect() as connection:
         connection.execute('INSERT OR IGNORE INTO chat_conversation VALUES (?, ?)', (chat_id, document_id))
         connection.execute('DELETE FROM chat_message WHERE chat_id = ? AND document_id = ?', (chat_id, document_id))
+        connection.execute('DELETE FROM chat_legacy_import WHERE chat_id = ? AND document_id = ?', (chat_id, document_id))
         connection.execute('INSERT OR REPLACE INTO chat_history_cutoff VALUES (?, ?, COALESCE((SELECT MAX(id) FROM learning_activity WHERE chat_id = ? AND document_id = ?), 0))',
                            (chat_id, document_id, chat_id, document_id))
 
@@ -214,6 +275,147 @@ def search_teaching_conversation(chat_id, document_id, query='', offset=0, limit
                            'unit_id': request.get('unit_id'), 'user': request.get('answer') or request.get('message'),
                            'question': (context.get('interactive') or {}).get('question'), 'assistant': assistant})
     return {'activities': activities, 'next_offset': offset + limit if len(rows) > limit else None}
+
+
+def question_history(chat_id, document_id):
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT id, created_at, action, request, context, response FROM learning_activity "
+            "WHERE chat_id = ? AND document_id = ? AND status = 'completed' ORDER BY id",
+            (chat_id, document_id)).fetchall()
+        chat_rows = connection.execute(
+            "SELECT id, created_at, message_id, role, content FROM chat_message "
+            "WHERE chat_id = ? AND document_id = ? ORDER BY id", (chat_id, document_id)).fetchall()
+    entries = []
+    pending = {}
+    test_actions = {'quiz_generate', 'final_quiz_generate', 'atom_test', 'unit_test',
+                    'chapter_quiz', 'placement_start', 'placement_nodes_start'}
+    submission_actions = {'quiz_submit', 'final_quiz_submit', 'atom_submit', 'unit_submit',
+                          'chapter_submit', 'placement_submit', 'placement_nodes_submit'}
+    for activity_id, created, action, raw_request, raw_context, raw_response in rows:
+        request = json.loads(raw_request)
+        context = json.loads(raw_context)
+        response = (json.loads(raw_response or '{}').get('result') or {})
+        if not isinstance(response, dict):
+            continue
+        chapter_title = context.get('chapter') or request.get('chapter')
+        if action in test_actions:
+            test = None
+            if action in ('quiz_generate', 'final_quiz_generate'):
+                test = {'id': response.get('quiz_id'), 'questions': response.get('questions')}
+            elif action == 'atom_test':
+                atom = next((item for item in response.get('atoms') or [] if item.get('node_id') == request.get('node_id')), {})
+                test = atom.get('test')
+            else:
+                for chapter in response.get('chapters') or []:
+                    if action == 'unit_test':
+                        unit = next((item for item in chapter.get('units') or [] if item.get('unit_id') == request.get('unit_id')), {})
+                        test = unit.get('assessment')
+                        if test:
+                            chapter_title = chapter.get('title')
+                            break
+                    elif chapter.get('title') == chapter_title:
+                        test = (chapter.get('quiz') if action == 'chapter_quiz' else
+                                chapter.get('placement') if action == 'placement_start' else
+                                (chapter.get('node_placement') or {}).get('test'))
+                        break
+            if isinstance(test, dict) and test.get('id') and isinstance(test.get('questions'), list):
+                pending.setdefault(test['id'], [
+                    {'id': f'{activity_id}-{index}', 'created_at': created, 'action': action,
+                     'chapter': chapter_title, 'question': question.get('question'), 'question_type': question.get('type'),
+                     'options': question.get('options') or {}, 'answer': None, 'correct_answer': None}
+                    for index, question in enumerate(test['questions']) if isinstance(question, dict) and question.get('question')])
+        elif action in submission_actions:
+            test_id = request.get('test_id') or request.get('quiz_id')
+            if not test_id:
+                test_id = ((context.get('chapter_state') or {}).get('quiz') or {}).get('id') if action == 'chapter_submit' else None
+                if action == 'placement_submit':
+                    test_id = ((context.get('chapter_state') or {}).get('placement') or {}).get('id')
+                elif action == 'placement_nodes_submit':
+                    test_id = (((context.get('chapter_state') or {}).get('node_placement') or {}).get('test') or {}).get('id')
+            pending.pop(test_id, None)
+            result = response.get('result', response)
+            review = result.get('review') or [] if isinstance(result, dict) else []
+            for index, item in enumerate(context.get('question_answers') or []):
+                question = item.get('question') or {}
+                if not isinstance(question, dict) or not question.get('question'):
+                    continue
+                feedback = review[index] if index < len(review) and isinstance(review[index], dict) else {}
+                entries.append({'id': f'{activity_id}-{index}', 'created_at': created, 'action': action,
+                                'chapter': chapter_title, 'question': question['question'], 'question_type': question.get('type'),
+                                'options': question.get('options') or {}, 'answer': item.get('user_answer'),
+                                'correct_answer': feedback.get('answer') or question.get('expected_answer') or question.get('answer'),
+                                'correct': feedback.get('correct'), 'feedback': feedback.get('explanation') or feedback.get('feedback')})
+        elif action in ('interactive_answer', 'socratic_reply'):
+            item = context.get('question_answer') or {}
+            question = item.get('question') or {}
+            if action.startswith('interactive_'):
+                pending.pop(f"interactive:{request.get('session_id')}:{request.get('question_id')}", None)
+            else:
+                test = (context.get('atom') or {}).get('test') or {}
+                pending.pop(f"socratic:{test.get('id')}:{test.get('question_index', 0)}:{test.get('phase', 'question')}", None)
+            if isinstance(question, dict):
+                text = item.get('probe') if item.get('phase') == 'probe' else question.get('question')
+                expected = question.get('expected_reasoning') or question.get('expected_answer') or question.get('rubric')
+            else:
+                text, expected = question, None
+            if isinstance(text, str) and text.strip():
+                entries.append({'id': str(activity_id), 'created_at': created, 'action': action,
+                                'chapter': chapter_title, 'question': text, 'options': {},
+                                'answer': item.get('user_answer'), 'correct_answer': expected if isinstance(expected, str) else None})
+        if action in ('interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify'):
+            for chapter in response.get('chapters') or []:
+                unit = next((item for item in chapter.get('units') or [] if item.get('unit_id') == request.get('unit_id')), {})
+                session = unit.get('interactive') or {}
+                if session.get('status') == 'waiting_for_answer' and session.get('question') and session.get('question_id'):
+                    key = f"interactive:{session.get('session_id')}:{session['question_id']}"
+                    pending.setdefault(key, [{'id': str(activity_id), 'created_at': created, 'action': action,
+                                              'chapter': chapter.get('title'), 'question': session['question'],
+                                              'options': {}, 'answer': None, 'correct_answer': None}])
+                if unit:
+                    break
+        if action in ('socratic_test', 'socratic_reply'):
+            atom = next((item for item in response.get('atoms') or [] if item.get('node_id') == request.get('node_id')), {})
+            test = atom.get('test') or {}
+            phase = test.get('phase', 'question')
+            text = test.get('probe') if phase == 'probe' else test.get('question')
+            if test.get('mode') == 'socratic' and test.get('id') and text:
+                key = f"socratic:{test['id']}:{test.get('question_index', 0)}:{phase}"
+                pending.setdefault(key, [{'id': str(activity_id), 'created_at': created, 'action': 'socratic_reply',
+                                          'chapter': chapter_title, 'question': text, 'options': {},
+                                          'answer': None, 'correct_answer': None}])
+        if action in ('onboarding_start', 'onboarding_reply'):
+            if action == 'onboarding_reply' and request.get('message'):
+                previous = pending.pop('onboarding', None)
+                if previous:
+                    entry = dict(previous[0], id=str(activity_id), created_at=created, answer=request['message'])
+                    entries.append(entry)
+            onboarding = response.get('onboarding') or {}
+            messages = onboarding.get('messages') or []
+            last = messages[-1] if messages else {}
+            content = last.get('content') if isinstance(last, dict) else None
+            if isinstance(last, dict) and last.get('role') == 'assistant' and isinstance(content, str) and any(mark in content for mark in ('?', '؟')):
+                pending['onboarding'] = [{'id': str(activity_id), 'created_at': created, 'action': 'onboarding_reply',
+                                          'chapter': None, 'question': content, 'options': {},
+                                          'answer': None, 'correct_answer': None}]
+    chat_question = None
+    for message_id, created, source_id, role, content in chat_rows:
+        if source_id.startswith(('unit-question-', 'unit-answer-', 'unit-result-', 'chapter-result-')):
+            continue
+        if role == 'assistant':
+            if chat_question:
+                entries.append(chat_question)
+            chat_question = ({'id': f'chat-{message_id}', 'created_at': created, 'action': 'chat_question',
+                              'chapter': None, 'question': content, 'options': {}, 'answer': None,
+                              'correct_answer': None} if any(mark in content for mark in ('?', '؟')) else None)
+        elif role == 'user' and chat_question:
+            chat_question['answer'] = content
+            entries.append(chat_question)
+            chat_question = None
+    if chat_question:
+        entries.append(chat_question)
+    entries.extend(item for group in pending.values() for item in group)
+    return sorted(entries, key=lambda item: (item['created_at'], item['id']), reverse=True)
 
 
 def _read_json(path):

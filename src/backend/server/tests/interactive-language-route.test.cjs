@@ -81,7 +81,17 @@ for (const [source, language, expected] of [
     assert.equal(resumed.chapters[0].units[0].interactive.language, language);
     const nextSession = resumed.chapters[0].units[0].interactive;
     const nextIdentity = { session_id: nextSession.session_id, question_id: nextSession.question_id, revision: nextSession.revision, submission_id: 'submission-2' };
-    await context.roadmapRequest('interactive_clarify', { unit_id: unitId, answer: 'میشه توضیح بدید؟', ...nextIdentity });
+    const clarified = await context.roadmapRequest('interactive_clarify', { unit_id: unitId, answer: 'میشه توضیح بدید؟', ...nextIdentity });
+    const historyResponse = await fetch(origin + '/api/agent/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'chat_history', chat_id: 'chat-12345', document_id: 'a'.repeat(64) }) });
+    const history = await historyResponse.json();
+    const exchanges = history.messages.filter(message => message.kind?.startsWith('interactive_'));
+    assert.deepEqual(exchanges.map(message => [message.role, message.content]), [
+      ['assistant', session.question], ['user', 'گرادیان gradient'],
+      ['assistant', nextSession.feedback],
+      ['assistant', nextSession.question], ['user', 'میشه توضیح بدید؟'],
+      ['assistant', clarified.chapters[0].units[0].interactive.feedback],
+    ]);
     const prompts = fs.readFileSync(path.join(directory, 'prompts.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
     for (const entry of prompts.filter(row => /Interactive tutor prompt|Interactive diagnosis prompt|course teaching agent/.test(row.system))) {
       assert.ok(entry.system.includes(expected), entry.system);
@@ -123,7 +133,7 @@ test('lost response survives refresh, process restart and two tabs without dupli
       localStorage, crypto: { randomUUID }, navigator: { locks: { request: async (key, fn) => fn() } }, activeChat: () => chat, activeChatId: chat.id,
       roadmap, roadmapCache: new Map(), roadmapKey: () => 'course', selectedAtomId: 'a1', selectedUnitId: unitId,
       courseBusy: false, activeCourseAction: null, courseActionError: null, atomResult: null, atomAnswers: [],
-      renderCourse() {}, renderRoadmap() {}, errorNotification() {},
+      renderCourse() {}, renderRoadmap() {}, errorNotification() {}, async loadAgentHistory() {},
       fetch: async (url, options) => {
         const payload = JSON.parse(options.body); sent.push(payload);
         const response = await fetch(origin + url, options);

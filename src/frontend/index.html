@@ -253,6 +253,7 @@
                       <h2 id="course-title" data-i18n="Course">Course</h2>
                       <p id="course-context"></p>
                     </div>
+                    <div class="course-header-actions"><button class="btn" type="button" id="question-history-open" data-i18n="Question history">Question history</button></div>
                   </header>
 
                   <div id="course-progress-strip" class="course-progress-strip" hidden></div>
@@ -274,7 +275,6 @@
                     </div>
                   </section>
 
-                  <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms" data-i18n-aria-label="All course atoms"></section>
                   <div id="course-view" class="course-view" hidden></div>
                   </div>
                   <div id="course-chat-slot" hidden></div>
@@ -420,6 +420,17 @@
         </div>
       </div>
     </div>
+    <dialog id="atom-full-list-dialog" class="resource-dialog atom-list-dialog" aria-labelledby="atom-full-list-title">
+      <section id="atom-full-list" class="atom-full-list" aria-label="All course atoms" data-i18n-aria-label="All course atoms"></section>
+    </dialog>
+    <dialog id="question-history-dialog" class="resource-dialog question-history-dialog" aria-labelledby="question-history-title">
+      <div class="resource-dialog-header">
+        <h2 id="question-history-title" data-i18n="Question history">Question history</h2>
+        <form method="dialog"><button class="btn" type="submit" data-i18n="Close">Close</button></form>
+      </div>
+      <p class="context-caption" data-i18n="Review questions and answers from this course.">Review questions and answers from this course.</p>
+      <div id="question-history-content" class="question-history-list" aria-live="polite"></div>
+    </dialog>
     <dialog id="course-files-dialog" class="resource-dialog course-files-dialog" aria-labelledby="course-files-title">
       <div class="resource-dialog-header">
         <h2 id="course-files-title" data-i18n="Files">Files</h2>
@@ -456,6 +467,7 @@
     <script src="/scripts/graph/viewer.js?v=20261231-objectives"></script>
     <script src="/scripts/shell/app-events.js?v=20261227-course-files"></script>
     <script src="/scripts/learning/assessments.js?v=20261227-persian-parity"></script>
+    <script src="/scripts/learning/question-history.js"></script>
     <script src="/scripts/learning/course-navigation.js"></script>
     <script src="/scripts/library/uploads.js"></script>
     <script src="/scripts/library/files.js"></script>

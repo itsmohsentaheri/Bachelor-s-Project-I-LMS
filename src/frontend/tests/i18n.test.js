@@ -220,7 +220,7 @@ test('switching the full empty-state page to Persian leaves no English UI text',
     'scripts/core/i18n.js', 'scripts/core/workspace-state.js', 'scripts/learning/course-api.js',
     'vendor/marked.umd.js', 'vendor/katex/katex.min.js', 'vendor/purify.min.js',
     'scripts/learning/lesson-rendering.js', 'scripts/shell/app-events.js', 'scripts/learning/assessments.js',
-    'scripts/learning/course-navigation.js', 'scripts/library/uploads.js', 'scripts/library/files.js',
+    'scripts/learning/question-history.js', 'scripts/learning/course-navigation.js', 'scripts/library/uploads.js', 'scripts/library/files.js',
     'scripts/chat/conversations.js', 'scripts/shell/app-shell.js',
   ];
   let bundle = '';

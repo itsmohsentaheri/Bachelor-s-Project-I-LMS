@@ -411,11 +411,12 @@ async function courseAction(action, extra = {}) {
   try {
     const language = selectedTeachingLanguage();
     let payload = { node_id: nodeId, ...(language ? { language } : {}), ...extra };
-    let pendingKey, pending;
+    let pendingKey, pending, previousInteractive;
     if (['interactive_answer', 'interactive_clarify', 'interactive_continue'].includes(action)) {
       const session = (roadmap?.chapters || []).flatMap(chapter => chapter.units || [])
         .find(unit => unit.unit_id === extra.unit_id)?.interactive;
       if (!session?.session_id) throw new Error('Reload the lesson before continuing.');
+      previousInteractive = session;
       pending = await prepareInteractiveSubmission(chatId, documentId, extra.unit_id, session, action, extra.answer || '', extra.retry_pending);
       pendingKey = interactivePendingKey(chatId, documentId, extra.unit_id, session.session_id);
       action = pending.action;
@@ -427,11 +428,20 @@ async function courseAction(action, extra = {}) {
       if (current?.submission_id === pending.submission_id) localStorage.removeItem(pendingKey);
     }
     if (activeChat()?.id !== chatId || activeChat()?.documentId !== documentId) return;
+    if (action === 'interactive_continue') {
+      const next = (result.chapters || []).flatMap(chapter => chapter.units || [])
+        .find(unit => unit.unit_id === extra.unit_id)?.interactive;
+      if (next?.section && next.session_id === previousInteractive?.session_id && next.section_index !== previousInteractive.section_index) {
+        const chat = activeChat();
+        chat.lessonContentPosition = { unitId: extra.unit_id, offset: chat.messages?.length || 0 };
+        saveWorkspace();
+      }
+    }
     rememberRoadmap(activeChat(), result); atomResult = result.result || null; atomAnswers = [];
     if (action === 'unit_submit') {
       unitAnswers = []; unitAnswerTestId = null;
     }
-    if (['unit_submit', 'teach', 'teach_unit', 'interactive_start', 'interactive_continue'].includes(action)) await loadAgentHistory(activeChat());
+    if (['unit_submit', 'teach', 'teach_unit', 'interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify'].includes(action)) await loadAgentHistory(activeChat());
     renderRoadmap();
   } catch (error) { courseActionError = { action, nodeId, message: error.message }; errorNotification(error.message); }
   finally { courseBusy = false; activeCourseAction = null; renderCourse(); }

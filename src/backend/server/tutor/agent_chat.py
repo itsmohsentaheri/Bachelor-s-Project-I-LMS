@@ -42,7 +42,7 @@ def _main() -> None:
         set_teaching_language(request["language"])
     document_id = request.get("document_id")
     action = request.get('action')
-    graph_read = action in ('chat_history', 'clear_chat_history', 'outline', 'graph', 'graph_view', 'roadmap', 'discover_resources', 'add_graph_resource', 'skip_opening',
+    graph_read = action in ('chat_history', 'clear_chat_history', 'question_history', 'outline', 'graph', 'graph_view', 'roadmap', 'discover_resources', 'add_graph_resource', 'skip_opening',
                             'onboarding_start', 'onboarding_reply', 'onboarding_build', 'placement_start', 'placement_submit', 'placement_nodes_start', 'placement_nodes_submit')
     authorized = authorize_document(document_id, allow_graph_only=graph_read)
     os.environ["LMS_EVENT_DOCUMENT_ID"] = document_id
@@ -79,14 +79,23 @@ def _main() -> None:
 
 def _dispatch(request, authorized, document_id):
     action = request.get("action")
-    if action in ('chat_history', 'clear_chat_history'):
+    if action in ('chat_history', 'clear_chat_history', 'question_history'):
         chat_id = request.get('chat_id')
         if not isinstance(chat_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,80}', chat_id):
             raise ValueError('A valid chat id is required for the learning record.')
         from persistence import learning_history
+        if action == 'question_history':
+            print(json.dumps({'ok': True, 'questions': learning_history.question_history(chat_id, document_id)}, ensure_ascii=False))
+            return
         if action == 'clear_chat_history':
             learning_history.clear_conversation(chat_id, document_id)
             messages = []
+        elif request.get('legacy_import') is True:
+            importing = learning_history.import_conversation_batch(chat_id, document_id, request.get('messages'),
+                                                                     request.get('legacy_offset'), request.get('legacy_final'))
+            messages = [] if importing else learning_history.conversation(chat_id, document_id)
+            print(json.dumps({'ok': True, 'messages': messages, 'importing': importing}, ensure_ascii=False))
+            return
         else:
             messages = learning_history.conversation(chat_id, document_id, request.get('messages'))
         print(json.dumps({'ok': True, 'messages': messages}, ensure_ascii=False))
@@ -249,7 +258,9 @@ def _dispatch(request, authorized, document_id):
         "textbook), call read_graph, use its topic order to identify the last included atom, then "
         "call set_learning_scope with that atom ID and the learner's stated reason. Do not guess "
         "a cutoff from chapter titles when the graph order is available. Confirm how many atoms "
-        "were included and excluded."
+        "were included and excluded. When the learner explicitly asks to take the current unit test now, "
+        "call start_unit_test. Do not use it for questions about the test or tentative future plans. "
+        "The application will start the assessment after your reply; do not generate test questions yourself."
     )
     node_id = request.get("node_id")
     try:
@@ -322,6 +333,7 @@ def _dispatch(request, authorized, document_id):
     temperature = float(os.getenv("AGENT_TEMPERATURE", "0.2"))
     max_tokens = min(8192, max(256, int(os.getenv("AGENT_MAX_TOKENS", os.getenv("LLM_MAX_TOKENS", "4096")))))
     tool_trace = []
+    requested_action = None
     for _ in range(8):
         response = client.chat.completions.create(
             model=model,
@@ -337,13 +349,23 @@ def _dispatch(request, authorized, document_id):
             reply = message.content or ""
             learning_history.append_message(chat_id, document_id, message_id, 'assistant', reply,
                                             request.get('node_id'), request.get('unit_id'))
-            print(json.dumps({"ok": True, "reply": reply, "tools": tool_trace}, ensure_ascii=False))
+            print(json.dumps({"ok": True, "reply": reply, "tools": tool_trace,
+                              "course_action": requested_action}, ensure_ascii=False))
             return
         chat.append(message.model_dump(exclude_none=True))
         for call in calls:
             try:
                 arguments = json.loads(call.function.arguments or "{}")
-                result = dispatch_tool(call.function.name, arguments, document_id, chat_id)
+                if call.function.name == "start_unit_test":
+                    if "start_unit_test" not in enabled:
+                        raise PermissionError("The backend has not enabled this tool for the agent.")
+                    if arguments or not request.get("unit_id") or not request.get("node_id"):
+                        raise ValueError("Select a unit before starting its test.")
+                    requested_action = {"action": "unit_test", "unit_id": request["unit_id"],
+                                        "node_id": request["node_id"]}
+                    result = {"status": "requested", "message": "The application will start the test after your reply, subject to course rules."}
+                else:
+                    result = dispatch_tool(call.function.name, arguments, document_id, chat_id)
                 payload = {"ok": True, "data": result}
                 tool_trace.append(call.function.name)
             except PermissionError:

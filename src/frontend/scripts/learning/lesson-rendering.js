@@ -879,7 +879,13 @@ function renderUnitCourse(atom, chapter, unit) {
       renderRelatedResources(teaching, roadmap.atoms.filter(item => sectionIds.includes(item.node_id)));
       tutor.append(teaching);
     }
-    if (interactive.feedback) { const feedback = document.createElement('div'); feedback.className = 'course-chat-followup'; appendMarkdown(feedback, interactive.feedback); tutor.append(feedback); }
+    let feedback = null;
+    if (interactive.feedback) {
+      feedback = document.createElement('div'); feedback.className = 'course-chat-followup interactive-feedback';
+      feedback.dataset.unitId = unit.unit_id; feedback.dataset.sessionId = interactive.session_id || '';
+      feedback.dataset.sectionIndex = String(interactive.section_index); feedback.dataset.feedback = interactive.feedback;
+      appendMarkdown(feedback, interactive.feedback); tutor.append(feedback);
+    }
     if (interactive.hint) { const hint = document.createElement('div'); hint.className = 'course-chat-followup'; appendMarkdown(hint, interactive.hint); tutor.append(hint); }
     const interaction = document.createElement('div'); interaction.className = 'course-chat-followup';
     if (interactive.question && interactive.status === 'waiting_for_answer') {
@@ -904,7 +910,7 @@ function renderUnitCourse(atom, chapter, unit) {
       actions.append(courseButton('Ask for clarification', () => courseAction('interactive_clarify', { unit_id: unit.unit_id, answer: input.value })));
       interaction.append(actions);
     } else if (interactive.status === 'ready_to_continue') {
-      interaction.append(courseButton('Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
+      (feedback || interaction).append(courseButton('Continue', () => courseAction('interactive_continue', { unit_id: unit.unit_id }), true));
     } else if (interactive.status === 'completed') {
       const done = document.createElement('p'); done.textContent = window.t('Interactive lesson complete. You can continue to the next topic.'); interaction.append(done);
     }
@@ -1084,7 +1090,6 @@ function renderCourseContent() {
   }
   if (courseBusy) courseView.append(loadingState(activeCourseAction === 'socratic_reply' ? 'Your tutor is thinking…' : 'Working on your course…'));
   renderAtomNavigator();
-  if (showAtomList) { courseView.hidden = true; return; }
   courseView.hidden = false;
   const linear = roadmap.mode === 'linear';
   const onboardingState = roadmap.onboarding || {};
@@ -1261,7 +1266,8 @@ function restoreCourseFollowups(messages) {
 function placeLessonMessage(messages, lesson, chat) {
   if (!lesson) return;
   const offset = Number.isSafeInteger(chat?.lessonMessageOffset) ? Math.max(0, chat.lessonMessageOffset) : 0;
-  const next = messages.querySelector(`[data-chat-message-index="${offset}"]`);
+  const next = [...messages.querySelectorAll('[data-chat-message-index]')]
+    .find(message => Number(message.dataset.chatMessageIndex) >= offset);
   if (next) messages.insertBefore(lesson, next);
   else if (offset === 0) messages.prepend(lesson);
   else messages.append(lesson);

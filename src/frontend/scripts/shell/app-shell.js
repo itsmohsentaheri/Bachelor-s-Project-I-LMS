@@ -1141,6 +1141,7 @@ function shellBindEvents() {
     shellOpenLibrary();
   });
   bind('course-empty-library', shellOpenLibrary);
+  bind('question-history-open', () => { if (typeof openQuestionHistory === 'function') void openQuestionHistory(); });
   bind('quick-graph', shellOpenGraph);
   bind('settings-button', shellOpenSettings);
   bind('chat-open-course', () => {

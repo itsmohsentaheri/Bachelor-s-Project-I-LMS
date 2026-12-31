@@ -1,22 +1,55 @@
 ﻿function activeChat() { return chats.find(chat => chat.id === activeChatId) || null; }
 
-async function loadAgentHistory(chat) {
+const agentHistoryLoads = new Map();
+const agentHistorySynced = new Set();
+
+function loadAgentHistory(chat) {
   if (!chat?.documentId) return;
   const documentId = chat.documentId;
+  const key = `${chat.id}:${documentId}`;
+  if (agentHistoryLoads.has(key)) return agentHistoryLoads.get(key);
+  const load = loadAgentHistorySnapshot(chat, documentId).finally(() => agentHistoryLoads.delete(key));
+  agentHistoryLoads.set(key, load);
+  return load;
+}
+
+async function loadAgentHistorySnapshot(chat, documentId) {
   const snapshot = JSON.stringify(chat.messages || []);
+  const key = `${chat.id}:${documentId}`;
   try {
-    const response = await fetch('/api/agent/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'chat_history', chat_id: chat.id, document_id: documentId, messages: chat.messages || [] }),
-    });
-    const body = await response.json();
-    if (!response.ok || !Array.isArray(body.messages)) throw new Error(body.error || 'Could not load conversation.');
-    if (chat.documentId !== documentId || pendingChats.has(chat.id) || JSON.stringify(chat.messages || []) !== snapshot) return;
+    const legacy = (agentHistorySynced.has(key) ? [] : (chat.messages || [])).filter(message => message.kind !== 'course_lesson' &&
+      ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.trim())
+      .map(message => ({ role: message.role, content: message.content.slice(0, 6000) }));
+    let offset = 0, body;
+    do {
+      const batch = [];
+      let size = 0;
+      while (offset + batch.length < legacy.length) {
+        const message = legacy[offset + batch.length];
+        const bytes = new Blob([JSON.stringify(message)]).size + 1;
+        if (batch.length && size + bytes > 64000) break;
+        batch.push(message); size += bytes;
+      }
+      const response = await fetch('/api/agent/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'chat_history', chat_id: chat.id, document_id: documentId,
+          legacy_import: true, legacy_offset: offset, legacy_final: offset + batch.length === legacy.length, messages: batch }),
+      });
+      body = await response.json();
+      if (!response.ok || !Array.isArray(body.messages)) throw new Error(body.error || 'Could not load conversation.');
+      offset += batch.length;
+    } while (body.importing && offset < legacy.length);
+    if (body.importing) throw new Error('Could not finish importing conversation.');
+    agentHistorySynced.add(key);
+    if (chat.documentId !== documentId) return false;
+    if (pendingChats.has(chat.id) || JSON.stringify(chat.messages || []) !== snapshot) return true;
     chat.messages = body.messages;
     saveWorkspace();
     if (activeChatId === chat.id) { renderChats(); renderAgentMessages(); }
+    return true;
   } catch (error) {
     if (activeChatId === chat.id) errorNotification(window.t('Could not load conversation: {message}', { message: error.message }));
+    return false;
   }
 }
 
@@ -136,6 +169,20 @@ function renderAgentMessages() {
       }
     }
   }
+  const activeFeedback = new Map();
+  for (const bubble of courseFollowups) {
+    const item = bubble.firstElementChild;
+    if (!item?.classList.contains('interactive-feedback')) continue;
+    for (let index = (chat?.messages?.length || 0) - 1; index >= 0; index--) {
+      const message = chat.messages[index];
+      if (message.kind === 'interactive_feedback' && message.unit_id === item.dataset.unitId &&
+          message.session_id === item.dataset.sessionId && String(message.section_index) === item.dataset.sectionIndex &&
+          message.content === item.dataset.feedback) {
+        activeFeedback.set(item, index);
+        break;
+      }
+    }
+  }
   agentMessages.replaceChildren();
   if (!chat || !chat.messages?.length) {
     if (!lesson) {
@@ -146,7 +193,7 @@ function renderAgentMessages() {
     }
   } else {
     for (const [index, message] of chat.messages.entries()) {
-      if (index === activeLessonIndex) continue;
+      if (index === activeLessonIndex || [...activeFeedback.values()].includes(index)) continue;
       const bubble = document.createElement('div');
       bubble.className = `agent-message ${message.role}`;
       bubble.dataset.chatMessageIndex = index;
@@ -242,8 +289,10 @@ function renderAgentMessages() {
   for (const bubble of courseFollowups) {
     const item = bubble.firstElementChild;
     const position = chat?.lessonContentPosition;
-    const offset = position && position.unitId === item?.dataset.unitId ? position.offset : chat?.lessonMessageOffset;
-    const next = item?.classList.contains('course-lesson-followup') && Number.isSafeInteger(offset)
+    const offset = activeFeedback.has(item) ? activeFeedback.get(item)
+      : item === activeLesson && activeLessonIndex >= 0 ? activeLessonIndex
+      : position && position.unitId === item?.dataset.unitId ? position.offset : chat?.lessonMessageOffset;
+    const next = (item?.classList.contains('course-lesson-followup') || activeFeedback.has(item)) && Number.isSafeInteger(offset)
       ? [...agentMessages.querySelectorAll('[data-chat-message-index]')].find(message => Number(message.dataset.chatMessageIndex) >= Math.max(0, offset)) : null;
     if (next) agentMessages.insertBefore(bubble, next);
     else agentMessages.append(bubble);

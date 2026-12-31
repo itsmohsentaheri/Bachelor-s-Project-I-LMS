@@ -189,6 +189,33 @@ def test_context_survives_the_agent_tool_call_loop(saved_learning, monkeypatch, 
     assert sent[1][-1]['role'] == 'tool'
 
 
+@pytest.mark.parametrize('unit_id, expected', [('unit-1', True), (None, False)])
+def test_chat_unit_test_tool_uses_selected_unit(saved_learning, monkeypatch, capsys, unit_id, expected):
+    chat, document = saved_learning
+    requests = []
+    call = SimpleNamespace(id='test-call', function=SimpleNamespace(name='start_unit_test', arguments='{}'))
+    class ToolMessage:
+        tool_calls = [call]
+        def model_dump(self, **kwargs):
+            return {'role': 'assistant', 'tool_calls': [{'id': 'test-call', 'type': 'function',
+                    'function': {'name': 'start_unit_test', 'arguments': '{}'}}]}
+    class Completions:
+        def create(self, **kwargs):
+            requests.append(list(kwargs['messages']))
+            message = ToolMessage() if len(requests) == 1 else SimpleNamespace(tool_calls=[], content='Ready.')
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+    monkeypatch.setattr(agent_chat, '_client', lambda: (SimpleNamespace(chat=SimpleNamespace(completions=Completions())), 'test'))
+    monkeypatch.setattr(agent_chat, 'allowed_tools', lambda: ['start_unit_test'])
+    agent_chat._dispatch({'chat_id': chat, 'document_id': document, 'node_id': 'atom-1', 'unit_id': unit_id,
+                          'messages': [{'role': 'user', 'content': 'I am ready for the unit test'}]}, {'title': 'Course'}, document)
+    response = json.loads(capsys.readouterr().out)
+    if expected:
+        assert response['course_action'] == {'action': 'unit_test', 'unit_id': 'unit-1', 'node_id': 'atom-1'}
+    else:
+        assert response['course_action'] is None
+    assert json.loads(requests[1][-1]['content'])['ok'] is expected
+
+
 def test_relevant_older_assessment_is_retrieved(saved_learning):
     chat, document = saved_learning
     with learning_history._connect() as connection:

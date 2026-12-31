@@ -83,6 +83,10 @@ This existing write tool is also available by default. Use it only when the lear
 
 The event is limited to 500 characters. There can be up to 50 updates; each `node_id` must belong to the selected document's graph, scores must be integers from 0 to 100, and evidence is limited to 500 characters. The backend validates these values and writes the progress record atomically.
 
+### `start_unit_test`
+
+Requests the normal assessment for the currently selected unit when the learner explicitly asks to take it now. The application applies the same course eligibility checks and assessment flow as the unit test button.
+
 ### `set_learning_scope`
 
 Sets a personal cutoff for the current chat and document. When a learner limits the course (for example, to the first half of a textbook), first call `read_graph`, choose the last included atom in graph order, then provide its ID and the learner's stated reason:
