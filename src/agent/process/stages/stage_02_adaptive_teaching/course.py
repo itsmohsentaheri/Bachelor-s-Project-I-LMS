@@ -746,6 +746,7 @@ def _public(state: dict, graph: dict) -> dict:
                 "estimated_time_min": topic.get("estimated_time_min"),
                 "misconceptions": topic.get("misconceptions") or [],
                 "source_chunk_ids": topic.get("chunk_ids") or [],
+                "related_resources": topic.get("related_resources") or [],
                 "source_coverage": topic.get("source_coverage"),
                 "prerequisites": prerequisites.get(topic["node_id"], []),
                 "dependents": dependents.get(topic["node_id"], []),

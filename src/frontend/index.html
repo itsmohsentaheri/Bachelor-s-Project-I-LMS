@@ -257,7 +257,6 @@
                   </header>
 
                   <div id="course-progress-strip" class="course-progress-strip" hidden></div>
-                  <div class="resource-discovery-action"><button id="resource-discovery-open" class="btn" type="button" data-i18n="Explore related resources">Explore related resources</button></div>
                   <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications" data-i18n-aria-label="Course setup notifications"></ol>
 
                   <section id="learning-start" class="learning-start" hidden aria-labelledby="knowledge-question">
@@ -437,16 +436,6 @@
       <p id="learning-graph-caption" class="context-caption" aria-live="polite"></p>
       <div id="learning-graph-content" class="graph-content"></div>
     </dialog>
-    <dialog id="resource-discovery-dialog" class="resource-dialog" aria-labelledby="resource-discovery-title">
-      <div class="resource-dialog-header">
-        <h2 id="resource-discovery-title" data-i18n="Explore related resources">Explore related resources</h2>
-        <button id="resource-discovery-close" class="btn" type="button" data-i18n="Close">Close</button>
-      </div>
-      <p data-i18n="Discover books and articles related to your course, including ideas for further study.">Discover books and articles related to your course, including ideas for further study.</p>
-      <p class="resource-discovery-privacy" data-i18n="Course and topic titles are used to search public catalogs.">Course and topic titles are used to search public catalogs.</p>
-      <div id="resource-discovery-results" aria-live="polite"></div>
-      <button id="resource-discovery-retry" class="btn" type="button" data-i18n="Rework">Rework</button>
-    </dialog>
     <script src="/scripts/core/i18n.js?v=20261229-atom-reference"></script>
     <script src="/scripts/core/workspace-state.js"></script>
     <script src="/scripts/learning/course-api.js?v=20261227-home-progress"></script>
@@ -464,6 +453,5 @@
     <script src="/scripts/library/files.js"></script>
     <script src="/scripts/chat/conversations.js?v=20261227-persian-parity"></script>
     <script src="/scripts/shell/app-shell.js?v=20261227-persian-parity"></script>
-    <script src="/scripts/learning/resource-discovery.js?v=20261229-resource-cache"></script>
   </body>
 </html>

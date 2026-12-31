@@ -256,6 +256,8 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             "Set BACHELOR_PROJECT_DIR to the project folder."
         )
     sys.path.insert(0, str(package_src))
+    sys.path.insert(0, str(project_root / "src" / "agent"))
+    sys.path.insert(0, str(web_root))
 
     _preflight()
 
@@ -531,6 +533,9 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
             ).single()
             already_linear = latest is not None and latest["mode"] == "linear"
             if not already_linear:
+                from tutor.resource_discovery import enrich_atoms
+                _progress("Finding related resources", 96, "Searching public catalogs for each chapter.")
+                _timed_call("Finding related resources", enrich_atoms, unique_atoms)
                 version = _timed_call("Neo4j query for next graph version", neo4j_store.next_version, session)
                 node_rows, _ = freeze.build_node_rows(unique_atoms, version)
                 published = _timed_call(
@@ -621,6 +626,9 @@ def build_graph(pdf_path: Path, csv_path: Path, kind: str, course_name: str,
 
     if not stage_complete("neo4j_linear_graph"):
         unique_atoms, id_map = freeze.dedupe_atoms(atoms)
+        from tutor.resource_discovery import enrich_atoms
+        _progress("Finding related resources", 96, "Searching public catalogs for each chapter.")
+        _timed_call("Finding related resources", enrich_atoms, unique_atoms)
         with neo4j_store.open_session() as session:
             version = _timed_call("Neo4j query for next graph version", neo4j_store.next_version, session)
             node_rows, _ = freeze.build_node_rows(unique_atoms, version)

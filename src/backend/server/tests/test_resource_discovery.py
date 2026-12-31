@@ -12,6 +12,26 @@ sys.path.insert(0, str(ROOT / 'src' / 'agent' / 'gen_graph'))
 from tutor import resource_discovery
 
 
+def test_enrich_atoms_shares_chapter_results_and_handles_unavailable_search(monkeypatch):
+    calls = []
+    def discover(outline):
+        calls.append(outline)
+        if outline['course'] == 'Offline':
+            raise RuntimeError('offline')
+        return {'sources': [{'title': outline['course'], 'url': 'https://example.com/resource'}]}
+
+    monkeypatch.setattr(resource_discovery, 'discover', discover)
+    atoms = [{'temp_id': 'a', 'title': 'Variables', 'root': 'Algebra'},
+             {'temp_id': 'b', 'title': 'Equations', 'root': 'Algebra'},
+             {'temp_id': 'c', 'title': 'Unavailable', 'root': 'Offline'}]
+    assert resource_discovery.enrich_atoms(atoms) == atoms
+    assert atoms[0]['related_resources'][0]['title'] == 'Algebra'
+    assert atoms[1]['related_resources'] == atoms[0]['related_resources']
+    assert atoms[2]['related_resources'] == []
+    assert len(calls) == 2
+    assert {topic['title'] for topic in next(call for call in calls if call['course'] == 'Algebra')['topics']} == {'Variables', 'Equations'}
+
+
 def test_discovery_uses_real_results_and_persian_summary(monkeypatch):
     prompts = []
     def complete(system, user, limit):

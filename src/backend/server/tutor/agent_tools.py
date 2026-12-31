@@ -82,7 +82,7 @@ def _load_graph(document_id: str) -> dict[str, Any]:
             "  RETURN collect(CASE WHEN a IS NULL THEN null ELSE { "
             "    node_id: a.node_id, title: a.title, learning_objective: a.learning_objective, "
             "    topic: a.parent_topic, chunk_ids: a.source_ref, toc_order: a.toc_order, "
-            "    source_passages: a.source_passages, source_coverage: a.source_coverage, "
+            "    source_passages: a.source_passages, related_resources: a.related_resources, source_coverage: a.source_coverage, "
             "    source_relevance: a.source_relevance, rejected_source_chunk_ids: a.rejected_source_chunk_ids, "
             "    difficulty_weight: a.difficulty_weight, estimated_time_min: a.estimated_time_min, "
             "    type: a.type, misconceptions: a.misconceptions } END) AS topics "
@@ -109,6 +109,7 @@ def _load_graph(document_id: str) -> dict[str, Any]:
         topics = [dict(row) for row in graph["topics"] if row]
         for topic in topics:
             topic["source_passages"] = _json_field(topic.get("source_passages"), [])
+            topic["related_resources"] = _json_field(topic.get("related_resources"), [])
             topic["source_relevance"] = _json_field(topic.get("source_relevance"), {})
             topic["rejected_source_chunk_ids"] = list(topic.get("rejected_source_chunk_ids") or [])
         goal_edges = [dict(row) for row in graph["prerequisites"] if row]

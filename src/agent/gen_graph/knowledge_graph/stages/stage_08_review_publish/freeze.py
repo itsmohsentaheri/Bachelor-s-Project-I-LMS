@@ -161,6 +161,7 @@ def build_node_rows(atoms: list[dict], version: int = GRAPH_VERSION) -> tuple[li
             "estimated_time_min": a.get("estimated_time_min"),
             "source_ref": source_ref,
             "source_passages": json.dumps(passages, ensure_ascii=False),
+            "related_resources": json.dumps(a.get("related_resources") or [], ensure_ascii=False),
             "source_coverage": a.get("source_coverage"),
             "source_relevance": json.dumps(a.get("source_relevance") or {}, ensure_ascii=False),
             "rejected_source_chunk_ids": list(a.get("rejected_source_chunk_ids") or []),

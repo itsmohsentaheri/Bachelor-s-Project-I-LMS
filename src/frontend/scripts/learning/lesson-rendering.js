@@ -698,6 +698,27 @@ function renderSocraticTest(card, atom) {
   card.append(form);
 }
 
+function renderRelatedResources(container, atoms) {
+  const available = atoms.filter(atom => Array.isArray(atom.related_resources) && atom.related_resources.length);
+  if (!available.length) return;
+  const section = document.createElement('section');
+  const note = document.createElement('p');
+  note.textContent = window.t('Consult these additional resources for a better understanding of this topic:');
+  section.append(note);
+  for (const atom of available) {
+    const title = document.createElement('h4'); title.textContent = atom.title; section.append(title);
+    const list = document.createElement('ul');
+    for (const resource of atom.related_resources) {
+      if (!/^https?:\/\//i.test(resource.url || '')) continue;
+      const item = document.createElement('li');
+      const link = document.createElement('a'); link.href = resource.url; link.textContent = resource.title;
+      link.target = '_blank'; link.rel = 'noopener noreferrer'; item.append(link); list.append(item);
+    }
+    section.append(list);
+  }
+  container.append(section);
+}
+
 function renderUnitCourse(atom, chapter, unit) {
   const card = document.createElement('div'); card.className = 'course-card';
   const index = chapter.units.findIndex(item => item.unit_id === unit.unit_id);
@@ -752,7 +773,11 @@ function renderUnitCourse(atom, chapter, unit) {
     progress.textContent = `${window.t('Lesson progress')}: ${Math.min(interactive.section_index + 1, interactive.section_count)}/${interactive.section_count}`;
     setTextDirection(progress, progress.textContent);
     tutor.append(progress);
-    if (interactive.section) renderLesson(tutor, { teaching_language: interactive.language, sections: [interactive.section] });
+    if (interactive.section) {
+      renderLesson(tutor, { teaching_language: interactive.language, sections: [interactive.section] });
+      const sectionIds = interactive.section.atom_ids || [];
+      renderRelatedResources(tutor, roadmap.atoms.filter(item => sectionIds.includes(item.node_id)));
+    }
     if (interactive.question && interactive.status === 'waiting_for_answer') {
       const question = document.createElement('div'); question.className = 'interactive-question';
       appendMarkdown(question, interactive.question); tutor.append(question);
@@ -785,6 +810,7 @@ function renderUnitCourse(atom, chapter, unit) {
     card.append(tutor);
   } else {
     renderLesson(card, unit.lesson);
+    if (unit.lesson) renderRelatedResources(card, roadmap.atoms.filter(item => unit.atom_ids.includes(item.node_id)));
     card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: window.uiLanguage || 'en' }), true));
     appendCourseActionError(card, ['interactive_start']);
   }
@@ -1015,7 +1041,7 @@ function renderCourseContent() {
     const why = document.createElement('p'); why.className = 'quiz-origin';
     why.textContent = chapter.why; card.append(why);
   }
-  if (atom.lesson) renderLesson(card, atom.lesson);
+  if (atom.lesson) { renderLesson(card, atom.lesson); renderRelatedResources(card, [atom]); }
   const controls = document.createElement('div'); controls.className = 'course-controls';
   controls.append(courseButton(atom.lesson ? 'Rework · explain again' : 'Teach this atom', () => courseAction('teach'), true));
   if (chapter && roadmap.adaptive?.enabled && chapter.plan === null) {

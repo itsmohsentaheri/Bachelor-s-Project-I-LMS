@@ -11,7 +11,7 @@ const UI_THEME_STORAGE_KEY = 'lms-ui-theme';
 const PERSIAN_UI_STRINGS = {
   "Start with $ and a space to ask about your lessons, tests, and learning history.": "برای پرسش درباره درس‌ها، آزمون‌ها و سابقه یادگیری، پیام را با $ و یک فاصله شروع کنید.",
   "Start with $ to ask about your learning history, or use $3 to refer to atom 3.": "برای پرسش درباره سابقه یادگیری، پیام را با $ شروع کنید یا برای اشاره به اتم ۳ از $3 استفاده کنید.",
-  "Explore related resources": "منابع مرتبط را پیدا کنید",
+  "Consult these additional resources for a better understanding of this topic:": "برای درک بهتر این موضوع می‌توانید به منابع تکمیلی زیر مراجعه کنید:",
   "Discover books and articles related to your course, including ideas for further study.": "کتاب‌ها و مقاله‌های مرتبط با دوره و ایده‌هایی برای ادامه یادگیری را پیدا کنید.",
   "Course and topic titles are used to search public catalogs.": "عنوان دوره و موضوعات آن برای جست‌وجو در فهرست‌های عمومی استفاده می‌شوند.",
   "Search again": "جست‌وجوی دوباره",

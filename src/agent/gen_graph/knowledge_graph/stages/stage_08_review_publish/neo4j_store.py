@@ -479,6 +479,7 @@ def _store_graph_tx(tx, node_rows: list[dict], edge_rows: list[dict], version: i
             n.misconceptions = a.misconceptions,
             n.source_ref = a.source_ref,
             n.source_passages = a.source_passages,
+            n.related_resources = a.related_resources,
             n.source_coverage = a.source_coverage,
             n.source_relevance = a.source_relevance,
             n.rejected_source_chunk_ids = a.rejected_source_chunk_ids,

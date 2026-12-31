@@ -9,9 +9,33 @@ from html import unescape
 from pathlib import Path
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
+from concurrent.futures import ThreadPoolExecutor
 
 from process.stages.stage_01_placement.quiz import _complete, _json
 from process.stages.stage_02_adaptive_teaching.course_lock import course_lock
+
+
+def enrich_atoms(atoms):
+    """Share each chapter's catalog results with all of its atoms."""
+    chapters = {}
+    for atom in atoms:
+        chapters.setdefault(atom.get('root') or '', []).append(atom)
+
+    def lookup(chapter):
+        title, chapter_atoms = chapter
+        try:
+            result = discover({'course': title or chapter_atoms[0].get('title', ''), 'topics': [
+                {'node_id': atom.get('temp_id', ''), 'title': atom.get('title', '')}
+                for atom in chapter_atoms]})
+            return result['sources']
+        except Exception:
+            return []
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        for (_, chapter_atoms), resources in zip(chapters.items(), executor.map(lookup, chapters.items())):
+            for atom in chapter_atoms:
+                atom['related_resources'] = resources
+    return atoms
 
 
 def load_or_discover(document_id, chat_id, outline_loader, force=False):
