@@ -294,10 +294,10 @@ class AdaptiveCourseTest(unittest.TestCase):
                    "revision": 1, "submission_id": "continue-request"}
         completed = course.interactive_action(document, chat, unit_id, "continue", **request)
         self.assertEqual(completed["chapters"][0]["units"][0]["interactive"]["status"], "completed")
-        self.assertEqual(completed["chapters"][0]["units"][0]["status"], "in_progress")
-        self.assertEqual(completed["atoms"][0]["status"], "taught")
-        self.assertTrue(completed["atoms"][1]["locked"])
-        self.assertEqual(course.read(document, chat)["atoms"][0]["status"], "taught")
+        self.assertEqual(completed["chapters"][0]["units"][0]["status"], "complete")
+        self.assertEqual(completed["atoms"][0]["status"], "complete")
+        self.assertFalse(completed["atoms"][1]["locked"])
+        self.assertEqual(course.read(document, chat)["atoms"][0]["status"], "complete")
         retried = course.interactive_action(document, chat, unit_id, "continue", **request)
         self.assertEqual(retried["chapters"][0]["units"][0]["interactive"]["revision"], 2)
         legacy = course._state(document, chat, graph_one_chapter())
@@ -306,8 +306,8 @@ class AdaptiveCourseTest(unittest.TestCase):
         legacy["teaching_units"][unit_id]["status"] = "in_progress"
         course._save(document, chat, legacy)
         restored = course.read(document, chat)
-        self.assertEqual(restored["atoms"][0]["status"], "taught")
-        self.assertEqual(restored["chapters"][0]["units"][0]["status"], "in_progress")
+        self.assertEqual(restored["atoms"][0]["status"], "complete")
+        self.assertEqual(restored["chapters"][0]["units"][0]["status"], "complete")
 
     def test_failed_standard_test_keeps_next_unit_locked_until_retest_passes(self):
         self.env(graph_one_chapter(), make_complete())
@@ -330,7 +330,7 @@ class AdaptiveCourseTest(unittest.TestCase):
         self.assertFalse(passed["atoms"][1]["locked"])
         course.teach_unit(document, chat, second["unit_id"])
 
-    def test_interactive_chapter_still_requires_unit_and_chapter_tests(self):
+    def test_interactive_units_skip_unit_tests_but_require_chapter_test(self):
         base = make_complete()
         def complete(system, user, limit):
             if "Interactive tutor prompt" in system:
@@ -346,6 +346,10 @@ class AdaptiveCourseTest(unittest.TestCase):
             unit_id = unit["unit_id"]
             started = course.interactive_action(document, chat, unit_id, "start", "en")
             session = next(item for item in started["chapters"][0]["units"] if item["unit_id"] == unit_id)["interactive"]
+            with self.assertRaisesRegex(ValueError, "unavailable for interactive lessons"):
+                course.unit_test(document, chat, unit_id)
+            with self.assertRaisesRegex(ValueError, "unavailable for interactive lessons"):
+                course.unit_submit(document, chat, unit_id, "old-test", ["A"])
             request = {"session_id": session["session_id"], "question_id": session["question_id"],
                        "revision": session["revision"], "submission_id": "answer-request"}
             answered = course.interactive_action(document, chat, unit_id, "answer", answer="Because", **request)
@@ -353,9 +357,8 @@ class AdaptiveCourseTest(unittest.TestCase):
             request = {"session_id": ready["session_id"], "question_id": ready["question_id"],
                        "revision": ready["revision"], "submission_id": "continue-request"}
             roadmap = course.interactive_action(document, chat, unit_id, "continue", **request)
-            tested = course.unit_test(document, chat, unit_id)
-            test = next(item for item in tested["chapters"][0]["units"] if item["unit_id"] == unit_id)["assessment"]
-            roadmap = course.unit_submit(document, chat, unit_id, test["id"], ["A"] * len(test["questions"]))
+            with self.assertRaisesRegex(ValueError, "unavailable for interactive lessons"):
+                course.unit_test(document, chat, unit_id)
         self.assertTrue(roadmap["chapters"][0]["complete"])
         self.assertTrue(roadmap["chapters"][0]["quiz_required"])
         self.assertFalse(roadmap["chapters"][0]["quiz_complete"])
@@ -382,8 +385,8 @@ class AdaptiveCourseTest(unittest.TestCase):
         request = {"session_id": ready["session_id"], "question_id": ready["question_id"],
                    "revision": ready["revision"], "submission_id": "continue-request"}
         result = course.interactive_action(document, chat, unit["unit_id"], "continue", **request)
-        self.assertEqual([atom["status"] for atom in result["atoms"][:2]], ["taught", "taught"])
-        self.assertTrue(result["atoms"][2]["locked"])
+        self.assertEqual([atom["status"] for atom in result["atoms"][:2]], ["complete", "complete"])
+        self.assertFalse(result["atoms"][2]["locked"])
 
     def test_answer_and_continue_race_across_processes(self):
         import multiprocessing

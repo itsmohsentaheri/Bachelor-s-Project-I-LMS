@@ -540,6 +540,56 @@ test('passed test result keeps its next lesson action in the chat', () => {
   assert.equal(response.closest('fieldset').disabled, true);
 });
 
+test('interactive completion offers the next unit and stays in chat', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"><div class="agent-message assistant agent-lesson-message">Interactive lesson</div></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
+  const chat = { id: 'chat', documentId: 'doc', messages: [
+    { role: 'user', content: 'My answer' },
+    { role: 'assistant', kind: 'interactive_unit_result', passed: true, unit_id: 'u1', node_id: 'a1', session_id: 's1',
+      content: 'You completed the interactive lesson and passed this unit.' },
+  ] };
+  let selected;
+  Object.assign(window, { activeChat: () => chat, agentMessages: document.getElementById('agent-messages'),
+    agentDocument: document.getElementById('agent-document'), agentSend: document.getElementById('agent-send'), pendingChats: new Set(),
+    roadmap: { chapters: [{ units: [{ unit_id: 'u1', atom_ids: ['a1'] }, { unit_id: 'u2', atom_ids: ['a2'] }] }],
+      atoms: [{ node_id: 'a1', status: 'complete' }, { node_id: 'a2', status: 'not_started', locked: false }] },
+    selectAtom: id => { selected = id; document.querySelector('.agent-lesson-message').textContent = 'Next unit'; },
+    renderLearningStart: () => {}, lmsShell: { setView: () => {} } });
+  window.renderAgentMessages();
+  const result = document.querySelector('[data-chat-message-index="1"]');
+  assert.match(result.textContent, /passed this unit/);
+  result.querySelector('.chat-next-lesson').click();
+  assert.equal(selected, 'a2');
+  assert.equal(document.querySelector('#agent-messages').lastElementChild.textContent, 'Next unit');
+  window.renderAgentMessages();
+  assert.match(document.querySelector('[data-chat-message-index="1"]').textContent, /passed this unit/);
+});
+
+test('final interactive unit completion offers the chapter quiz', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button><div id="chapter-card"></div>');
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
+  window.eval(source.slice(source.indexOf('function renderAgentMessages()'), source.indexOf('function activateChat(')));
+  const chat = { id: 'chat', documentId: 'doc', messages: [
+    { role: 'assistant', kind: 'interactive_unit_result', passed: true, unit_id: 'u1', node_id: 'a1', content: 'Unit complete' },
+  ] };
+  const chapter = { index: 0, title: 'Graphs', complete: true, units: [{ unit_id: 'u1', atom_ids: ['a1'] }] };
+  let action;
+  Object.assign(window, { activeChat: () => chat, agentMessages: document.getElementById('agent-messages'),
+    agentDocument: document.getElementById('agent-document'), agentSend: document.getElementById('agent-send'), pendingChats: new Set(),
+    roadmap: { chapters: [chapter], atoms: [{ node_id: 'a1', status: 'complete' }] }, selectedAtomId: 'a1', courseBusy: false,
+    chapterResult: null, renderLearningStart: () => {}, lmsShell: { setView: () => {} },
+    chapterAction: (name, title) => { action = { name, title }; },
+    courseButton: (label, callback) => { const button = document.createElement('button'); button.textContent = label; button.onclick = callback; return button; } });
+  window.renderAgentMessages();
+  document.querySelector('.chat-chapter-quiz').click();
+  assert.deepEqual(action, { name: 'chapter_quiz', title: 'Graphs' });
+  window.appendChapterQuiz(document.getElementById('chapter-card'), chapter);
+  assert.equal(document.querySelector('#chapter-card button'), null);
+});
+
 test('chapter quiz action stays with the final passed unit result', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="agent-messages"></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button><div id="chapter-card"></div>');
@@ -667,7 +717,55 @@ test('completed interactive lesson does not require a standard test', () => {
   window.setUILanguage('en');
   window.renderUnitCourse(atom, chapter, unit);
   assert.match(document.querySelector('.course-lesson').textContent, /You can continue to the next topic/);
-  assert.ok(![...document.querySelectorAll('button')].some(button => /standard test/i.test(button.textContent)));
+  assert.doesNotMatch(document.getElementById('course-view').textContent, /Unit test|Start unit test/);
+});
+
+test('completed interactive sessions without recorded history can still advance', () => {
+  const { window, document } = createFrontendDom();
+  const atom = { node_id: 'a1', title: 'First', status: 'complete' };
+  const unit = { unit_id: 'u1', title: 'Unit', status: 'complete', teaching_depth: 'standard', estimated_minutes: 8,
+    atom_ids: ['a1'], interactive: { status: 'completed', language: 'en', session_id: 'session', section_index: 0, section_count: 1 } };
+  const chapter = { index: 0, title: 'Chapter', units: [unit], quiz_required: false };
+  const chat = { messages: [{ role: 'user', content: 'Earlier' }] };
+  let selected;
+  Object.assign(window, { activeChat: () => chat, courseView: document.getElementById('course-view'),
+    roadmap: { atoms: [atom, { node_id: 'a2', status: 'not_started', locked: false }], progress: {} },
+    selectedAtomId: 'a1', courseBusy: false, chapterResult: null, selectAtom: id => { selected = id; },
+    courseButton: (label, action) => { const button = document.createElement('button'); button.textContent = label; button.onclick = action; return button; },
+    pendingInteractiveSubmission: () => null, appendCourseActionError: () => {}, renderAtomTestHistory: () => {}, appendNextAtomButton: () => {} });
+  window.renderUnitCourse(atom, chapter, unit);
+  [...document.querySelectorAll('button')].find(button => button.textContent === 'Proceed to the next lesson').click();
+  assert.equal(selected, 'a2');
+  assert.equal(chat.lessonMessageOffset, 1);
+  chat.messages.push({ kind: 'interactive_unit_result', unit_id: 'u1', session_id: 'session' });
+  window.courseView.replaceChildren();
+  window.renderUnitCourse(atom, chapter, unit);
+  assert.doesNotMatch(window.courseView.textContent, /Interactive lesson complete/);
+});
+
+test('interactive units hide unit tests in current and previously saved lessons', () => {
+  const { window, document } = createFrontendDom();
+  const atom = { node_id: 'a1', title: 'Graphs', status: 'taught' };
+  const lesson = { teaching_language: 'en', sections: [{ title: 'Edges', content: 'Edges connect nodes.', atom_ids: ['a1'] }] };
+  const unit = { unit_id: 'u1', title: 'Graphs', status: 'in_progress', teaching_depth: 'standard', estimated_minutes: 5,
+    atom_ids: ['a1'], lesson, assessment: { id: 'old-test', questions: [{ question: 'Old question?' }] },
+    interactive: { status: 'waiting_for_answer', language: 'en', session_id: 'session', section_index: 0, section_count: 1,
+      section: lesson.sections[0], question: 'Interactive question?' } };
+  const chapter = { index: 0, title: 'Chapter', units: [unit], quiz_required: false };
+  Object.assign(window, { courseView: document.getElementById('course-view'), roadmap: { atoms: [atom], chapters: [chapter], progress: {} },
+    selectedAtomId: 'a1', courseBusy: false, chapterResult: null,
+    courseButton: label => { const button = document.createElement('button'); button.textContent = label; return button; },
+    pendingInteractiveSubmission: () => null, appendCourseActionError: () => {}, renderAtomTestHistory: () => {}, appendNextAtomButton: () => {} });
+  window.renderUnitCourse(atom, chapter, unit);
+  assert.doesNotMatch(window.courseView.textContent, /Unit test|Old question/);
+  const saved = document.createElement('div');
+  window.renderSavedCourseLesson(saved, { lesson, atoms: [atom], unit_id: 'u1', node_id: 'a1', lesson_mode: 'standard', lesson_scope: 'unit' });
+  assert.doesNotMatch(saved.textContent, /Unit test|Start unit test/);
+  unit.interactive.status = 'completed';
+  const savedInteractive = document.createElement('div');
+  window.renderSavedCourseLesson(savedInteractive, { lesson, atoms: [atom], unit_id: 'u1', node_id: 'a1', lesson_mode: 'interactive',
+    lesson_scope: 'unit', session_id: 'session', section_index: 0, section_count: 1 });
+  assert.doesNotMatch(savedInteractive.textContent, /Unit test|Start unit test/);
 });
 
 test('a new unit introduces its objective and offers both teaching modes', () => {

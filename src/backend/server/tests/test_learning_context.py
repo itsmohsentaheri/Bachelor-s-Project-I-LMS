@@ -189,9 +189,14 @@ def test_context_survives_the_agent_tool_call_loop(saved_learning, monkeypatch, 
     assert sent[1][-1]['role'] == 'tool'
 
 
-@pytest.mark.parametrize('unit_id, expected', [('unit-1', True), (None, False)])
-def test_chat_unit_test_tool_uses_selected_unit(saved_learning, monkeypatch, capsys, unit_id, expected):
+@pytest.mark.parametrize('unit_id, interactive, expected', [('unit-1', False, True), (None, False, False), ('unit-1', True, False)])
+def test_chat_unit_test_tool_uses_selected_unit(saved_learning, monkeypatch, capsys, unit_id, interactive, expected):
     chat, document = saved_learning
+    if interactive:
+        base = learning_history._directory() / '.agent_chats' / chat / 'documents' / document
+        state = json.loads((base / 'course.json').read_text(encoding='utf-8'))
+        state['teaching_units']['unit-1']['interactive'] = {'status': 'waiting_for_answer'}
+        (base / 'course.json').write_text(json.dumps(state), encoding='utf-8')
     requests = []
     call = SimpleNamespace(id='test-call', function=SimpleNamespace(name='start_unit_test', arguments='{}'))
     class ToolMessage:
@@ -214,6 +219,8 @@ def test_chat_unit_test_tool_uses_selected_unit(saved_learning, monkeypatch, cap
     else:
         assert response['course_action'] is None
     assert json.loads(requests[1][-1]['content'])['ok'] is expected
+    if interactive:
+        assert 'unavailable for interactive lessons' in json.loads(requests[1][-1]['content'])['error']
 
 
 def test_relevant_older_assessment_is_retrieved(saved_learning):

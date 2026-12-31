@@ -125,6 +125,7 @@ def conversation(chat_id, document_id, legacy=None):
                             'chapter_title': activities.get(int(chapter_match.group(1)), {}).get('chapter')})
         events.append((created_at, 1, row_index, message))
     seen_sections = set()
+    completed_sessions = set()
     for activity_id, created_at, action, raw_request, raw_context, raw_response in lessons:
         request = json.loads(raw_request)
         result = json.loads(raw_response or '{}').get('result') or {}
@@ -140,6 +141,16 @@ def conversation(chat_id, document_id, legacy=None):
             continue
         interactive = unit.get('interactive') if action.startswith('interactive_') else None
         if interactive:
+            completion_key = (unit['unit_id'], interactive.get('session_id'))
+            if action == 'interactive_continue' and interactive.get('status') == 'completed' and completion_key not in completed_sessions:
+                completed_sessions.add(completion_key)
+                content = ('درس تعاملی را با موفقیت به پایان رساندید و این واحد را گذراندید.'
+                           if interactive.get('language') == 'fa' else
+                           'You completed the interactive lesson and passed this unit.')
+                events.append((created_at, 0, activity_id * 3 + 1,
+                               {'role': 'assistant', 'kind': 'interactive_unit_result', 'passed': True, 'content': content,
+                                'unit_id': unit['unit_id'], 'node_id': request.get('node_id') or (unit.get('atom_ids') or [None])[0],
+                                'session_id': interactive.get('session_id')}))
             section = interactive.get('section')
             key = (unit['unit_id'], interactive.get('session_id'), interactive.get('section_index'))
             previous = json.loads(raw_context).get('interactive') or {}

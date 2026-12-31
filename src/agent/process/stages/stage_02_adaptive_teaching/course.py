@@ -332,8 +332,10 @@ def _state(document_id: str, chat_id: str, graph: dict) -> dict:
             unit_state = state["teaching_units"].get(unit["unit_id"], {})
             session = unit_state.get("interactive") or {}
             lesson = unit_state.get(session.get("lesson_key", "lesson")) or {}
-            if session.get("status") == "completed" and lesson.get("validated") and any(
-                state["atoms"].get(node_id, {}).get("status") not in ("taught", "testing", "complete") for node_id in unit.get("atom_ids", [])
+            if session.get("status") == "completed" and lesson.get("validated") and (
+                unit_state.get("status") != "complete" or any(
+                    state["atoms"].get(node_id, {}).get("status") != "complete" for node_id in unit.get("atom_ids", [])
+                )
             ):
                 _complete_interactive_unit(state, unit)
                 migrated_interactive = True
@@ -531,7 +533,10 @@ def _complete_interactive_unit(state: dict, unit: dict) -> None:
     for node_id in unit.get("atom_ids") or []:
         item = state["atoms"].get(node_id)
         if item is not None and item.get("status") != "complete":
-            item.update({"status": "taught", "completion_source": "interactive", "test": None})
+            item.update({"status": "complete", "completion_source": "interactive", "test": None})
+    unit_state = (state.get("teaching_units") or {}).get(unit.get("unit_id"))
+    if unit_state is not None:
+        unit_state["status"] = "complete"
     _recompute_unit_status(state, unit)
 
 
@@ -2006,7 +2011,9 @@ def unit_test(document_id: str, chat_id: str, unit_id: str) -> dict:
     with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         chapter, unit, unit_state = _assessment_unit(state, graph, unit_id)
-        if not unit_state.get("lesson") and (unit_state.get("interactive") or {}).get("status") != "completed":
+        if unit_state.get("interactive"):
+            raise ValueError("Unit tests are unavailable for interactive lessons. Continue the interactive lesson instead.")
+        if not unit_state.get("lesson"):
             raise ValueError("Study the unit before taking its test.")
         if not unit_state.get("assessment"):
             questions = []
@@ -2029,6 +2036,8 @@ def unit_submit(document_id: str, chat_id: str, unit_id: str, test_id: str, answ
     with course_lock(_path(document_id, chat_id)):
         state = _state(document_id, chat_id, graph)
         chapter, unit, unit_state = _assessment_unit(state, graph, unit_id)
+        if unit_state.get("interactive"):
+            raise ValueError("Unit tests are unavailable for interactive lessons. Continue the interactive lesson instead.")
         assessment = unit_state.get("assessment") or {}
         if not assessment or assessment.get("id") != test_id:
             raise ValueError("This unit test is no longer active.")

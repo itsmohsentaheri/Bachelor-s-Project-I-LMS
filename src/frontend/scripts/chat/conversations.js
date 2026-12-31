@@ -219,7 +219,7 @@ function renderAgentMessages() {
       } else if (message.role === 'assistant') appendMarkdown(content, message.content);
       else { content.textContent = message.content; setTextDirection(content, message.content); }
       if (message.kind !== 'unit_test_question' || !message.question) bubble.append(content);
-      if (message.kind === 'unit_test_result' && message.passed) {
+      if (['unit_test_result', 'interactive_unit_result'].includes(message.kind) && message.passed) {
         const chapter = (roadmap?.chapters || []).find(item => item.complete && !item.quiz_complete &&
           item.quiz_required !== false && chapterQuizResultIndex(chat, item) === index);
         if (!chapter?.quiz) {

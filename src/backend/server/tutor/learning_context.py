@@ -50,6 +50,12 @@ def _bounded(value, limit):
     return {"omitted": "Saved data exceeds the context limit."}
 
 
+def is_interactive_unit(chat_id: str, document_id: str, unit_id: str) -> bool:
+    base = learning_history._directory() / ".agent_chats" / chat_id / "documents" / document_id
+    state = _read(base / "course.json")
+    return bool((state.get("teaching_units", {}).get(unit_id) or {}).get("interactive"))
+
+
 def build(chat_id: str, document_id: str, question: str, node_id: str = "", unit_id: str = "") -> dict:
     root = learning_history._directory()
     base = root / ".agent_chats" / chat_id / "documents" / document_id

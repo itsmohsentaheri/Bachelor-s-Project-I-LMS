@@ -206,6 +206,31 @@ def test_interactive_feedback_remains_in_order_after_continuing(workspace):
     assert messages[2]['section_index'] == 0
 
 
+@pytest.mark.parametrize('language, text', [('en', 'passed this unit'), ('fa', 'این واحد را گذراندید')])
+def test_interactive_completion_remains_in_conversation_without_retry_duplicates(workspace, language, text):
+    _, base = workspace
+    chat_id, document_id = 'chat-12345', 'a' * 64
+    session = {'session_id': 'session', 'section_index': 0, 'status': 'ready_to_continue', 'language': language,
+               'section': {'title': 'Section', 'content': 'Explanation', 'atom_ids': ['a1']}}
+    (base / 'course.json').write_text(json.dumps({'teaching_units': {'u1': {'interactive': session}}}), encoding='utf-8')
+    request = {'chat_id': chat_id, 'document_id': document_id, 'action': 'interactive_continue',
+               'unit_id': 'u1', 'session_id': 'session', 'submission_id': 'continue-1'}
+    response = {'chapters': [{'title': 'Chapter', 'units': [{'unit_id': 'u1', 'atom_ids': ['a1'],
+                 'status': 'complete', 'interactive': {**session, 'status': 'completed'}}]}]}
+    for _ in range(2):
+        activity = learning_history.begin(request)
+        learning_history.finish(activity, request, response)
+    messages = learning_history.conversation(chat_id, document_id)
+    assert len(messages) == 1
+    assert messages[0]['kind'] == 'interactive_unit_result'
+    assert messages[0]['passed'] is True
+    assert messages[0]['node_id'] == 'a1'
+    assert text in messages[0]['content']
+    assert learning_history.conversation(chat_id, document_id) == messages
+    learning_history.clear_conversation(chat_id, document_id)
+    assert learning_history.conversation(chat_id, document_id) == []
+
+
 def test_progress_file_keeps_each_attempt_and_topic_scores(workspace):
     _, base = workspace
     question = {"question": "What is a graph?", "topic": "Graphs", "node_id": "atom-1"}

@@ -260,6 +260,7 @@ def _dispatch(request, authorized, document_id):
         "a cutoff from chapter titles when the graph order is available. Confirm how many atoms "
         "were included and excluded. When the learner explicitly asks to take the current unit test now, "
         "call start_unit_test. Do not use it for questions about the test or tentative future plans. "
+        "Interactive lessons do not have a separate unit test; explain that the learner should continue the interactive lesson. "
         "The application will start the assessment after your reply; do not generate test questions yourself."
     )
     node_id = request.get("node_id")
@@ -361,6 +362,8 @@ def _dispatch(request, authorized, document_id):
                         raise PermissionError("The backend has not enabled this tool for the agent.")
                     if arguments or not request.get("unit_id") or not request.get("node_id"):
                         raise ValueError("Select a unit before starting its test.")
+                    if learning_context.is_interactive_unit(chat_id, document_id, request["unit_id"]):
+                        raise ValueError("Unit tests are unavailable for interactive lessons. Continue the interactive lesson instead.")
                     requested_action = {"action": "unit_test", "unit_id": request["unit_id"],
                                         "node_id": request["node_id"]}
                     result = {"status": "requested", "message": "The application will start the test after your reply, subject to course rules."}
