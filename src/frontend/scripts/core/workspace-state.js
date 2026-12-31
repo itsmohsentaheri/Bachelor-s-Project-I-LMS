@@ -18,7 +18,6 @@ const progressElapsed = document.getElementById('progress-elapsed');
 const progressMessage = document.getElementById('progress-message');
 const progressLog = document.getElementById('progress-log');
 const agentForm = document.getElementById('agent-form');
-const helpToggle = document.getElementById('help-toggle');
 const agentInput = document.getElementById('agent-input');
 const agentMessages = document.getElementById('agent-messages');
 const agentDocument = document.getElementById('agent-document');

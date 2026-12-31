@@ -157,8 +157,6 @@
         </script>
 
         <nav id="workspace-navigation" class="workspace-navigation" aria-label="Course workspace" data-i18n-aria-label="Course workspace" hidden>
-          <button id="help-toggle" class="btn" type="button" data-i18n="Ask the assistant">Ask the assistant</button>
-          <button id="roadmap-toggle" class="btn" type="button" aria-controls="context-panel" aria-expanded="false" data-i18n="Outline">Outline</button>
           <button id="graph-toggle" class="btn" type="button" data-i18n="Knowledge graph">Knowledge graph</button>
           <button id="files-toggle" class="btn" type="button" aria-haspopup="dialog" aria-controls="course-files-dialog" data-i18n="Files">Files</button>
         </nav>
@@ -248,6 +246,7 @@
                 </div>
 
                 <div id="course-content" class="course-content">
+                  <div class="course-overview">
                   <header class="course-header">
                     <div class="course-header-main">
                       <div class="eyebrow" data-i18n="Course workspace">Course workspace</div>
@@ -257,6 +256,13 @@
                   </header>
 
                   <div id="course-progress-strip" class="course-progress-strip" hidden></div>
+                  <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation" data-i18n-aria-label="Course atom navigation">
+                    <div class="atom-navigator-heading"><strong id="atom-navigator-title" data-i18n="Course atoms">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
+                    <div id="atom-strip" class="atom-strip"></div>
+                  </section>
+                  </div>
+                  <div id="course-message-placeholder" hidden></div>
+                  <div id="course-message-content">
                   <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications" data-i18n-aria-label="Course setup notifications"></ol>
 
                   <section id="learning-start" class="learning-start" hidden aria-labelledby="knowledge-question">
@@ -268,12 +274,10 @@
                     </div>
                   </section>
 
-                  <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation" data-i18n-aria-label="Course atom navigation">
-                    <div class="atom-navigator-heading"><strong id="atom-navigator-title" data-i18n="Course atoms">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
-                    <div id="atom-strip" class="atom-strip"></div>
-                  </section>
                   <section id="atom-full-list" class="atom-full-list" hidden aria-label="All course atoms" data-i18n-aria-label="All course atoms"></section>
                   <div id="course-view" class="course-view" hidden></div>
+                  </div>
+                  <div id="course-chat-slot" hidden></div>
                 </div>
               </div>
             </section>
@@ -296,12 +300,16 @@
                     <button class="btn" type="button" id="chat-open-course" data-i18n="Open course workspace">Open course workspace</button>
                   </div>
                 </header>
-                <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty" data-i18n="Select a processed document, then send a question.">Select a processed document, then send a question.</div></div>
-                <p class="agent-context-hint" data-i18n="Start with $ to ask about your learning history, or use $3 to refer to atom 3.">Start with $ to ask about your learning history, or use $3 to refer to atom 3.</p>
-                <form id="agent-form" class="agent-form">
-                  <textarea id="agent-input" dir="auto" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" data-i18n-placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent" data-i18n-aria-label="Message for the agent"></textarea>
-                  <button id="agent-send" type="submit" class="primary" data-i18n="Send">Send</button>
-                </form>
+                <div id="standalone-chat-slot">
+                  <section id="agent-conversation" class="agent-conversation" aria-label="Conversation" data-i18n-aria-label="Conversation">
+                    <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty" data-i18n="Select a processed document, then send a question.">Select a processed document, then send a question.</div></div>
+                    <p class="agent-context-hint" data-i18n="Start with $ to ask about your learning history, or use $3 to refer to atom 3.">Start with $ to ask about your learning history, or use $3 to refer to atom 3.</p>
+                    <form id="agent-form" class="agent-form">
+                      <textarea id="agent-input" dir="auto" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" data-i18n-placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent" data-i18n-aria-label="Message for the agent"></textarea>
+                      <button id="agent-send" type="submit" class="primary" data-i18n="Send">Send</button>
+                    </form>
+                  </section>
+                </div>
               </div>
             </section>
 

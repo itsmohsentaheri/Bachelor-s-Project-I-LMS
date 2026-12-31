@@ -253,6 +253,7 @@ function shellSetView(view, options = {}) {
     if (shellLibraryGraphOpen()) shellRefreshLibraryGraph(false);
     if (typeof updateProcessButton === 'function') updateProcessButton();
   }
+  if (typeof syncLessonConversation === 'function') syncLessonConversation();
   if (shellIsMobile()) shellState.mobileContextOpen = false;
   shellUpdateContextPanel();
   shellCloseSidebar();
@@ -643,7 +644,7 @@ function shellUpdateContextPanel() {
   const backdrop = document.getElementById('context-backdrop');
   if (!panel) return;
   const view = shellState.view;
-  const showable = view === 'course' || view === 'chat' || view === 'graph';
+  const showable = view === 'chat' || view === 'graph';
   if (toggle) toggle.hidden = !showable;
   if (!showable) {
     const outline = document.getElementById('roadmap-toggle');
@@ -1076,13 +1077,13 @@ function shellRefreshDynamicUI() {
   const progress = shellActiveChat()?.progress;
   if (progress && typeof showProgress === 'function') showProgress(progress);
   if (typeof renderCourse === 'function' && shellActiveChat()?.documentId) {
-    const answer = document.querySelector('#course-view .interactive-answer');
+    const answer = document.querySelector('#course-view .interactive-answer, #course-chat-slot .interactive-answer');
     const draft = answer?.value;
     const focused = answer && document.activeElement === answer;
     const start = focused ? answer.selectionStart : null;
     const end = focused ? answer.selectionEnd : null;
     renderCourse();
-    const restored = document.querySelector('#course-view .interactive-answer');
+    const restored = document.querySelector('#course-view .interactive-answer, #course-chat-slot .interactive-answer');
     if (restored && draft !== undefined) {
       restored.value = draft;
       if (focused) { restored.focus(); restored.setSelectionRange(start, end); }

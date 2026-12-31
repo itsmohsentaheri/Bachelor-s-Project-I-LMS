@@ -4,6 +4,38 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createFrontendDom, renderMarkdown } = require('./helpers');
 
+test('course conversation opens immediately and preserves its draft', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content">Course setup</div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"></div><textarea>draft</textarea></section></div>');
+  Object.assign(window, { activeChat: () => ({ documentId: 'doc' }), lmsShell: { getView: () => 'course' } });
+  window.syncLessonConversation();
+  assert.equal(document.getElementById('course-chat-slot').hidden, false);
+  assert.match(document.querySelector('#agent-messages .assistant').textContent, /Course setup/);
+  assert.equal(document.querySelector('#course-chat-slot textarea').value, 'draft');
+  window.lmsShell.getView = () => 'chat';
+  window.syncLessonConversation();
+  assert.equal(document.querySelector('#standalone-chat-slot textarea').value, 'draft');
+});
+
+test('course content moves into the assistant message stream and returns when leaving', () => {
+  const { window, document } = createFrontendDom();
+  document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"><p>Lesson text</p><button>Continue</button></div>');
+  document.body.insertAdjacentHTML('beforeend', '<div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"><div class="agent-empty">Empty</div><div class="agent-message user">Question</div></div></section></div>');
+  Object.assign(window, { activeChat: () => ({ documentId: 'doc' }), lmsShell: { getView: () => 'course' } });
+  const button = document.querySelector('#course-message-content button');
+  window.syncLessonConversation();
+  assert.equal(document.querySelector('#agent-messages').firstElementChild.textContent, 'Lesson textContinue');
+  assert.equal(document.querySelector('#agent-messages .agent-empty'), null);
+  assert.equal(document.querySelector('#agent-messages #course-message-content button'), button);
+  window.syncLessonConversation();
+  assert.equal(document.querySelector('#agent-messages button'), button);
+  window.lmsShell.getView = () => 'chat';
+  window.syncLessonConversation();
+  assert.equal(document.querySelector('#course-message-content button'), button);
+  assert.equal(document.getElementById('course-message-content').previousElementSibling.id, 'course-message-placeholder');
+  assert.equal(document.querySelector('#agent-messages .agent-lesson-message'), null);
+});
+
 test('next topic is offered only after completion and skips completed topics', () => {
   const { window, document } = createFrontendDom();
   const source = fs.readFileSync(path.join(__dirname, '../scripts/learning/course-navigation.js'), 'utf8');

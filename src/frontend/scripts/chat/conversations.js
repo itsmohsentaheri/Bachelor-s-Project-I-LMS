@@ -99,12 +99,16 @@ function deleteChat(id) {
 
 function renderAgentMessages() {
   const chat = activeChat();
+  const lesson = agentMessages.querySelector('.agent-lesson-message');
   agentMessages.replaceChildren();
+  if (lesson) agentMessages.append(lesson);
   if (!chat || !chat.messages?.length) {
-    const empty = document.createElement('div');
-    empty.className = 'agent-empty';
-    empty.textContent = chat?.documentId ? window.t('Ask a question about this document.') : window.t('Select a processed document, then send a question.');
-    agentMessages.append(empty);
+    if (!lesson) {
+      const empty = document.createElement('div');
+      empty.className = 'agent-empty';
+      empty.textContent = chat?.documentId ? window.t('Ask a question about this document.') : window.t('Select a processed document, then send a question.');
+      agentMessages.append(empty);
+    }
   } else {
     for (const [index, message] of chat.messages.entries()) {
       const bubble = document.createElement('div');
@@ -241,8 +245,5 @@ for (const item of uploads) {
   if (chat) chat.progress = { stage: 'Interrupted', percent: 0, message: 'Processing was interrupted. Process the saved file again.' };
 }
 if (activeChatId) activateChat(activeChatId, true);
-});
-helpToggle.addEventListener('click', () => {
-  window.lmsShell?.openChat?.();
 });
 

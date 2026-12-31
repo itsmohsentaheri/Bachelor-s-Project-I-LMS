@@ -15,6 +15,30 @@
   box-shadow: var(--shadow-xs);
 }
 
+#standalone-chat-slot, .agent-conversation { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.app-view[data-view="course"]:not([hidden]) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden; }
+.course-workspace { flex: 1; width: 100%; max-width: none; min-height: 0; }
+.course-content { flex: 1; min-height: 0; }
+.course-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 2fr); gap: 12px 20px; flex: none; max-height: 40%; overflow-y: auto; }
+.course-overview .atom-navigator { grid-column: 1 / -1; }
+@media (max-width: 720px) { .course-overview { grid-template-columns: minmax(0, 1fr); } }
+#course-chat-slot:not([hidden]) { display: flex; flex: 1; min-height: 0; }
+#course-chat-slot .agent-conversation { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+#course-chat-slot .agent-messages { min-height: 0; }
+#course-chat-slot .agent-lesson-message { width: 100%; max-width: 1200px; }
+#course-chat-slot .agent-lesson-message .course-lesson { margin: 0; padding: 0; border: 0; }
+#course-chat-slot .agent-lesson-message .course-card,
+#course-chat-slot .agent-lesson-message .learning-start {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#course-message-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+#course-chat-slot .interactive-question { padding: 0; border: 0; background: transparent; }
+.agent-context-hint { padding-inline: 16px; }
+
 .chat-header {
   display: flex;
   align-items: flex-end;

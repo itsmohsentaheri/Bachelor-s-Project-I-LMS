@@ -65,7 +65,7 @@ agentForm.addEventListener('submit', async event => {
     const response = await fetch('/api/agent/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: chat.id, document_id: chat.documentId, messages: chat.messages, language: window.uiLanguage || 'en',
-        node_id: chat.selectedAtomId || undefined, unit_id: selectedUnitId || undefined })
+        node_id: selectedAtomId || undefined, unit_id: selectedUnitId || roadmap?.atoms?.find(atom => atom.node_id === selectedAtomId)?.unit_id || undefined })
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || 'The agent request failed.');
@@ -140,6 +140,6 @@ document.getElementById('graph-toggle').addEventListener('click', () => {
   else shell?.openGraph();
 });
 document.getElementById('outline-open-graph').addEventListener('click', () => window.lmsShell?.openLearningGraph());
-document.getElementById('roadmap-toggle').addEventListener('click', () => {
+document.getElementById('roadmap-toggle')?.addEventListener('click', () => {
   window.lmsShell?.toggleOutline?.();
 });

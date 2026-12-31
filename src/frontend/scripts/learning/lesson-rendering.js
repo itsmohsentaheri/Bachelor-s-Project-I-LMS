@@ -809,8 +809,12 @@ function renderUnitCourse(atom, chapter, unit) {
     appendCourseActionError(tutor, ['interactive_start', 'interactive_continue', 'interactive_answer', 'interactive_clarify']);
     card.append(tutor);
   } else {
-    renderLesson(card, unit.lesson);
-    if (unit.lesson) renderRelatedResources(card, roadmap.atoms.filter(item => unit.atom_ids.includes(item.node_id)));
+    if (unit.lesson) {
+      const content = document.createElement('div');
+      renderLesson(content, unit.lesson);
+      renderRelatedResources(content, roadmap.atoms.filter(item => unit.atom_ids.includes(item.node_id)));
+      card.append(content);
+    }
     card.append(courseButton('Start interactive lesson', () => courseAction('interactive_start', { unit_id: unit.unit_id, language: window.uiLanguage || 'en' }), true));
     appendCourseActionError(card, ['interactive_start']);
   }
@@ -1041,7 +1045,10 @@ function renderCourseContent() {
     const why = document.createElement('p'); why.className = 'quiz-origin';
     why.textContent = chapter.why; card.append(why);
   }
-  if (atom.lesson) { renderLesson(card, atom.lesson); renderRelatedResources(card, [atom]); }
+  if (atom.lesson) {
+    const content = document.createElement('div');
+    renderLesson(content, atom.lesson); renderRelatedResources(content, [atom]); card.append(content);
+  }
   const controls = document.createElement('div'); controls.className = 'course-controls';
   controls.append(courseButton(atom.lesson ? 'Rework · explain again' : 'Teach this atom', () => courseAction('teach'), true));
   if (chapter && roadmap.adaptive?.enabled && chapter.plan === null) {
@@ -1128,8 +1135,34 @@ function renderCourseContent() {
   courseView.append(card);
 }
 
+function syncLessonConversation() {
+  const conversation = document.getElementById('agent-conversation');
+  const courseSlot = document.getElementById('course-chat-slot');
+  const standaloneSlot = document.getElementById('standalone-chat-slot');
+  if (!conversation || !courseSlot || !standaloneSlot) return;
+  const inCourse = window.lmsShell?.getView?.() === 'course' && Boolean(activeChat()?.documentId);
+  courseSlot.hidden = !inCourse;
+  const destination = inCourse ? courseSlot : standaloneSlot;
+  if (conversation.parentElement !== destination) destination.append(conversation);
+  const messages = document.getElementById('agent-messages');
+  if (!messages) return;
+  const content = document.getElementById('course-message-content');
+  const placeholder = document.getElementById('course-message-placeholder');
+  const previous = messages.querySelector('.agent-lesson-message');
+  if (!content || !placeholder) return;
+  if (inCourse && !previous) {
+    const bubble = document.createElement('div'); bubble.className = 'agent-message assistant agent-lesson-message';
+    bubble.append(content); messages.prepend(bubble);
+    messages.querySelector('.agent-empty')?.remove();
+  } else if (!inCourse && previous) {
+    placeholder.after(content);
+    previous.remove();
+  }
+}
+
 function renderCourse() {
   renderCourseContent();
+  syncLessonConversation();
   // Lesson content carries its own lang/dir, but the document direction must
   // follow the interface language so a Persian lesson never flips an English UI
   // (or vice versa).

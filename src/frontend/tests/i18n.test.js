@@ -284,7 +284,6 @@ test('saved courses, file actions, Persian search and upload logs work in both l
 
   const get = id => document.getElementById(id);
   const files = get('course-files-dialog');
-  const outline = get('roadmap-toggle');
   const librarySearch = get('library-search');
   for (const language of ['en', 'fa', 'en']) {
     window.setUILanguage(language);
@@ -299,11 +298,12 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     matchesLanguage(resume.textContent);
     resume.click();
     assert.equal(window.lmsShell.getView(), 'course');
-    assert.equal(outline.getAttribute('aria-expanded'), 'false');
-    outline.click();
-    assert.equal(outline.getAttribute('aria-expanded'), 'true');
-    outline.click();
-    assert.equal(outline.getAttribute('aria-expanded'), 'false');
+    assert.equal(get('roadmap-toggle'), null);
+    assert.ok(get('course-chat-slot').contains(get('course-message-content')));
+    for (const id of ['course-title', 'course-progress-strip', 'atom-navigator']) {
+      assert.ok(get(id).closest('.course-overview'));
+      assert.equal(get('agent-conversation').contains(get(id)), false);
+    }
     get('files-toggle').click();
     assert.equal(files.open, true);
     assert.equal(window.lmsShell.getView(), 'course');

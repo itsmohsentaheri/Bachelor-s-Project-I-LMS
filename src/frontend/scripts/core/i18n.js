@@ -527,6 +527,7 @@ const PERSIAN_UI_STRINGS = {
   "Learning progress": "پیشرفت یادگیری",
   "Recent course progress": "پیشرفت دوره‌های اخیر",
   "Conversations": "گفت‌وگوها",
+  "Conversation": "گفت‌وگو",
   "Resources": "منابع",
   "No courses yet": "هنوز دوره‌ای نیست",
   "Create your first course": "نخستین دوره خود را بسازید",
