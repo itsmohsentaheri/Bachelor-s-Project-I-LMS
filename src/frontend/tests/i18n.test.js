@@ -298,6 +298,15 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     matchesLanguage(resume.textContent);
     resume.click();
     assert.equal(window.lmsShell.getView(), 'course');
+    const main = document.querySelector('.app-main');
+    document.querySelector('.app-topbar').getBoundingClientRect = () => ({ height: 64 });
+    get('workspace-navigation').getBoundingClientRect = () => ({ height: 48 });
+    window.dispatchEvent(new window.Event('resize'));
+    assert.equal(main.classList.contains('course-active'), true);
+    assert.equal(main.style.getPropertyValue('--course-chrome-height'), '112px');
+    document.querySelector('.app-topbar').getBoundingClientRect = () => ({ height: 58 });
+    window.dispatchEvent(new window.Event('resize'));
+    assert.equal(main.style.getPropertyValue('--course-chrome-height'), '106px');
     assert.equal(get('roadmap-toggle'), null);
     assert.ok(get('course-chat-slot').contains(get('course-message-content')));
     for (const [name, contentId] of [['details', 'course-title'], ['progress', 'course-progress-strip'], ['atoms', 'atom-navigator']]) {
@@ -318,6 +327,7 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     get('course-files-library').click();
     assert.equal(files.open, false);
     assert.equal(window.lmsShell.getView(), 'library');
+    assert.equal(main.classList.contains('course-active'), false);
     const row = [...document.querySelectorAll('[data-search]')].find(item => item.dataset.search.includes(sourceName));
     assert.ok(row);
     librarySearch.value = 'يادگيري 12';

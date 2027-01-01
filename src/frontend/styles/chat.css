@@ -16,15 +16,19 @@
 }
 
 #standalone-chat-slot, .agent-conversation { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.app-main.course-active { position: relative; }
+.app-main.course-active > .app-topbar, .app-main.course-active > .workspace-navigation { position: relative; z-index: 3; }
+.app-main.course-active > .app-body { position: absolute; inset: 0; }
 .app-view[data-view="course"]:not([hidden]) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 .course-workspace { flex: 1; width: 100%; max-width: none; min-height: 0; }
+.course-empty { margin-block-start: var(--course-chrome-height, 0px); }
 .course-content { position: relative; flex: 1; min-height: 0; }
-.course-floating-actions { position: absolute; z-index: 2; inset-block-start: 8px; inset-inline: 8px; display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
+.course-floating-actions { position: absolute; z-index: 2; inset-block-start: calc(var(--course-chrome-height, 0px) + 8px); inset-inline: 8px; display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
 .course-floating-actions .btn { flex: none; box-shadow: var(--shadow-xs); white-space: nowrap; }
 .resource-dialog > .course-progress-strip, .resource-dialog > .atom-navigator { margin-block-start: 18px; }
 #course-chat-slot:not([hidden]) { display: flex; flex: 1; min-height: 0; }
 #course-chat-slot .agent-conversation { overflow: hidden; background: var(--surface); }
-#course-chat-slot .agent-messages { min-height: 0; padding-block-start: 68px; }
+#course-chat-slot .agent-messages { min-height: 0; padding-block-start: calc(var(--course-chrome-height, 0px) + 68px); }
 #course-chat-slot .agent-message.assistant { width: 100%; max-width: 1200px; }
 .agent-message.agent-saved-lesson, .agent-message.agent-assessment-question { width: 100%; max-width: 1200px; }
 #course-chat-slot .agent-lesson-message .course-lesson { margin: 0; padding: 0; border: 0; }

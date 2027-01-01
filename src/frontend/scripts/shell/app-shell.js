@@ -223,6 +223,15 @@ function shellUpdateHeading(view) {
   if (subtitle) subtitle.textContent = shellT(meta.subtitle);
 }
 
+function shellUpdateCourseChromeHeight() {
+  const main = document.querySelector('.app-main');
+  const topbar = document.querySelector('.app-topbar');
+  const navigation = document.getElementById('workspace-navigation');
+  if (!main || !topbar || !navigation) return;
+  const height = topbar.getBoundingClientRect().height + navigation.getBoundingClientRect().height;
+  main.style.setProperty('--course-chrome-height', `${height}px`);
+}
+
 function shellSetView(view, options = {}) {
   const next = ['create', 'graph'].includes(view) ? 'library' : (SHELL_VIEW_IDS.includes(view) ? view : 'dashboard');
   shellState.view = next;
@@ -234,6 +243,8 @@ function shellSetView(view, options = {}) {
     section.hidden = section.dataset.view !== next;
   }
   shellUpdateNav(next);
+  document.querySelector('.app-main')?.classList.toggle('course-active', next === 'course');
+  shellUpdateCourseChromeHeight();
   shellUpdateHeading(next);
   if (next === 'dashboard') shellRenderDashboard();
   else if (next === 'course') {
@@ -1192,7 +1203,10 @@ function shellBindEvents() {
     const view = shellParseHashView();
     if (view && view !== shellState.view) shellSetView(view, { fromHash: true });
   });
-  window.addEventListener('resize', () => shellUpdateContextPanel());
+  window.addEventListener('resize', () => {
+    shellUpdateContextPanel();
+    shellUpdateCourseChromeHeight();
+  });
 }
 
 function shellInit() {
@@ -1202,6 +1216,10 @@ function shellInit() {
   shellState.contextOpen = shellReadStorage(SHELL_STORAGE.context, '1') !== '0';
   shellApplySidebarState();
   shellBindEvents();
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(shellUpdateCourseChromeHeight);
+    for (const element of document.querySelectorAll('.app-topbar, #workspace-navigation')) observer.observe(element);
+  }
   shellRenderCourseList();
   shellRenderDashboard();
   shellSyncCourseView();
