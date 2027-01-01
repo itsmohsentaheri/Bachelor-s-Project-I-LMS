@@ -898,6 +898,8 @@ function shellSyncCourseView() {
   const strip = document.getElementById('course-progress-strip');
   if (strip) {
     const progress = shellProgressFor(chat);
+    const emptyProgress = document.getElementById('course-progress-empty');
+    if (emptyProgress) emptyProgress.hidden = Boolean(progress);
     strip.replaceChildren();
     if (!progress) {
       strip.hidden = true;
@@ -1141,6 +1143,12 @@ function shellBindEvents() {
     shellOpenLibrary();
   });
   bind('course-empty-library', shellOpenLibrary);
+  for (const name of ['details', 'progress', 'atoms']) {
+    bind(`course-${name}-open`, () => {
+      const dialog = document.getElementById(`course-${name}-dialog`);
+      if (dialog && !dialog.open) dialog.showModal();
+    });
+  }
   bind('question-history-open', () => { if (typeof openQuestionHistory === 'function') void openQuestionHistory(); });
   bind('quick-graph', shellOpenGraph);
   bind('settings-button', shellOpenSettings);

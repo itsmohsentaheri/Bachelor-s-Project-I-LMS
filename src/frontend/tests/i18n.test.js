@@ -300,9 +300,14 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     assert.equal(window.lmsShell.getView(), 'course');
     assert.equal(get('roadmap-toggle'), null);
     assert.ok(get('course-chat-slot').contains(get('course-message-content')));
-    for (const id of ['course-title', 'course-progress-strip', 'atom-navigator']) {
-      assert.ok(get(id).closest('.course-overview'));
-      assert.equal(get('agent-conversation').contains(get(id)), false);
+    for (const [name, contentId] of [['details', 'course-title'], ['progress', 'course-progress-strip'], ['atoms', 'atom-navigator']]) {
+      const dialog = get(`course-${name}-dialog`);
+      assert.ok(dialog.contains(get(contentId)));
+      assert.equal(get('agent-conversation').contains(dialog), false);
+      get(`course-${name}-open`).click();
+      assert.equal(dialog.open, true);
+      assert.ok(get('course-chat-slot').contains(get('course-message-content')));
+      dialog.close();
     }
     get('files-toggle').click();
     assert.equal(files.open, true);

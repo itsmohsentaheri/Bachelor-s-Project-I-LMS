@@ -28,7 +28,7 @@
         } catch (error) { /* ignore */ }
       })();
     </script>
-    <link rel="stylesheet" href="/styles.css?v=20261229-chat-context">
+    <link rel="stylesheet" href="/styles.css?v=20270101-course-chat">
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   </head>
   <body>
@@ -231,7 +231,7 @@
             </section>
 
             <!-- Course workspace -->
-            <section id="view-course" class="app-view" data-view="course" aria-labelledby="course-title" hidden>
+            <section id="view-course" class="app-view" data-view="course" aria-label="Course workspace" data-i18n-aria-label="Course workspace" hidden>
               <div class="course-workspace">
                 <div id="course-empty" class="course-empty" hidden>
                   <div class="empty-illustration" aria-hidden="true">
@@ -246,22 +246,12 @@
                 </div>
 
                 <div id="course-content" class="course-content">
-                  <div class="course-overview">
-                  <header class="course-header">
-                    <div class="course-header-main">
-                      <div class="eyebrow" data-i18n="Course workspace">Course workspace</div>
-                      <h2 id="course-title" data-i18n="Course">Course</h2>
-                      <p id="course-context"></p>
-                    </div>
-                    <div class="course-header-actions"><button class="btn" type="button" id="question-history-open" data-i18n="Question history">Question history</button></div>
-                  </header>
-
-                  <div id="course-progress-strip" class="course-progress-strip" hidden></div>
-                  <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation" data-i18n-aria-label="Course atom navigation">
-                    <div class="atom-navigator-heading"><strong id="atom-navigator-title" data-i18n="Course atoms">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
-                    <div id="atom-strip" class="atom-strip"></div>
-                  </section>
-                  </div>
+                  <nav class="course-floating-actions" aria-label="Course workspace" data-i18n-aria-label="Course workspace">
+                    <button class="btn" type="button" id="course-details-open" aria-haspopup="dialog" data-i18n="Course">Course</button>
+                    <button class="btn" type="button" id="course-progress-open" aria-haspopup="dialog" data-i18n="Course progress">Course progress</button>
+                    <button class="btn" type="button" id="course-atoms-open" aria-haspopup="dialog" data-i18n="Course atoms">Course atoms</button>
+                    <button class="btn" type="button" id="question-history-open" aria-haspopup="dialog" data-i18n="Question history">Question history</button>
+                  </nav>
                   <div id="course-message-placeholder" hidden></div>
                   <div id="course-message-content">
                   <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications" data-i18n-aria-label="Course setup notifications"></ol>
@@ -420,6 +410,35 @@
         </div>
       </div>
     </div>
+    <dialog id="course-details-dialog" class="resource-dialog" aria-labelledby="course-title">
+      <div class="resource-dialog-header">
+        <div class="course-header-main">
+          <div class="eyebrow" data-i18n="Course workspace">Course workspace</div>
+          <h2 id="course-title" data-i18n="Course">Course</h2>
+          <p id="course-context"></p>
+        </div>
+        <form method="dialog"><button class="btn" type="submit" data-i18n="Close">Close</button></form>
+      </div>
+    </dialog>
+    <dialog id="course-progress-dialog" class="resource-dialog" aria-labelledby="course-progress-title">
+      <div class="resource-dialog-header">
+        <h2 id="course-progress-title" data-i18n="Course progress">Course progress</h2>
+        <form method="dialog"><button class="btn" type="submit" data-i18n="Close">Close</button></form>
+      </div>
+      <div id="course-progress-strip" class="course-progress-strip" hidden></div>
+      <p id="course-progress-empty" class="context-caption" data-i18n="No course progress yet.">No course progress yet.</p>
+    </dialog>
+    <dialog id="course-atoms-dialog" class="resource-dialog atom-list-dialog" aria-labelledby="course-atoms-title">
+      <div class="resource-dialog-header">
+        <h2 id="course-atoms-title" data-i18n="Course atoms">Course atoms</h2>
+        <form method="dialog"><button class="btn" type="submit" data-i18n="Close">Close</button></form>
+      </div>
+      <section id="atom-navigator" class="atom-navigator" hidden aria-label="Course atom navigation" data-i18n-aria-label="Course atom navigation">
+        <div class="atom-navigator-heading"><strong id="atom-navigator-title" data-i18n="Course atoms">Course atoms</strong><button id="full-atom-list" type="button" data-i18n="Full list">Full list</button></div>
+        <div id="atom-strip" class="atom-strip"></div>
+      </section>
+      <p id="course-atoms-empty" class="context-caption" data-i18n="No atoms are available in this graph.">No atoms are available in this graph.</p>
+    </dialog>
     <dialog id="atom-full-list-dialog" class="resource-dialog atom-list-dialog" aria-labelledby="atom-full-list-title">
       <section id="atom-full-list" class="atom-full-list" aria-label="All course atoms" data-i18n-aria-label="All course atoms"></section>
     </dialog>
@@ -455,7 +474,7 @@
       <p id="learning-graph-caption" class="context-caption" aria-live="polite"></p>
       <div id="learning-graph-content" class="graph-content"></div>
     </dialog>
-    <script src="/scripts/core/i18n.js?v=20261231-objectives"></script>
+    <script src="/scripts/core/i18n.js?v=20270101-course-chat"></script>
     <script src="/scripts/core/workspace-state.js"></script>
     <script src="/scripts/learning/course-api.js?v=20261227-home-progress"></script>
     <script src="/vendor/marked.umd.js"></script>
@@ -468,10 +487,10 @@
     <script src="/scripts/shell/app-events.js?v=20261227-course-files"></script>
     <script src="/scripts/learning/assessments.js?v=20261227-persian-parity"></script>
     <script src="/scripts/learning/question-history.js"></script>
-    <script src="/scripts/learning/course-navigation.js"></script>
+    <script src="/scripts/learning/course-navigation.js?v=20270101-course-chat"></script>
     <script src="/scripts/library/uploads.js"></script>
     <script src="/scripts/library/files.js"></script>
     <script src="/scripts/chat/conversations.js?v=20261227-persian-parity"></script>
-    <script src="/scripts/shell/app-shell.js?v=20261227-persian-parity"></script>
+    <script src="/scripts/shell/app-shell.js?v=20270101-course-chat"></script>
   </body>
 </html>

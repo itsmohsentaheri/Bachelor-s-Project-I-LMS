@@ -64,6 +64,7 @@ const PERSIAN_UI_STRINGS = {
 
   // ── Agent chat ───────────────────────────────────────────────────────────
   "Course": "دوره",
+  "No course progress yet.": "هنوز پیشرفتی در دوره ثبت نشده است.",
   "Follow the roadmap for lessons and tests. Use chat when you need help.": "درس‌ها و آزمون‌ها را از نقشه راه دنبال کنید؛ هر وقت کمک خواستید از گفت‌وگو استفاده کنید.",
   "Need help? Open chat": "کمک می‌خواهید؟ گفت‌وگو را باز کنید",
   "Close chat": "بستن گفت‌وگو",

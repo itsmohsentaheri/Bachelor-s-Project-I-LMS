@@ -16,6 +16,8 @@ function selectAtom(nodeId) {
   }
   if (roadmap?.atoms.find(item => item.node_id === nodeId)?.locked) return;
   closeAtomFullList();
+  const navigatorDialog = document.getElementById('course-atoms-dialog');
+  if (navigatorDialog?.open) navigatorDialog.close();
   selectedAtomId = nodeId;
   const atom = roadmap?.atoms.find(item => item.node_id === nodeId);
   selectedUnitId = atom?.unit_id || null;
@@ -89,6 +91,8 @@ function renderAtomNavigator() {
     && onboardingStatus !== 'complete' && onboardingStatus !== 'not_needed';
   const visible = Boolean((atoms.length && currentIndex >= 0) || onboardingNode);
   atomNavigator.hidden = !visible;
+  const emptyNavigator = document.getElementById('course-atoms-empty');
+  if (emptyNavigator) emptyNavigator.hidden = visible;
   atomFullList.hidden = !visible;
   if (!visible || !showAtomList) closeAtomFullList();
   if (!visible) return;
@@ -223,6 +227,8 @@ function closeAtomFullList() {
 
 document.getElementById('atom-full-list-dialog').addEventListener('close', () => { showAtomList = false; });
 document.getElementById('full-atom-list').addEventListener('click', () => {
+  const navigatorDialog = document.getElementById('course-atoms-dialog');
+  if (navigatorDialog?.open) navigatorDialog.close();
   const dialog = document.getElementById('atom-full-list-dialog');
   showAtomList = true;
   atomFullList.hidden = false;
