@@ -1,0 +1,46 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createFrontendDom } = require('./helpers');
+
+test('outline and navigation switch accessibly and restore a compact sidebar', () => {
+  const { window, document } = createFrontendDom();
+  document.body.innerHTML = '<div id="app-shell"><div class="sidebar-mode-frame"><div id="sidebar-navigation"></div><section id="sidebar-outline"></section><button id="sidebar-mode-toggle"><span class="sidebar-mode-label"></span><span class="sidebar-mode-arrow"></span></button></div><button id="sidebar-collapse"></button></div>';
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/shell/app-shell.js'), 'utf8');
+  window.eval('const shellState = { outlineOpen: false, sidebarCollapsed: false }; const SHELL_STORAGE = { sidebar: "sidebar" }; function shellT(key) { return key; } function shellWriteStorage() {} function shellIsMobile() { return false; }' + source.slice(source.indexOf('function shellSetSidebarMode('), source.indexOf('function shellInitResizers()')) + 'window.testMode = { shellState, shellSetSidebarMode, shellToggleSidebarMode, shellBindSidebarSlider };');
+  const { shellState, shellSetSidebarMode, shellToggleSidebarMode, shellBindSidebarSlider } = window.testMode;
+  const toggle = document.getElementById('sidebar-mode-toggle');
+  const frame = document.querySelector('.sidebar-mode-frame');
+  Object.defineProperty(frame, 'clientHeight', { value: 548 });
+  toggle.setPointerCapture = () => {};
+  shellBindSidebarSlider();
+  shellSetSidebarMode(true);
+  assert.equal(document.getElementById('sidebar-navigation').inert, true);
+  assert.equal(document.getElementById('sidebar-outline').inert, false);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(toggle.querySelector('.sidebar-mode-label').textContent, 'Navigation');
+  shellToggleSidebarMode();
+  assert.equal(document.getElementById('sidebar-navigation').inert, false);
+  assert.equal(document.getElementById('sidebar-outline').inert, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.querySelector('.sidebar-mode-label').textContent, 'Course outline');
+  shellState.sidebarCollapsed = true;
+  shellToggleSidebarMode();
+  assert.equal(shellState.sidebarCollapsed, false);
+  assert.equal(shellState.outlineOpen, true);
+  shellSetSidebarMode(false);
+  const pointer = (type, clientY) => {
+    const event = new window.Event(type, { bubbles: true });
+    Object.assign(event, { clientY, pointerId: 1, button: 0 });
+    toggle.dispatchEvent(event);
+  };
+  pointer('pointerdown', 500);
+  pointer('pointermove', 300);
+  assert.equal(frame.style.getPropertyValue('--sidebar-slide'), '200px');
+  pointer('pointerup', 300);
+  assert.equal(shellState.outlineOpen, true);
+  assert.equal(frame.style.getPropertyValue('--sidebar-slide'), '500px');
+  toggle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  assert.equal(shellState.outlineOpen, false);
+});

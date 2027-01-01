@@ -152,6 +152,12 @@ function deleteChat(id) {
 
 function renderAgentMessages() {
   const chat = activeChat();
+  const scope = [chat?.id, chat?.documentId, window.lmsShell?.getView?.()].join(':');
+  const previousTop = agentMessages.scrollTop;
+  const wasNearBottom = agentMessages.dataset.scope !== scope || agentMessages.scrollHeight - previousTop - agentMessages.clientHeight < 80;
+  const arriving = agentMessages.dataset.scope === scope && chat?.messages?.length > Number(agentMessages.dataset.count);
+  agentMessages.dataset.scope = scope;
+  agentMessages.dataset.count = String(chat?.messages?.length || 0);
   const lesson = agentMessages.querySelector('.agent-lesson-message');
   const courseFollowups = [...agentMessages.querySelectorAll('.agent-course-followup')];
   const activeLesson = courseFollowups.map(bubble => bubble.firstElementChild)
@@ -184,15 +190,33 @@ function renderAgentMessages() {
     }
   }
   agentMessages.replaceChildren();
-  if (!chat || !chat.messages?.length) {
+  const visibleMessages = chat?.messages?.some(message => window.lmsShell?.getView?.() !== 'course' || !message.kind);
+  if (!visibleMessages) {
     if (!lesson) {
       const empty = document.createElement('div');
       empty.className = 'agent-empty';
       empty.textContent = chat?.documentId ? window.t('Ask a question about this document.') : window.t('Select a processed document, then send a question.');
+      if (chat?.documentId && window.lmsShell?.getView?.() === 'course') {
+        empty.textContent = window.t('Ask about this lesson');
+        for (const label of ['Explain in simpler terms', 'Show a worked example']) {
+          const prompt = document.createElement('button');
+          prompt.type = 'button';
+          prompt.className = 'btn';
+          prompt.textContent = window.t(label);
+          prompt.addEventListener('click', () => {
+            const input = document.getElementById('agent-input');
+            input.setRangeText(prompt.textContent, input.selectionStart, input.selectionEnd, 'end');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.focus();
+          });
+          empty.append(prompt);
+        }
+      }
       agentMessages.append(empty);
     }
   } else {
     for (const [index, message] of chat.messages.entries()) {
+      if (window.lmsShell?.getView?.() === 'course' && message.kind) continue;
       if (index === activeLessonIndex || [...activeFeedback.values()].includes(index)) continue;
       const bubble = document.createElement('div');
       bubble.className = `agent-message ${message.role}`;
@@ -297,9 +321,14 @@ function renderAgentMessages() {
     if (next) agentMessages.insertBefore(bubble, next);
     else agentMessages.append(bubble);
   }
-  if (chat?.messages?.length || courseFollowups.length) agentMessages.scrollTop = agentMessages.scrollHeight;
+  if (arriving) agentMessages.lastElementChild?.classList.add('arriving');
+  agentMessages.scrollTop = wasNearBottom ? agentMessages.scrollHeight : previousTop;
+  const latest = document.getElementById('latest-reply');
+  if (latest) latest.hidden = wasNearBottom || agentMessages.scrollHeight <= previousTop + agentMessages.clientHeight + 80;
   agentDocument.value = chat?.documentId || '';
   agentSend.disabled = !chat?.documentId || pendingChats.has(chat.id);
+  agentSend.textContent = window.t(pendingChats.has(chat?.id) ? 'Sending…' : 'Send');
+  document.getElementById('agent-form')?.setAttribute('aria-busy', String(pendingChats.has(chat?.id)));
   document.getElementById('chat-clear').disabled = !chat?.messages?.length || pendingChats.has(chat.id);
   renderLearningStart();
 }

@@ -38,6 +38,8 @@ The related-resource dialog can attach a public catalog result to a selected ato
 
 Start a chat message with `$ ` to include saved lessons, assessment activity, and learning history for the active chat and document. Use `$3` anywhere in a message to refer to the third atom in the displayed course list. The context is bounded; the assistant is told when records are omitted and should identify missing evidence.
 
+Use **Ask for help** at the end of a lesson to open the study assistant alongside the course. Questions sent from that panel automatically include the chosen atom reference and its saved learning context. Closing the panel preserves the conversation and draft.
+
 ## Browser state and server boundary
 
 Chat settings, selected document references, drafts, and cached workspace metadata live in localStorage under `lms-workspace`. Conversation messages and learning activity are also stored on the server, scoped to each chat and document. Question History displays recorded questions, submitted answers, and correct or expected answers when available. Clearing the conversation removes displayed messages but retains the learning activity and course progress. Source files and generated downloads can be restored from server storage or the local IndexedDB file store. The library can delete an original PDF while retaining the course and generated resources. The browser does not connect directly to PostgreSQL or Neo4j.

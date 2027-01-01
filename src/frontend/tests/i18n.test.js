@@ -65,6 +65,23 @@ test('stored language and theme are restored on load', () => {
   assert.equal(document.documentElement.dataset.theme, 'dark');
 });
 
+test('color palette persists independently of light and dark appearance', () => {
+  for (const palette of ['forest', 'ocean', 'plum', 'clay', 'slate']) {
+    const { window, document } = createI18nDom({ 'lms-ui-palette': palette, 'lms-ui-theme': 'dark' });
+    assert.equal(window.uiPalette, palette);
+    assert.equal(document.documentElement.dataset.palette, palette);
+    window.setUITheme('light');
+    assert.equal(document.documentElement.dataset.palette, palette);
+    window.setUIPalette('ocean');
+    assert.equal(window.localStorage.getItem('lms-ui-palette'), 'ocean');
+    window.close();
+  }
+  const { window, document } = createI18nDom({ 'lms-ui-palette': 'invalid' });
+  assert.equal(document.documentElement.dataset.palette, 'forest');
+  assert.equal(window.localStorage.getItem('lms-ui-palette'), 'forest');
+  window.close();
+});
+
 test('placeholders interpolate and unknown keys fall back to English', () => {
   const { window } = createI18nDom({ 'lms-ui-language': 'fa' });
   assert.equal(window.t('Chapter {index} of {count} · {done}/{total} atoms complete', { index: 2, count: 9, done: 4, total: 30 }),
@@ -298,24 +315,19 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     matchesLanguage(resume.textContent);
     resume.click();
     assert.equal(window.lmsShell.getView(), 'course');
-    const main = document.querySelector('.app-main');
-    document.querySelector('.app-topbar').getBoundingClientRect = () => ({ height: 64 });
-    get('workspace-navigation').getBoundingClientRect = () => ({ height: 48 });
     window.dispatchEvent(new window.Event('resize'));
-    assert.equal(main.classList.contains('course-active'), true);
-    assert.equal(main.style.getPropertyValue('--course-chrome-height'), '112px');
-    document.querySelector('.app-topbar').getBoundingClientRect = () => ({ height: 58 });
-    window.dispatchEvent(new window.Event('resize'));
-    assert.equal(main.style.getPropertyValue('--course-chrome-height'), '106px');
+    assert.equal(get('course-chat-slot').hidden, true);
+    assert.ok(get('course-chat-slot').contains(get('agent-conversation')));
+    assert.equal(get('course-message-content').parentElement, get('course-content'));
     assert.equal(get('roadmap-toggle'), null);
-    assert.ok(get('course-chat-slot').contains(get('course-message-content')));
+    assert.ok(get('course-content').contains(get('course-message-content')));
     for (const [name, contentId] of [['details', 'course-title'], ['progress', 'course-progress-strip'], ['atoms', 'atom-navigator']]) {
       const dialog = get(`course-${name}-dialog`);
       assert.ok(dialog.contains(get(contentId)));
       assert.equal(get('agent-conversation').contains(dialog), false);
       get(`course-${name}-open`).click();
       assert.equal(dialog.open, true);
-      assert.ok(get('course-chat-slot').contains(get('course-message-content')));
+      assert.ok(get('course-content').contains(get('course-message-content')));
       dialog.close();
     }
     get('files-toggle').click();
@@ -327,7 +339,7 @@ test('saved courses, file actions, Persian search and upload logs work in both l
     get('course-files-library').click();
     assert.equal(files.open, false);
     assert.equal(window.lmsShell.getView(), 'library');
-    assert.equal(main.classList.contains('course-active'), false);
+    assert.equal(get('view-course').hidden, true);
     const row = [...document.querySelectorAll('[data-search]')].find(item => item.dataset.search.includes(sourceName));
     assert.ok(row);
     librarySearch.value = 'يادگيري 12';

@@ -120,13 +120,13 @@ test('large legacy history is imported in bounded batches without lesson payload
   assert.equal(chat.messages.length, original.length);
 });
 
-test('course conversation opens immediately and preserves its draft', () => {
+test('course conversation starts closed and preserves its draft', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content">Course setup</div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"></div><textarea>draft</textarea></section></div>');
   Object.assign(window, { activeChat: () => ({ documentId: 'doc' }), lmsShell: { getView: () => 'course' } });
   window.syncLessonConversation();
-  assert.equal(document.getElementById('course-chat-slot').hidden, false);
-  assert.match(document.querySelector('#agent-messages .assistant').textContent, /Course setup/);
+  assert.ok(document.getElementById('course-chat-slot').hidden);
+  assert.equal(document.getElementById('course-message-content').textContent, 'Course setup');
   assert.equal(document.querySelector('#course-chat-slot textarea').value, 'draft');
   window.lmsShell.getView = () => 'chat';
   window.syncLessonConversation();
@@ -211,18 +211,17 @@ test('continuing anchors a new section after existing messages only on success',
   assert.equal(chat.lessonContentPosition.offset, 3);
 });
 
-test('course content moves into the assistant message stream and returns when leaving', () => {
+test('course content stays outside the assistant while switching views', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"><p>Lesson text</p><button>Continue</button></div>');
   document.body.insertAdjacentHTML('beforeend', '<div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"><div class="agent-empty">Empty</div><div class="agent-message user">Question</div></div></section></div>');
   Object.assign(window, { activeChat: () => ({ documentId: 'doc' }), lmsShell: { getView: () => 'course' } });
   const button = document.querySelector('#course-message-content button');
   window.syncLessonConversation();
-  assert.equal(document.querySelector('#agent-messages').firstElementChild.textContent, 'Lesson textContinue');
-  assert.equal(document.querySelector('#agent-messages .agent-empty'), null);
-  assert.equal(document.querySelector('#agent-messages #course-message-content button'), button);
+  assert.equal(document.querySelector('#agent-messages .user').textContent, 'Question');
   window.syncLessonConversation();
-  assert.equal(document.querySelector('#agent-messages button'), button);
+  assert.equal(document.querySelector('#agent-messages button'), null);
+  assert.equal(document.querySelector('#course-message-content button'), button);
   window.lmsShell.getView = () => 'chat';
   window.syncLessonConversation();
   assert.equal(document.querySelector('#course-message-content button'), button);
@@ -230,7 +229,7 @@ test('course content moves into the assistant message stream and returns when le
   assert.equal(document.querySelector('#agent-messages .agent-lesson-message'), null);
 });
 
-test('interactive questions appear after chat in separate messages and keep their controls', () => {
+test('interactive questions stay in the lesson and keep their controls', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"></div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"><div class="agent-message user">Earlier question</div><div class="agent-message assistant">Earlier answer</div></div></section></div>');
   document.getElementById('course-message-content').append(document.getElementById('course-view'));
@@ -249,13 +248,11 @@ test('interactive questions appear after chat in separate messages and keep thei
   window.syncLessonConversation();
   const messages = [...document.querySelector('#agent-messages').children];
   assert.doesNotMatch(messages[0].textContent, /Lesson explanation/);
-  assert.match(messages[2].textContent, /Earlier answer/);
-  assert.match(messages[3].textContent, /Lesson explanation/);
-  assert.match(messages[4].textContent, /Earlier feedback/);
-  assert.match(messages[5].textContent, /What is an edge/);
-  assert.doesNotMatch(messages[0].textContent, /What is an edge/);
-  messages[5].querySelector('textarea').value = 'A connection';
-  [...messages[5].querySelectorAll('button')].find(button => button.textContent === 'Submit answer').click();
+  assert.equal(messages.length, 2);
+  const lesson = document.getElementById('course-message-content');
+  assert.match(lesson.textContent, /Lesson explanation.*Earlier feedback.*What is an edge/s);
+  lesson.querySelector('textarea').value = 'A connection';
+  [...lesson.querySelectorAll('button')].find(button => button.textContent === 'Submit answer').click();
   assert.equal(submitted.action, 'interactive_answer');
   assert.equal(submitted.data.answer, 'A connection');
   window.lmsShell.getView = () => 'chat';
@@ -308,8 +305,9 @@ test('continue is attached to feedback and the feedback remains after advancing'
     appendCourseActionError: () => {}, renderAtomTestHistory: () => {}, appendNextAtomButton: () => {},
     renderCourseContent: () => { window.courseView.replaceChildren(); window.renderUnitCourse(atom, chapter, unit); } });
   window.renderCourse();
-  const feedback = [...window.agentMessages.children].find(message => message.textContent.includes('Correct!'));
-  assert.equal((window.agentMessages.textContent.match(/Correct!/g) || []).length, 1);
+  const feedback = window.courseView.querySelector('.interactive-feedback');
+  assert.match(feedback.textContent, /Correct!/);
+  assert.doesNotMatch(window.agentMessages.textContent, /Correct!/);
   feedback.querySelector('button').click();
   assert.equal(action, 'interactive_continue');
   Object.assign(interactive, { status: 'waiting_for_answer', section_index: 1, feedback: '', question: 'Next question?',
@@ -318,6 +316,9 @@ test('continue is attached to feedback and the feedback remains after advancing'
     lesson: { teaching_language: 'en', sections: [interactive.section] } });
   window.renderCourse();
   window.renderCourse();
+  assert.match(window.courseView.textContent, /Second section/);
+  window.lmsShell.getView = () => 'chat';
+  window.renderAgentMessages();
   const messages = [...window.agentMessages.children];
   const savedFeedback = messages.find(message => message.textContent.includes('Correct!'));
   assert.ok(savedFeedback);
@@ -326,7 +327,7 @@ test('continue is attached to feedback and the feedback remains after advancing'
   assert.ok(messages.indexOf(savedFeedback) < messages.findIndex(message => message.textContent.includes('Second section')));
 });
 
-test('teaching adds a separate lesson message after the introduction', () => {
+test('teaching adds lesson controls after the introduction', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"></div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"><div class="agent-message user" data-chat-message-index="0">Earlier chat</div><div class="agent-message user" data-chat-message-index="1">Later chat</div></div></section></div>');
   document.getElementById('course-message-content').append(document.getElementById('course-view'));
@@ -344,23 +345,22 @@ test('teaching adds a separate lesson message after the introduction', () => {
   window.renderUnitCourse(atom, chapter, unit);
   window.syncLessonConversation();
   const messages = [...document.querySelector('#agent-messages').children];
-  assert.match(messages[0].textContent, /Next unit: Graphs/);
-  assert.match(messages[0].textContent, /Learning objective: Explain edges/);
-  assert.doesNotMatch(messages[0].textContent, /Edges connect nodes/);
-  assert.equal(messages[1].textContent, 'Earlier chat');
-  assert.match(messages[2].textContent, /Edges connect nodes/);
-  assert.match(messages[2].textContent, /Unit test/);
-  assert.match(messages[2].textContent, /Score at least 70%/);
+  const course = document.getElementById('course-message-content');
+  assert.match(course.textContent, /Next unit: Graphs.*Learning objective: Explain edges.*Edges connect nodes/s);
+  assert.equal(messages[0].textContent, 'Earlier chat');
+  const lesson = course.querySelector('.course-lesson-followup');
+  assert.match(lesson.textContent, /Unit test/);
+  assert.match(lesson.textContent, /Score at least 70%/);
   for (const label of ['Start interactive lesson', 'Rework · explain again', 'Practice questions', 'Start unit test']) {
-    const button = [...messages[2].querySelectorAll('button')].find(item => item.textContent === label);
+    const button = [...lesson.querySelectorAll('button')].find(item => item.textContent === label);
     assert.ok(button, `${label} belongs to the lesson message`);
     button.click();
   }
   assert.deepEqual(actions, ['interactive_start', 'teach_unit', 'atom_test', 'unit_test']);
-  assert.equal(messages[3].textContent, 'Later chat');
+  assert.equal(messages[1].textContent, 'Later chat');
 });
 
-test('earlier lesson content remains in chat when selecting another unit', () => {
+test('earlier lesson content remains in standalone history when selecting another unit', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"></div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"></div></section></div><select id="agent-document"></select><button id="agent-send"></button><button id="chat-clear"></button>');
   const source = fs.readFileSync(path.join(__dirname, '../scripts/chat/conversations.js'), 'utf8');
@@ -383,17 +383,18 @@ test('earlier lesson content remains in chat when selecting another unit', () =>
       content.append(lesson);
     } });
   window.renderCourse();
-  assert.equal((document.getElementById('agent-messages').textContent.match(/First explanation/g) || []).length, 1);
+  assert.match(document.getElementById('course-message-content').textContent, /First explanation/);
   unitId = 'u2';
   chat.lessonMessageOffset = 2;
   chat.lessonContentPosition = { unitId: 'u2', offset: 2 };
   window.renderCourse();
   window.renderCourse();
-  const messages = [...document.querySelector('#agent-messages').children];
-  assert.match(messages[0].textContent, /First explanation/);
-  assert.match(messages[1].textContent, /question about the first unit/);
-  assert.match(messages.at(-1).textContent, /Second explanation/);
-  assert.equal((document.getElementById('agent-messages').textContent.match(/Second explanation/g) || []).length, 1);
+  assert.match(document.getElementById('course-message-content').textContent, /Second explanation/);
+  assert.doesNotMatch(window.agentMessages.textContent, /First explanation|Second explanation/);
+  assert.match(window.agentMessages.textContent, /question about the first unit/);
+  window.lmsShell.getView = () => 'chat';
+  window.renderAgentMessages();
+  assert.match(window.agentMessages.textContent, /First explanation/);
 });
 
 test('saved lesson keeps the original layout, controls, and unit test', () => {
@@ -415,7 +416,9 @@ test('saved lesson keeps the original layout, controls, and unit test', () => {
   const original = document.querySelector('.course-lesson-followup');
   const saved = document.createElement('div');
   window.renderSavedCourseLesson(saved, { lesson, atoms: [atom], unit_id: 'u1', node_id: 'a1', lesson_mode: 'standard', lesson_scope: 'unit' });
-  assert.equal(saved.innerHTML, original.innerHTML);
+  const comparison = original.cloneNode(true);
+  comparison.querySelector('.atom-help-button').remove();
+  assert.equal(saved.innerHTML, comparison.innerHTML);
   window.selectedAtomId = 'a2';
   window.selectAtom = nodeId => { window.selectedAtomId = nodeId; };
   [...saved.querySelectorAll('button')].find(button => button.textContent === 'Practice questions').click();
@@ -427,7 +430,7 @@ test('saved lesson keeps the original layout, controls, and unit test', () => {
   assert.match(interactive.textContent, /Lesson progress: 2\/3/);
 });
 
-test('chapter completion notice appears after existing chat with its quiz action', () => {
+test('chapter completion notice appears in the lesson with its quiz action', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"><section id="chapter-card">Lesson introduction<div class="course-chat-followup">Lesson content</div></section></div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"><div class="agent-message user">Earlier question</div><div class="agent-message assistant">Earlier answer</div></div></section></div>');
   let action;
@@ -439,25 +442,24 @@ test('chapter completion notice appears after existing chat with its quiz action
   window.syncLessonConversation();
   const messages = [...document.querySelector('#agent-messages').children];
   assert.doesNotMatch(messages[0].textContent, /Chapter 1 complete/);
-  assert.match(messages.at(-2).textContent, /Lesson content/);
-  assert.match(messages.at(-1).textContent, /Chapter 1 complete\. Pass the chapter quiz/);
-  messages.at(-1).querySelector('button').click();
+  const chapterCard = document.getElementById('chapter-card');
+  assert.match(chapterCard.textContent, /Lesson content.*Chapter 1 complete\. Pass the chapter quiz/s);
+  chapterCard.querySelector('button').click();
   assert.deepEqual(action, { name: 'chapter_quiz', title: 'Graphs' });
 });
 
-test('separate assessment messages enable submission as answers are entered', () => {
+test('course assessments enable submission as answers are entered', () => {
   const { window, document } = createFrontendDom();
   document.body.insertAdjacentHTML('beforeend', '<div id="course-message-placeholder" hidden></div><div id="course-message-content"><div class="atom-test"><fieldset class="course-chat-followup"></fieldset><button class="course-chat-followup" type="button" disabled>Submit</button></div></div><div id="course-chat-slot" hidden></div><div id="standalone-chat-slot"><section id="agent-conversation"><div id="agent-messages"><div class="agent-message user">Earlier chat</div></div></section></div>');
   Object.assign(window, { activeChat: () => ({ documentId: 'doc' }), lmsShell: { getView: () => 'course' }, courseBusy: false });
   const answers = [''];
   window.renderAssessmentQuestion(document.querySelector('fieldset'), { type: 'explanatory', question: 'Explain graphs' }, 0, 'unit', answers);
   window.syncLessonConversation();
-  const messages = [...document.querySelector('#agent-messages').children];
-  assert.match(messages.at(-2).textContent, /Explain graphs/);
-  const input = messages.at(-2).querySelector('textarea');
+  assert.match(document.querySelector('fieldset').textContent, /Explain graphs/);
+  const input = document.querySelector('fieldset textarea');
   input.value = 'Nodes and edges';
   input.dispatchEvent(new window.Event('input'));
-  assert.equal(messages.at(-1).querySelector('button').disabled, false);
+  assert.equal(document.querySelector('.atom-test button').disabled, false);
   assert.equal(answers[0], 'Nodes and edges');
 });
 
@@ -673,10 +675,10 @@ test('Socratic dialogue uses separate tutor and learner messages', () => {
   window.renderSocraticTest(document.getElementById('socratic-card'), { test: { phase: 'question', question_index: 0, question_count: 2,
     question: 'Next question?', dialogue: [{ question: 'First question?', answer: 'First answer', probe: 'Why?', reflection: 'Because.' }] } });
   window.syncLessonConversation();
-  const bubbles = [...document.querySelectorAll('#agent-messages .agent-course-followup')];
+  const bubbles = [...document.querySelectorAll('#socratic-card .course-chat-followup')];
   assert.equal(bubbles.length, 6);
   assert.match(bubbles[0].textContent, /First question/);
-  assert.ok(bubbles[1].classList.contains('user'));
+  assert.ok(bubbles[1].classList.contains('learner'));
   assert.match(bubbles[1].textContent, /First answer/);
   assert.match(bubbles[4].textContent, /Next question/);
   assert.ok(bubbles[5].querySelector('textarea'));

@@ -23,6 +23,7 @@ const shellState = {
   contextOpen: true,
   mobileContextOpen: false,
   initialized: false,
+  outlineOpen: false,
 };
 
 function shellT(key, vars) {
@@ -203,8 +204,6 @@ function shellUpdateNav(view) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  const workspaceNav = document.getElementById('workspace-navigation');
-  if (workspaceNav) workspaceNav.hidden = !['course', 'chat'].includes(view);
   for (const [id, target] of Object.entries({ 'help-toggle': 'chat' })) {
     const button = document.getElementById(id);
     if (!button) continue;
@@ -223,18 +222,15 @@ function shellUpdateHeading(view) {
   if (subtitle) subtitle.textContent = shellT(meta.subtitle);
 }
 
-function shellUpdateCourseChromeHeight() {
-  const main = document.querySelector('.app-main');
-  const topbar = document.querySelector('.app-topbar');
-  const navigation = document.getElementById('workspace-navigation');
-  if (!main || !topbar || !navigation) return;
-  const height = topbar.getBoundingClientRect().height + navigation.getBoundingClientRect().height;
-  main.style.setProperty('--course-chrome-height', `${height}px`);
-}
 
 function shellSetView(view, options = {}) {
   const next = ['create', 'graph'].includes(view) ? 'library' : (SHELL_VIEW_IDS.includes(view) ? view : 'dashboard');
+  const previous = shellState.view;
   shellState.view = next;
+  const outlineToggle = document.getElementById('sidebar-mode-toggle');
+  if (outlineToggle) outlineToggle.hidden = next !== 'course';
+  if (next !== 'course') shellSetSidebarMode(false);
+  else if (previous !== 'course' || !shellState.initialized) shellSetSidebarMode(false);
   shellWriteStorage(SHELL_STORAGE.view, next);
   if (!options.fromHash) {
     try { window.history.replaceState(null, '', `#/${next}`); } catch (error) { /* ignore */ }
@@ -243,8 +239,6 @@ function shellSetView(view, options = {}) {
     section.hidden = section.dataset.view !== next;
   }
   shellUpdateNav(next);
-  document.querySelector('.app-main')?.classList.toggle('course-active', next === 'course');
-  shellUpdateCourseChromeHeight();
   shellUpdateHeading(next);
   if (next === 'dashboard') shellRenderDashboard();
   else if (next === 'course') {
@@ -265,6 +259,7 @@ function shellSetView(view, options = {}) {
     if (typeof updateProcessButton === 'function') updateProcessButton();
   }
   if (typeof syncLessonConversation === 'function') syncLessonConversation();
+  if (next === 'course' && typeof renderAgentMessages === 'function') renderAgentMessages();
   if (shellIsMobile()) shellState.mobileContextOpen = false;
   shellUpdateContextPanel();
   shellCloseSidebar();
@@ -388,16 +383,213 @@ function shellOpenLearningGraph() {
 
 /* ── Sidebar ────────────────────────────────────────────────────────────── */
 
+function shellSetSidebarMode(outline) {
+  shellState.outlineOpen = outline;
+  document.getElementById('app-shell')?.classList.toggle('outline-active', outline);
+  const navigation = document.getElementById('sidebar-navigation');
+  const panel = document.getElementById('sidebar-outline');
+  if (navigation) navigation.inert = outline;
+  if (panel) panel.inert = !outline;
+  const toggle = document.getElementById('sidebar-mode-toggle');
+  if (!toggle) return;
+  const visible = outline && (!shellState.sidebarCollapsed || shellIsMobile());
+  const label = visible ? 'Show navigation' : 'Show course outline';
+  toggle.setAttribute('aria-expanded', String(visible));
+  toggle.setAttribute('aria-label', shellT(label));
+  toggle.setAttribute('title', shellT(label));
+  const text = toggle.querySelector('.sidebar-mode-label');
+  if (text) { const name = visible ? 'Navigation' : 'Course outline'; text.dataset.i18n = name; text.textContent = shellT(name); }
+  shellUpdateSidebarSlide(outline ? 1 : 0);
+}
+
+function shellUpdateSidebarSlide(progress) {
+  const frame = document.querySelector('.sidebar-mode-frame');
+  if (!frame) return;
+  const travel = Math.max(0, frame.clientHeight - 48);
+  frame.style.setProperty('--sidebar-slide', `${travel * Math.max(0, Math.min(1, progress))}px`);
+}
+
+function shellToggleSidebarMode() {
+  if (shellState.sidebarCollapsed && !shellIsMobile()) {
+    shellState.sidebarCollapsed = false;
+    shellWriteStorage(SHELL_STORAGE.sidebar, '0');
+    shellApplySidebarState();
+    shellSetSidebarMode(true);
+  } else shellSetSidebarMode(!shellState.outlineOpen);
+}
+
+function shellBindSidebarSlider() {
+  const handle = document.getElementById('sidebar-mode-toggle');
+  const frame = document.querySelector('.sidebar-mode-frame');
+  if (!handle || !frame) return;
+  let suppressClick = false;
+  handle.addEventListener('click', event => {
+    if (suppressClick) { event.preventDefault(); suppressClick = false; return; }
+    shellToggleSidebarMode();
+  });
+  handle.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    if (shellState.sidebarCollapsed && !shellIsMobile()) shellToggleSidebarMode();
+    else shellSetSidebarMode(event.key === 'ArrowUp');
+  });
+  handle.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || (shellState.sidebarCollapsed && !shellIsMobile())) return;
+    const travel = Math.max(0, frame.clientHeight - 48);
+    if (!travel) return;
+    const startY = event.clientY;
+    const startProgress = shellState.outlineOpen ? 1 : 0;
+    let progress = startProgress;
+    let moved = false;
+    handle.setPointerCapture(event.pointerId);
+    const move = moveEvent => {
+      if (moveEvent.pointerId !== event.pointerId) return;
+      const distance = moveEvent.clientY - startY;
+      if (Math.abs(distance) > 5) moved = true;
+      if (!moved) return;
+      frame.classList.add('is-dragging');
+      progress = Math.max(0, Math.min(1, startProgress - distance / travel));
+      shellUpdateSidebarSlide(progress);
+    };
+    const finish = endEvent => {
+      if (endEvent.pointerId !== event.pointerId) return;
+      frame.classList.remove('is-dragging');
+      if (moved) {
+        suppressClick = true;
+        window.setTimeout(() => { suppressClick = false; }, 0);
+        const distance = endEvent.clientY - startY;
+        const changed = Math.abs(distance) >= Math.min(60, travel * .2);
+        shellSetSidebarMode(endEvent.type === 'pointercancel' || !changed ? Boolean(startProgress) : distance < 0);
+      }
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', finish);
+      handle.removeEventListener('pointercancel', finish);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+  });
+  const refresh = () => shellUpdateSidebarSlide(shellState.outlineOpen ? 1 : 0);
+  window.addEventListener('resize', refresh);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(refresh).observe(frame);
+  refresh();
+}
+
 function shellApplySidebarState() {
   const shell = document.getElementById('app-shell');
   if (!shell) return;
   shell.classList.toggle('sidebar-collapsed', shellState.sidebarCollapsed);
+  const resizer = document.getElementById('sidebar-resizer');
+  if (resizer) resizer.hidden = shellState.sidebarCollapsed;
   const collapse = document.getElementById('sidebar-collapse');
   if (collapse) {
     collapse.setAttribute('aria-expanded', String(!shellState.sidebarCollapsed));
     collapse.setAttribute('aria-label', shellT(shellState.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'));
     collapse.setAttribute('title', shellT(shellState.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'));
   }
+  shellSetSidebarMode(shellState.outlineOpen);
+}
+
+function shellInitResizers() {
+  const sidebar = document.getElementById('app-sidebar');
+  const sidebarHandle = document.getElementById('sidebar-resizer');
+  const workspace = document.querySelector('.course-workspace');
+  const study = document.getElementById('course-chat-slot');
+  const studyHandle = document.getElementById('study-resizer');
+  if (!sidebar || !sidebarHandle || !workspace || !study || !studyHandle) return;
+
+  const properties = [
+    ['lms-sidebar-width', document.documentElement, '--sidebar-w'],
+    ['lms-study-panel-width', workspace, '--study-panel-width'],
+    ['lms-study-panel-height', workspace, '--study-panel-height'],
+  ];
+  for (const [key, element, property] of properties) {
+    const value = Number(shellReadStorage(key, ''));
+    if (Number.isFinite(value) && value > 0) element.style.setProperty(property, `${value}px`);
+  }
+
+  function settings(handle) {
+    const isSidebar = handle === sidebarHandle;
+    const stacked = !isSidebar && workspace.getBoundingClientRect().width <= 720;
+    const target = isSidebar ? sidebar : study;
+    const rect = target.getBoundingClientRect();
+    const container = workspace.getBoundingClientRect();
+    const content = document.getElementById('course-content') || workspace.querySelector('.course-content');
+    const availableHeight = content?.getBoundingClientRect().height || container.height;
+    const min = isSidebar ? 200 : stacked ? 140 : 260;
+    const max = isSidebar ? Math.max(min, Math.min(420, window.innerWidth - 320))
+      : stacked ? Math.max(min, availableHeight - 170) : Math.max(min, Math.min(720, container.width - 300));
+    return {
+      stacked, min, max, value: stacked ? rect.height : rect.width,
+      key: isSidebar ? 'lms-sidebar-width' : stacked ? 'lms-study-panel-height' : 'lms-study-panel-width',
+      element: isSidebar ? document.documentElement : workspace,
+      property: isSidebar ? '--sidebar-w' : stacked ? '--study-panel-height' : '--study-panel-width',
+      direction: stacked ? -1 : (document.documentElement.dir === 'rtl' ? -1 : 1) * (isSidebar ? 1 : -1),
+    };
+  }
+
+  function update(handle) {
+    const current = settings(handle);
+    handle.setAttribute('aria-orientation', current.stacked ? 'horizontal' : 'vertical');
+    handle.setAttribute('aria-valuemin', String(Math.round(current.min)));
+    handle.setAttribute('aria-valuemax', String(Math.round(current.max)));
+    handle.setAttribute('aria-valuenow', String(Math.round(Math.max(current.min, Math.min(current.max, current.value)))));
+  }
+
+  function apply(handle, current, value, persist) {
+    const next = Math.round(Math.max(current.min, Math.min(current.max, value)));
+    current.element.style.setProperty(current.property, `${next}px`);
+    if (persist) shellWriteStorage(current.key, String(next));
+    update(handle);
+  }
+
+  for (const handle of [sidebarHandle, studyHandle]) {
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const current = settings(handle);
+      const start = current.stacked ? event.clientY : event.clientX;
+      handle.setPointerCapture(event.pointerId);
+      const move = moveEvent => {
+        if (moveEvent.pointerId !== event.pointerId) return;
+        const coordinate = current.stacked ? moveEvent.clientY : moveEvent.clientX;
+        apply(handle, current, current.value + (coordinate - start) * current.direction, false);
+      };
+      const finish = endEvent => {
+        if (endEvent.pointerId !== event.pointerId) return;
+        const coordinate = current.stacked ? endEvent.clientY : endEvent.clientX;
+        apply(handle, current, current.value + (coordinate - start) * current.direction, true);
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', finish);
+        handle.removeEventListener('pointercancel', finish);
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', finish);
+      handle.addEventListener('pointercancel', finish);
+    });
+    handle.addEventListener('keydown', event => {
+      const current = settings(handle);
+      const positive = current.stacked ? 'ArrowDown' : 'ArrowRight';
+      const negative = current.stacked ? 'ArrowUp' : 'ArrowLeft';
+      let next;
+      if (event.key === 'Home') next = current.min;
+      else if (event.key === 'End') next = current.max;
+      else if (event.key === positive || event.key === negative) {
+        next = current.value + (event.key === positive ? 1 : -1) * current.direction * (event.shiftKey ? 50 : 16);
+      } else return;
+      event.preventDefault();
+      apply(handle, current, next, true);
+    });
+  }
+  const refresh = () => { update(sidebarHandle); update(studyHandle); };
+  window.addEventListener('resize', refresh);
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(refresh);
+    observer.observe(workspace);
+    observer.observe(sidebar);
+    observer.observe(study);
+  }
+  refresh();
 }
 
 function shellToggleSidebar() {
@@ -740,7 +932,7 @@ function shellCloseContext() {
 }
 
 function shellAfterAtomNavigate() {
-  if (shellIsMobile()) shellCloseContext();
+  if (shellIsMobile()) { shellCloseContext(); shellCloseSidebar(); }
 }
 
 /* ── Dashboard ──────────────────────────────────────────────────────────── */
@@ -752,11 +944,10 @@ function shellRenderContinue(entries) {
   const activeId = typeof activeChatId !== 'undefined' ? activeChatId : '';
   const entry = entries[0]?.chat?.learningVisitedAt ? entries[0]
     : entries.find(item => item.chatId && item.chatId === activeId) || entries[0];
+  const heading = document.getElementById('continue-heading');
+  if (heading) heading.textContent = shellT(entry ? 'Continue learning' : 'Create course');
   if (!entry) {
-    const create = shellEl('button', 'btn', shellT('Create course'));
-    create.type = 'button';
-    create.addEventListener('click', shellOpenCreate);
-    host.append(create);
+    host.append(shellEl('p', 'shell-note', shellT('Choose a PDF to start your first course.')));
     return;
   }
   const card = shellEl('div', 'continue-card');
@@ -765,7 +956,16 @@ function shellRenderContinue(entries) {
   const action = shellEl('button', 'btn primary', shellT('Continue'));
   action.type = 'button';
   action.addEventListener('click', () => shellOpenCourseForDocument(entry.docId, entry.chatId));
-  card.append(title, action);
+  const summary = shellEl('div', 'resume-summary');
+  summary.append(title);
+  if (entry.progress) {
+    const {done, total, percent} = entry.progress;
+    summary.append(shellEl('span', 'progress-row-meta', shellT('{done}/{total} atoms', {done, total})));
+    const bar = shellProgressBar(percent);
+    bar.setAttribute('aria-label', entry.title);
+    summary.append(bar);
+  }
+  card.append(summary, action);
   host.append(card);
 }
 
@@ -1038,6 +1238,30 @@ function shellOpenSettings() {
   appearance.append(themeRow);
   panel.append(appearance);
 
+  const paletteGroup = shellEl('div', 'settings-group');
+  paletteGroup.append(shellEl('h3', '', shellT('Color palette')));
+  const paletteRow = shellEl('div', 'palette-options');
+  paletteRow.setAttribute('role', 'group');
+  paletteRow.setAttribute('aria-label', shellT('Color palette'));
+  for (const [value, label] of [['forest', 'Forest'], ['ocean', 'Ocean'], ['plum', 'Plum'], ['clay', 'Clay'], ['slate', 'Slate']]) {
+    const button = shellEl('button', 'palette-option');
+    button.type = 'button';
+    button.dataset.palette = value;
+    button.setAttribute('aria-pressed', String((window.uiPalette || 'forest') === value));
+    const swatch = shellEl('span', 'palette-swatch');
+    swatch.setAttribute('aria-hidden', 'true');
+    button.append(swatch, shellEl('span', '', shellT(label)));
+    button.addEventListener('click', () => {
+      if (typeof window.setUIPalette === 'function') window.setUIPalette(value);
+      for (const option of paletteRow.querySelectorAll('.palette-option')) {
+        option.setAttribute('aria-pressed', String(option === button));
+      }
+    });
+    paletteRow.append(button);
+  }
+  paletteGroup.append(paletteRow);
+  panel.append(paletteGroup);
+
   const language = shellEl('div', 'settings-group');
   language.append(shellEl('h3', '', shellT('Language')));
   const languageRow = shellEl('div', 'settings-options');
@@ -1082,6 +1306,7 @@ function shellRefreshCourseChrome() {
 }
 
 function shellRefreshDynamicUI() {
+  shellSetSidebarMode(shellState.outlineOpen);
   if (shellLibraryGraphOpen()) window.knowledgeGraph?.render();
   if (typeof renderChats === 'function') renderChats();
   if (typeof renderFiles === 'function') renderFiles();
@@ -1129,6 +1354,7 @@ function shellBindEvents() {
   });
   const collapse = document.getElementById('sidebar-collapse');
   if (collapse) collapse.addEventListener('click', shellToggleSidebar);
+  shellBindSidebarSlider();
   const mobileMenu = document.getElementById('mobile-menu-toggle');
   if (mobileMenu) mobileMenu.addEventListener('click', shellOpenSidebar);
   const sidebarBackdrop = document.getElementById('sidebar-backdrop');
@@ -1145,9 +1371,15 @@ function shellBindEvents() {
     if (node) node.addEventListener('click', handler);
   };
   bind('quick-create', shellOpenCreate);
-  bind('sidebar-new-course', shellOpenCreate);
   bind('course-empty-create', shellOpenCreate);
   bind('quick-chat', shellOpenChat);
+  bind('course-chat-close', closeAtomHelp);
+  document.getElementById('course-chat-slot')?.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.stopPropagation();
+      closeAtomHelp();
+    }
+  });
   bind('quick-library', shellOpenLibrary);
   bind('course-files-library', () => {
     document.getElementById('course-files-dialog')?.close();
@@ -1205,7 +1437,6 @@ function shellBindEvents() {
   });
   window.addEventListener('resize', () => {
     shellUpdateContextPanel();
-    shellUpdateCourseChromeHeight();
   });
 }
 
@@ -1215,11 +1446,8 @@ function shellInit() {
   shellState.sidebarCollapsed = shellReadStorage(SHELL_STORAGE.sidebar, '0') === '1';
   shellState.contextOpen = shellReadStorage(SHELL_STORAGE.context, '1') !== '0';
   shellApplySidebarState();
+  shellInitResizers();
   shellBindEvents();
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(shellUpdateCourseChromeHeight);
-    for (const element of document.querySelectorAll('.app-topbar, #workspace-navigation')) observer.observe(element);
-  }
   shellRenderCourseList();
   shellRenderDashboard();
   shellSyncCourseView();

@@ -170,7 +170,7 @@ test('Learning opens a popup with only the current chat’s documents', async ()
 
   dialog.close();
   window.addTestUpload(upload(chatId, lecture, 'lecture.pdf'));
-  document.getElementById('outline-open-graph').click();
+  document.getElementById('graph-toggle').click();
   assert.equal(select.hidden, false);
   assert.deepEqual(Array.from(select.options, option => option.value), [primary, lecture]);
   select.value = lecture;

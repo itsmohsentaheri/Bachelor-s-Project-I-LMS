@@ -59,7 +59,9 @@ function renderRoadmapPreview() {
     return;
   }
   roadmapCaption.textContent = window.t('{count} topics · Select a topic to load lessons and progress', { count: outline.topics.length });
-  roadmapList.append(courseButton('Open full course', () => loadRoadmap()));
+  const openCourse = courseButton('Open full course', () => loadRoadmap());
+  openCourse.className = 'btn';
+  roadmapList.append(openCourse);
   const topics = new Map(outline.topics.map(topic => [topic.node_id, topic]));
   for (const chapter of outline.chapters) {
     const heading = document.createElement('div');

@@ -5,7 +5,7 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 14px;
+  padding: 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -18,7 +18,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px;
+  padding: 16px;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -176,7 +176,6 @@
 .processing-progress progress::-webkit-progress-value {
   border-radius: var(--radius-full);
   background: var(--accent);
-  transition: width 0.3s ease;
 }
 
 .processing-progress progress::-moz-progress-bar {
@@ -230,7 +229,13 @@
   container-type: inline-size;
 }
 
-.library-title { margin: 0; font-size: var(--text-lg); font-weight: 650; }
+.library-title { margin: 0 0 10px; font-size: var(--text-2xl); font-weight: 630; }
+.library-workspace .upload-box { min-height: 92px; }
+.library-workspace .process-controls :is(input, select, button) { min-height: 40px; }
+@container (max-width: 740px) {
+  .library-workspace .library-columns { grid-template-columns: minmax(0, 1fr); }
+  .library-tools > * { max-width: 100%; }
+}
 
 .library-columns {
   display: grid;

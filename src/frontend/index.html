@@ -25,10 +25,14 @@
             theme = (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
           }
           document.documentElement.dataset.theme = theme;
+          var palette = null;
+          try { palette = localStorage.getItem('lms-ui-palette'); } catch (error) { /* ignore */ }
+          document.documentElement.dataset.palette = ['forest', 'ocean', 'plum', 'clay', 'slate'].indexOf(palette) >= 0 ? palette : 'forest';
         } catch (error) { /* ignore */ }
       })();
     </script>
-    <link rel="stylesheet" href="/styles.css?v=20270101-course-viewport">
+    <link rel="stylesheet" href="/vendor/public-sans/font.css">
+    <link rel="stylesheet" href="/styles.css?v=20270102-recent-chats">
     <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   </head>
   <body>
@@ -49,6 +53,8 @@
           </button>
         </div>
 
+        <div class="sidebar-mode-frame">
+        <div id="sidebar-navigation" class="sidebar-mode-panel sidebar-navigation">
         <nav class="primary-nav" aria-label="Primary" data-i18n-aria-label="Primary">
           <button class="nav-item" type="button" data-view="dashboard" id="nav-dashboard">
             <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 9.2 10 3.5l6.8 5.7"/><path d="M5 8.5v7.2h10V8.5"/><path d="M8.4 15.7v-4h3.2v4"/></svg>
@@ -78,18 +84,28 @@
           </label>
           <nav id="chat-list" class="chat-list" aria-label="Recent chats" data-i18n-aria-label="Recent chats"></nav>
         </section>
-
-        <section class="sidebar-section" aria-labelledby="sidebar-courses-label">
-          <div class="sidebar-section-head">
-            <span class="sidebar-label" id="sidebar-courses-label" data-i18n="Recent files">Recent files</span>
-            <button id="sidebar-new-course" class="icon-button small" type="button" aria-label="Create course" data-i18n-aria-label="Create course" data-i18n-title="Create course">
-              <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
-            </button>
-          </div>
-          <div id="course-list" class="course-list"></div>
+        </div>
+        <button id="sidebar-mode-toggle" class="sidebar-mode-toggle" type="button" aria-controls="sidebar-outline" aria-expanded="false" hidden>
+          <span class="sidebar-mode-label" data-i18n="Course outline">Course outline</span><svg class="sidebar-mode-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>
+        </button>
+        <section id="sidebar-outline" class="sidebar-mode-panel sidebar-outline" aria-label="Course outline" data-i18n-aria-label="Course outline" inert>
+          <nav class="outline-actions" aria-label="Course workspace" data-i18n-aria-label="Course workspace">
+            <button class="btn" type="button" id="course-details-open" aria-haspopup="dialog" data-i18n="Course">Course</button>
+            <button class="btn" type="button" id="course-progress-open" aria-haspopup="dialog" data-i18n="Course progress">Course progress</button>
+            <button class="btn" type="button" id="course-atoms-open" aria-haspopup="dialog" data-i18n="Course atoms">Course atoms</button>
+            <button class="btn" type="button" id="question-history-open" aria-haspopup="dialog" data-i18n="Question history">Question history</button>
+            <button id="graph-toggle" class="btn" type="button" data-i18n="Knowledge graph">Knowledge graph</button>
+            <button id="files-toggle" class="btn" type="button" aria-haspopup="dialog" aria-controls="course-files-dialog" data-i18n="Files">Files</button>
+          </nav>
+          <section id="roadmap-panel" class="roadmap-panel">
+            <p id="roadmap-caption" class="context-caption" data-i18n="Choose a document to see its atoms.">Choose a document to see its atoms.</p>
+            <div id="roadmap-list" class="roadmap-list"></div>
+          </section>
         </section>
+        </div>
 
       </aside>
+      <div id="sidebar-resizer" class="panel-resizer sidebar-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="app-sidebar" aria-label="Resize sidebar" data-i18n-aria-label="Resize sidebar"></div>
 
       <div class="app-main">
         <header class="app-topbar">
@@ -156,20 +172,13 @@
           })();
         </script>
 
-        <nav id="workspace-navigation" class="workspace-navigation" aria-label="Course workspace" data-i18n-aria-label="Course workspace" hidden>
-          <button id="graph-toggle" class="btn" type="button" data-i18n="Knowledge graph">Knowledge graph</button>
-          <button id="files-toggle" class="btn" type="button" aria-haspopup="dialog" aria-controls="course-files-dialog" data-i18n="Files">Files</button>
-        </nav>
-
         <div class="app-body">
           <main class="app-canvas" id="app-canvas">
             <!-- Dashboard -->
             <section id="view-dashboard" class="app-view" data-view="dashboard" aria-labelledby="dashboard-heading">
               <div class="dashboard-hero">
                 <div>
-                  <div class="eyebrow" data-i18n="AI Learning Workspace">AI Learning Workspace</div>
-                  <h2 id="dashboard-heading" data-i18n="Welcome back">Welcome back</h2>
-                  <p data-i18n="Continue your courses, review your resources, and ask the assistant whenever you need help.">Continue your courses, review your resources, and ask the assistant whenever you need help.</p>
+                  <h2 id="dashboard-heading" class="ts-title" data-i18n="My Learning">My Learning</h2>
                 </div>
                 <div class="quick-actions" aria-label="Quick actions" data-i18n-aria-label="Quick actions">
                   <button class="quick-action" type="button" id="quick-create">
@@ -210,7 +219,6 @@
                   <section class="dashboard-card" aria-labelledby="activity-heading">
                     <div class="card-heading">
                       <div>
-                        <div class="eyebrow" data-i18n="Recent activity">Recent activity</div>
                         <h3 id="activity-heading" data-i18n="Conversations">Conversations</h3>
                       </div>
                     </div>
@@ -246,12 +254,6 @@
                 </div>
 
                 <div id="course-content" class="course-content">
-                  <nav class="course-floating-actions" aria-label="Course workspace" data-i18n-aria-label="Course workspace">
-                    <button class="btn" type="button" id="course-details-open" aria-haspopup="dialog" data-i18n="Course">Course</button>
-                    <button class="btn" type="button" id="course-progress-open" aria-haspopup="dialog" data-i18n="Course progress">Course progress</button>
-                    <button class="btn" type="button" id="course-atoms-open" aria-haspopup="dialog" data-i18n="Course atoms">Course atoms</button>
-                    <button class="btn" type="button" id="question-history-open" aria-haspopup="dialog" data-i18n="Question history">Question history</button>
-                  </nav>
                   <div id="course-message-placeholder" hidden></div>
                   <div id="course-message-content">
                   <ol id="course-notifications" class="course-notifications" aria-live="polite" aria-label="Course setup notifications" data-i18n-aria-label="Course setup notifications"></ol>
@@ -267,7 +269,10 @@
 
                   <div id="course-view" class="course-view" hidden></div>
                   </div>
-                  <div id="course-chat-slot" hidden></div>
+                  <aside id="course-chat-slot" aria-label="Study assistant" data-i18n-aria-label="Study assistant" hidden>
+                    <div id="study-resizer" class="panel-resizer study-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="course-chat-slot" aria-label="Resize study assistant" data-i18n-aria-label="Resize study assistant"></div>
+                    <header class="course-chat-header"><div><strong data-i18n="Study assistant">Study assistant</strong><div id="course-chat-context"></div></div><button id="course-chat-close" class="icon-button" type="button" aria-label="Close chat" data-i18n-aria-label="Close chat"><svg class="icon" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button></header>
+                  </aside>
                 </div>
               </div>
             </section>
@@ -295,7 +300,8 @@
                     <div id="agent-messages" class="agent-messages" aria-live="polite"><div class="agent-empty" data-i18n="Select a processed document, then send a question.">Select a processed document, then send a question.</div></div>
                     <p class="agent-context-hint" data-i18n="Start with $ to ask about your learning history, or use $3 to refer to atom 3.">Start with $ to ask about your learning history, or use $3 to refer to atom 3.</p>
                     <form id="agent-form" class="agent-form">
-                      <textarea id="agent-input" dir="auto" rows="2" maxlength="2000" placeholder="Ask the agent to explain a topic…" data-i18n-placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent" data-i18n-aria-label="Message for the agent"></textarea>
+                    <button type="button" id="latest-reply" class="btn" hidden data-i18n="Latest messages">Latest messages</button>
+                      <textarea id="agent-input" dir="auto" rows="1" maxlength="2000" placeholder="Ask the agent to explain a topic…" data-i18n-placeholder="Ask the agent to explain a topic…" aria-label="Message for the agent" data-i18n-aria-label="Message for the agent"></textarea>
                       <button id="agent-send" type="submit" class="primary" data-i18n="Send">Send</button>
                     </form>
                   </section>
@@ -388,11 +394,6 @@
               <section id="context-course" class="context-section">
                 <div id="context-progress" class="context-block"></div>
                 <div class="context-block">
-                  <div class="context-block-head"><h3 data-i18n="Course outline">Course outline</h3><button id="outline-open-graph" class="btn" type="button" data-i18n="Knowledge graph">Knowledge graph</button></div>
-                  <section id="roadmap-panel" class="roadmap-panel">
-                    <p id="roadmap-caption" class="context-caption" data-i18n="Choose a document to see its atoms.">Choose a document to see its atoms.</p>
-                    <div id="roadmap-list" class="roadmap-list"></div>
-                  </section>
                 </div>
                 <div class="context-block">
                   <div class="context-block-head"><h3 data-i18n="Source documents">Source documents</h3></div>
@@ -474,23 +475,23 @@
       <p id="learning-graph-caption" class="context-caption" aria-live="polite"></p>
       <div id="learning-graph-content" class="graph-content"></div>
     </dialog>
-    <script src="/scripts/core/i18n.js?v=20270101-course-chat"></script>
+    <script src="/scripts/core/i18n.js?v=20270102-palettes"></script>
     <script src="/scripts/core/workspace-state.js"></script>
-    <script src="/scripts/learning/course-api.js?v=20261227-home-progress"></script>
+    <script src="/scripts/learning/course-api.js?v=20270102-palettes"></script>
     <script src="/vendor/marked.umd.js"></script>
     <script src="/vendor/katex/katex.min.js"></script>
     <script src="/vendor/purify.min.js"></script>
-    <script src="/scripts/learning/lesson-rendering.js"></script>
+    <script src="/scripts/learning/lesson-rendering.js?v=20270102-workspace"></script>
     <script src="/scripts/elk-api.js"></script>
     <script src="/scripts/graph/layout.js?v=20261229-graph-resources"></script>
-    <script src="/scripts/graph/viewer.js?v=20261231-objectives"></script>
-    <script src="/scripts/shell/app-events.js?v=20261227-course-files"></script>
-    <script src="/scripts/learning/assessments.js?v=20261227-persian-parity"></script>
+    <script src="/scripts/graph/viewer.js?v=20270102-workspace"></script>
+    <script src="/scripts/shell/app-events.js?v=20270102-outline"></script>
+    <script src="/scripts/learning/assessments.js?v=20270102-workspace"></script>
     <script src="/scripts/learning/question-history.js"></script>
     <script src="/scripts/learning/course-navigation.js?v=20270101-course-chat"></script>
     <script src="/scripts/library/uploads.js"></script>
     <script src="/scripts/library/files.js"></script>
-    <script src="/scripts/chat/conversations.js?v=20261227-persian-parity"></script>
-    <script src="/scripts/shell/app-shell.js?v=20270101-course-viewport"></script>
+    <script src="/scripts/chat/conversations.js?v=20270102-workspace"></script>
+    <script src="/scripts/shell/app-shell.js?v=20270102-recent-chats"></script>
   </body>
 </html>

@@ -69,10 +69,15 @@ document.getElementById('chat-clear').addEventListener('click', async () => {
 agentForm.addEventListener('submit', async event => {
   event.preventDefault();
   const chat = activeChat();
-  const text = agentInput.value.trim();
+  let text = agentInput.value.trim();
   if (!text || !chat || !chat.documentId || pendingChats.has(chat.id) || agentSend.disabled) return;
+  const draft = text;
   const documentId = chat.documentId;
-  const nodeId = selectedAtomId;
+  const help = window.lmsShell?.getView?.() === 'course' && !document.getElementById('course-chat-slot')?.hidden
+    && window.courseHelpContext?.chatId === chat.id && window.courseHelpContext?.documentId === chat.documentId ? window.courseHelpContext : null;
+  const nodeId = help?.nodeId || selectedAtomId;
+  const atomIndex = help ? roadmap?.atoms?.findIndex(atom => atom.node_id === nodeId) : -1;
+  if (atomIndex >= 0) text = `$${atomIndex + 1} ${text}`;
   const unitId = roadmap?.atoms?.find(atom => atom.node_id === nodeId)?.unit_id || selectedUnitId;
   const historyReady = loadAgentHistory(chat);
   pendingChats.add(chat.id);
@@ -85,6 +90,8 @@ agentForm.addEventListener('submit', async event => {
   saveWorkspace();
   renderChats();
   renderAgentMessages();
+  const messages = document.getElementById('agent-messages');
+  if (messages) messages.scrollTop = messages.scrollHeight;
   agentSend.disabled = true;
   try {
     if (await historyReady === false || chat.documentId !== documentId) throw new Error('Could not load conversation.');
@@ -127,7 +134,13 @@ agentForm.addEventListener('submit', async event => {
       }
     }
   } catch (error) {
-    if (chat.documentId === documentId) chat.messages.push({ role: 'assistant', content: window.t('Could not get an answer: {message}', { message: error.message }) });
+    if (chat.documentId === documentId) {
+      chat.messages.push({ role: 'assistant', content: window.t('Could not get an answer: {message}', { message: error.message }) });
+      if (!chat.draft) {
+        chat.draft = draft;
+        if (activeChatId === chat.id && !agentInput.value) agentInput.value = draft;
+      }
+    }
     errorNotification(window.t('Could not get an answer: {message}', { message: error.message }));
   } finally {
     pendingChats.delete(chat.id);
@@ -138,8 +151,19 @@ agentForm.addEventListener('submit', async event => {
   }
 });
 
+const latestReply = document.getElementById('latest-reply');
+if (latestReply) {
+  agentMessages.addEventListener('scroll', () => {
+    latestReply.hidden = agentMessages.scrollHeight - agentMessages.clientHeight - agentMessages.scrollTop < 80;
+  });
+  latestReply.addEventListener('click', () => {
+    agentMessages.scrollTop = agentMessages.scrollHeight;
+    agentInput.focus();
+  });
+}
+
 agentInput.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     agentForm.requestSubmit();
   }
@@ -176,7 +200,6 @@ document.getElementById('graph-toggle').addEventListener('click', () => {
   if (['course', 'chat'].includes(shell?.getView())) shell.openLearningGraph();
   else shell?.openGraph();
 });
-document.getElementById('outline-open-graph').addEventListener('click', () => window.lmsShell?.openLearningGraph());
 document.getElementById('roadmap-toggle')?.addEventListener('click', () => {
   window.lmsShell?.toggleOutline?.();
 });

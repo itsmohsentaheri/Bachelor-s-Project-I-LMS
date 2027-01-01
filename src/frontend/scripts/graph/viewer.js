@@ -116,7 +116,10 @@ function createKnowledgeGraphViewer(hostId, captionId, dialogId) {
     const serial = ++state.serial;
     if (!state.graph) {
       caption.textContent = '';
-      host.replaceChildren(element('p', 'empty-state', tr('Loading knowledge graph…')));
+      const status = element('p', 'inline-loading', tr('Loading knowledge graph…'));
+      status.setAttribute('role', 'status');
+      status.prepend(element('span', 'message-spinner'));
+      host.replaceChildren(status);
     }
     try {
       const result = await roadmapRequest('graph_view', {}, chat);

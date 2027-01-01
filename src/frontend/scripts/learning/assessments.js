@@ -15,7 +15,8 @@
     : window.t('Question {index} of {count}', { index: activeQuiz.index + 1, count: activeQuiz.questions.length });
   card.append(heading);
   if (activeQuiz.loading) {
-    const p = document.createElement('p'); p.textContent = window.t('Preparing questions from the full document…'); card.append(p);
+    heading.hidden = true;
+    card.append(loadingState('Preparing questions from the full document…'));
   } else if (activeQuiz.error) {
     const p = document.createElement('p'); p.textContent = window.t(activeQuiz.error); card.append(p);
   } else if (activeQuiz.review) {

@@ -451,12 +451,15 @@
 
 .onboarding-card { border-color: var(--accent-soft); }
 
+.course-view .course-card { padding: clamp(18px, 3vw, 40px); overflow-wrap: anywhere; }
+.course-card .atom-help-button { display: block; scroll-margin-block: 24px; margin-block: 14px; background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+.course-card .atom-help-button[aria-expanded="true"] { border-color: currentColor; }
+.course-view > .inline-loading { position: sticky; top: 0; z-index: 1; }
+.course-card :is(.course-controls, .interactive-actions) button { min-height: 40px; white-space: normal; }
 .course-lesson {
-  margin: 16px 0;
-  padding-block: 4px;
-  padding-inline-start: 18px;
-  padding-inline-end: 0;
-  border-inline-start: 3px solid var(--accent);
+  margin: 22px 0;
+  font-size: 1rem;
+  padding: 0;
   background: transparent;
   white-space: normal;
   line-height: 1.75;

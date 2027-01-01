@@ -7,8 +7,29 @@
 
 const UI_LANGUAGE_STORAGE_KEY = 'lms-ui-language';
 const UI_THEME_STORAGE_KEY = 'lms-ui-theme';
+const UI_PALETTE_STORAGE_KEY = 'lms-ui-palette';
+const UI_PALETTES = ['forest', 'ocean', 'plum', 'clay', 'slate'];
 
 const PERSIAN_UI_STRINGS = {
+  "Color palette": "پالت رنگی",
+  "Forest": "جنگل",
+  "Ocean": "اقیانوس",
+  "Plum": "آلو",
+  "Clay": "سفال",
+  "Slate": "سنگی",
+  "Latest messages": "آخرین پیام‌ها",
+  "Ask about this lesson": "درباره این درس بپرسید",
+  "Explain in simpler terms": "ساده‌تر توضیح بده",
+  "Show a worked example": "یک مثال حل‌شده نشان بده",
+  "Choose a PDF to start your first course.": "برای شروع اولین دوره یک فایل PDF انتخاب کنید.",
+  "Sending…": "در حال ارسال…",
+  "Study assistant": "دستیار مطالعه",
+  "Resize sidebar": "تغییر اندازه نوار کناری",
+  "Resize study assistant": "تغییر اندازه دستیار مطالعه",
+  "Show navigation": "نمایش فهرست اصلی",
+  "Show course outline": "نمایش فهرست دوره",
+  "Navigation": "ناوبری",
+  "Ask for help": "درخواست راهنمایی",
   "Start with $ and a space to ask about your lessons, tests, and learning history.": "برای پرسش درباره درس‌ها، آزمون‌ها و سابقه یادگیری، پیام را با $ و یک فاصله شروع کنید.",
   "Start with $ to ask about your learning history, or use $3 to refer to atom 3.": "برای پرسش درباره سابقه یادگیری، پیام را با $ شروع کنید یا برای اشاره به اتم ۳ از $3 استفاده کنید.",
   "Consult these additional resources for a better understanding of this topic:": "برای درک بهتر این موضوع می‌توانید به منابع تکمیلی زیر مراجعه کنید:",
@@ -830,6 +851,14 @@ window.setUITheme = function setUITheme(theme) {
   return next;
 };
 
+window.setUIPalette = function setUIPalette(palette) {
+  const next = UI_PALETTES.includes(palette) ? palette : 'forest';
+  window.uiPalette = next;
+  document.documentElement.dataset.palette = next;
+  try { localStorage.setItem(UI_PALETTE_STORAGE_KEY, next); } catch (error) { /* ignore */ }
+  return next;
+};
+
 (function initializeUIChrome() {
   const language = storedUILanguage() || browserUILanguage();
   let theme = null;
@@ -842,6 +871,9 @@ window.setUITheme = function setUITheme(theme) {
     theme = darkQuery && darkQuery.matches ? 'dark' : 'light';
   }
   window.setUITheme(theme);
+  let palette = null;
+  try { palette = localStorage.getItem(UI_PALETTE_STORAGE_KEY); } catch (error) { /* ignore */ }
+  window.setUIPalette(palette);
   window.setUILanguage(language);
 
   const languageToggle = document.getElementById('language-toggle');

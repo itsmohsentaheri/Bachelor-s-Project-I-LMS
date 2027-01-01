@@ -14,6 +14,7 @@
   :root { --canvas-pad: 20px; }
 
   .mobile-only { display: inline-grid; }
+  .sidebar-resizer { display: none; }
 
   .app-sidebar {
     position: fixed;
@@ -36,8 +37,12 @@
   }
 
   .app-shell.sidebar-collapsed .brand-name { display: inline; }
+  .app-shell.sidebar-collapsed .sidebar-mode-label { display: inline; }
+  .app-shell.sidebar-collapsed .sidebar-mode-toggle { justify-content: center; padding-inline: 10px; }
+  .app-shell.sidebar-collapsed.outline-active .sidebar-outline { visibility: visible; }
   .app-shell.sidebar-collapsed .nav-item > span { display: inline; }
   .app-shell.sidebar-collapsed .sidebar-section { display: block; }
+  .app-shell.sidebar-collapsed .recent-section { display: flex; }
   .app-shell.sidebar-collapsed .nav-item { justify-content: flex-start; padding-inline: 10px; }
   .app-shell.sidebar-collapsed .sidebar-header {
     flex-direction: row;
@@ -115,8 +120,9 @@
   .quiz-controls { flex-direction: column; }
   .quiz-controls button { width: 100%; }
 
-  .agent-form { flex-direction: column; align-items: stretch; }
-  .agent-form button { width: 100%; }
+  .agent-form { padding: 10px; gap: 6px; }
+  .agent-form button { padding-inline: 12px; }
+  .agent-form textarea { font-size: 16px; max-height: 96px; }
 
   .chat-workspace { border-radius: var(--radius-md); }
 }
@@ -137,4 +143,16 @@
   .error-notification.leaving,
   .error-notification.repeat { animation: none; }
   .message-spinner { animation: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, .btn, summary, .upload-box):not(:disabled) { transition: transform 150ms ease, opacity 150ms ease; }
+  :is(button, .btn, summary, .upload-box):not(:disabled):active { transform: scale(.975); }
+  button:enabled:hover > .icon { transform: translateY(-1px); }
+  .icon { transition: transform 160ms ease; }
+  .dashboard-card, .library-columns > *, .agent-message.arriving, dialog[open], .settings-panel, #course-chat-slot:not([hidden]) { animation: enter 260ms cubic-bezier(.16,1,.3,1) backwards; }
+  .dashboard-card:nth-child(2), .library-columns > :nth-child(2) { animation-delay: 65ms; }
+  .db-status.checking i { animation: breathe 900ms ease-in-out infinite alternate; }
+  @keyframes enter { from { opacity: 0; transform: translateY(7px); } }
+  @keyframes breathe { to { opacity: .3; } }
 }

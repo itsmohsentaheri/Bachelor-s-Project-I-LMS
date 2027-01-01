@@ -16,32 +16,69 @@
 }
 
 #standalone-chat-slot, .agent-conversation { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.app-main.course-active { position: relative; }
-.app-main.course-active > .app-topbar, .app-main.course-active > .workspace-navigation { position: relative; z-index: 3; }
-.app-main.course-active > .app-body { position: absolute; inset: 0; }
-.app-view[data-view="course"]:not([hidden]) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
-.course-workspace { flex: 1; width: 100%; max-width: none; min-height: 0; }
-.course-empty { margin-block-start: var(--course-chrome-height, 0px); }
-.course-content { position: relative; flex: 1; min-height: 0; }
-.course-floating-actions { position: absolute; z-index: 2; inset-block-start: calc(var(--course-chrome-height, 0px) + 8px); inset-inline: 8px; display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
-.course-floating-actions .btn { flex: none; box-shadow: var(--shadow-xs); white-space: nowrap; }
-.resource-dialog > .course-progress-strip, .resource-dialog > .atom-navigator { margin-block-start: 18px; }
-#course-chat-slot:not([hidden]) { display: flex; flex: 1; min-height: 0; }
-#course-chat-slot .agent-conversation { overflow: hidden; background: var(--surface); }
-#course-chat-slot .agent-messages { min-height: 0; padding-block-start: calc(var(--course-chrome-height, 0px) + 68px); }
-#course-chat-slot .agent-message.assistant { width: 100%; max-width: 1200px; }
-.agent-message.agent-saved-lesson, .agent-message.agent-assessment-question { width: 100%; max-width: 1200px; }
-#course-chat-slot .agent-lesson-message .course-lesson { margin: 0; padding: 0; border: 0; }
-#course-chat-slot .agent-lesson-message .course-card,
-#course-chat-slot .agent-lesson-message .learning-start {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+.app-view[data-view="course"]:not([hidden]) { display: flex; flex: 1 1 0; min-height: 0; padding: 0; overflow: hidden; }
+.course-workspace { flex: 1; min-width: 0; max-width: none; container-type: inline-size; }
+.course-empty { margin: auto; }
+.course-content {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
-#course-message-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-#course-chat-slot .interactive-question { padding: 0; border: 0; background: transparent; }
+.course-content:has(#course-chat-slot:not([hidden])) { grid-template-columns: minmax(0, 1fr) min(clamp(260px, var(--study-panel-width, 36%), 720px), calc(100% - 300px)); }
+.course-floating-actions { display: flex; gap: 6px; padding: 8px var(--canvas-pad); overflow-x: auto; background: var(--surface); border-bottom: 1px solid var(--border); }
+.course-floating-actions .btn { flex: none; border-color: transparent; }
+.course-floating-actions .btn:hover { background: var(--surface-hover); }
+.resource-dialog > .course-progress-strip, .resource-dialog > .atom-navigator { margin-block-start: 18px; }
+#course-message-content { overflow: auto; padding: var(--canvas-pad); overscroll-behavior: contain; }
+#course-message-content > * { max-width: 840px; margin-inline: auto; }
+#course-chat-slot {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-inline-start: 1px solid var(--border);
+  background: var(--surface);
+}
+.study-resizer { position: absolute; inset-block: 0; inset-inline-start: -6px; width: 12px; }
+.study-resizer::after { width: 3px; height: 36px; inset-inline-start: 4px; top: calc(50% - 18px); }
+.course-chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.course-chat-header > div { min-width: 0; }
+#course-chat-context { color: var(--accent-text); font-size: var(--text-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#course-chat-close { flex: none; }
+#course-chat-slot .agent-context-hint { display: none; }
+#course-chat-slot .agent-message.assistant { width: 100%; }
+.agent-conversation { position: relative; }
+.agent-form #latest-reply { position: absolute; bottom: 100%; margin-bottom: 8px; inset-inline: 0; margin-inline: auto; width: max-content; height: 36px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); z-index: 1; box-shadow: var(--shadow-sm); }
+.agent-empty { display: grid; gap: 10px; justify-items: center; }
+.agent-empty button { max-width: 100%; white-space: normal; }
+.agent-conversation:has(#latest-reply) { min-width: 0; }
+.agent-messages { overscroll-behavior: contain; }
+.agent-message { flex: none; }
+.chat-header-actions { min-width: 0; max-width: 100%; }
+.chat-header .field-inline { min-width: 0; max-width: 100%; }
+.chat-header .field-inline select { max-width: 100%; }
+@media (max-width: 720px) {
+  .chat-header { padding: 10px; gap: 8px; }
+  .chat-header-actions { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }
+  .chat-header-actions .field-inline { flex: 0 0 160px; }
+  .chat-header .eyebrow { display: none; }
+  .app-view[data-view="chat"] { padding: 0; min-height: 0; }
+}
+.agent-form { position: relative; }
+.agent-message.agent-saved-lesson, .agent-message.agent-assessment-question { width: 100%; max-width: 1200px; }
+@container (max-width: 720px) {
+  .course-content:has(#course-chat-slot:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, min(var(--study-panel-height, 52%), calc(100% - 170px))); }
+  #course-chat-slot { grid-column: 1; grid-row: 2; border-inline: 0; border-block-start: 1px solid var(--border-strong); }
+  .study-resizer { inset-inline: 0; inset-block: -6px auto; width: auto; height: 12px; cursor: row-resize; }
+  .study-resizer::after { width: 36px; height: 3px; inset-inline-start: calc(50% - 18px); top: 4px; }
+  .course-chat-header { padding: 6px 12px; }
+  #course-chat-slot .agent-messages { padding: 10px; }
+}
 .agent-context-hint { padding-inline: 16px; }
 
 .chat-header {
@@ -87,8 +124,8 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
-  min-height: 200px;
+  gap: 16px;
+  min-height: 0;
   padding: 20px;
   overflow-y: auto;
   background: var(--surface-2);
@@ -106,7 +143,7 @@
 .agent-message {
   min-width: 0;
   max-width: min(88%, 720px);
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: var(--radius-md);
   font-size: var(--text-base);
   line-height: 1.65;
@@ -116,8 +153,8 @@
 .agent-message.user {
   align-self: flex-end;
   border-end-end-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--accent-soft);
+  color: var(--text);
   white-space: pre-wrap;
 }
 
@@ -176,11 +213,13 @@
 
 .agent-form textarea {
   flex: 1;
+  min-width: 0;
+  field-sizing: content;
   min-height: 44px;
   max-height: 160px;
   padding: 11px 13px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
   font-size: var(--text-base);
@@ -199,7 +238,7 @@
   height: 44px;
   padding: 0 20px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: var(--accent);
   color: var(--accent-contrast);
   font-size: var(--text-sm);
@@ -207,3 +246,4 @@
 }
 
 .agent-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+.agent-form button:not(:disabled):hover { background: var(--accent-hover); }

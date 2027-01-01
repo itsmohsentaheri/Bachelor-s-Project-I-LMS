@@ -1,0 +1,301 @@
+{
+ "format": "taste-look/1",
+ "kind": "dashboard",
+ "views": [
+  {
+   "height": 900,
+   "width": 1440,
+   "reduced": false,
+   "scroll": 0,
+   "firstBytes": 908157,
+   "samples": 31,
+   "shape": {
+    "heading": [
+     21,
+     1,
+     10,
+     2
+    ],
+    "media": null,
+    "action": [
+     70,
+     73,
+     25,
+     4
+    ],
+    "rhythm": [
+     93
+    ],
+    "tones": [
+     6,
+     6,
+     5,
+     6,
+     5,
+     4,
+     5,
+     5,
+     5,
+     5,
+     7,
+     5,
+     5,
+     3,
+     3,
+     3,
+     5,
+     5,
+     5,
+     3,
+     3,
+     3,
+     4,
+     4
+    ],
+    "accent": null
+   },
+   "controls": 15,
+   "findings": [
+    {
+     "level": "fix",
+     "code": "resource",
+     "where": "browser",
+     "what": "Script returned HTTP 404. Check the network panel."
+    },
+    {
+     "level": "review",
+     "code": "resource",
+     "where": "browser",
+     "what": "Fetch returned HTTP 404. Check the network panel."
+    }
+   ],
+   "counts": {},
+   "inspectMs": 917,
+   "image": "desktop.jpg",
+   "frames": [
+    0
+   ],
+   "elapsedMs": 963
+  },
+  {
+   "height": 844,
+   "width": 390,
+   "reduced": false,
+   "scroll": 0,
+   "firstBytes": 908157,
+   "samples": 30,
+   "shape": {
+    "heading": [
+     15,
+     2,
+     12,
+     2
+    ],
+    "media": null,
+    "action": [
+     4,
+     15,
+     45,
+     4
+    ],
+    "rhythm": [
+     116
+    ]
+   },
+   "controls": 16,
+   "findings": [
+    {
+     "level": "review",
+     "code": "touch",
+     "where": "#chat-search",
+     "what": "Check tap area and spacing."
+    },
+    {
+     "level": "fix",
+     "code": "resource",
+     "where": "browser",
+     "what": "Script returned HTTP 404. Check the network panel."
+    },
+    {
+     "level": "review",
+     "code": "resource",
+     "where": "browser",
+     "what": "Fetch returned HTTP 404. Check the network panel."
+    }
+   ],
+   "counts": {
+    "touch": 1
+   },
+   "inspectMs": 414,
+   "image": "phone.jpg",
+   "frames": [
+    0
+   ],
+   "elapsedMs": 456
+  },
+  {
+   "height": 768,
+   "width": 1024,
+   "reduced": false,
+   "scroll": 0,
+   "firstBytes": 908157,
+   "samples": 31,
+   "shape": {
+    "heading": [
+     6,
+     1,
+     13,
+     3
+    ],
+    "media": null,
+    "action": [
+     6,
+     69,
+     15,
+     5
+    ],
+    "rhythm": [
+     114
+    ]
+   },
+   "controls": 16,
+   "findings": [
+    {
+     "level": "fix",
+     "code": "resource",
+     "where": "browser",
+     "what": "Script returned HTTP 404. Check the network panel."
+    },
+    {
+     "level": "review",
+     "code": "resource",
+     "where": "browser",
+     "what": "Fetch returned HTTP 404. Check the network panel."
+    }
+   ],
+   "counts": {},
+   "inspectMs": 424,
+   "image": "1024x768.jpg",
+   "elapsedMs": 460
+  },
+  {
+   "height": 1024,
+   "width": 768,
+   "reduced": false,
+   "scroll": 0,
+   "firstBytes": 908157,
+   "samples": 31,
+   "shape": {
+    "heading": [
+     9,
+     1,
+     18,
+     2
+    ],
+    "media": null,
+    "action": [
+     5,
+     84,
+     89,
+     4
+    ],
+    "rhythm": [
+     94
+    ]
+   },
+   "controls": 16,
+   "findings": [
+    {
+     "level": "fix",
+     "code": "resource",
+     "where": "browser",
+     "what": "Script returned HTTP 404. Check the network panel."
+    },
+    {
+     "level": "review",
+     "code": "resource",
+     "where": "browser",
+     "what": "Fetch returned HTTP 404. Check the network panel."
+    }
+   ],
+   "counts": {},
+   "inspectMs": 399,
+   "image": "768x1024.jpg",
+   "elapsedMs": 442
+  },
+  {
+   "height": 720,
+   "width": 320,
+   "reduced": true,
+   "scroll": 0,
+   "firstBytes": 908157,
+   "samples": 30,
+   "shape": {
+    "heading": [
+     19,
+     3,
+     15,
+     3
+    ],
+    "media": null,
+    "action": [
+     17,
+     87,
+     48,
+     5
+    ],
+    "rhythm": [
+     136
+    ]
+   },
+   "controls": 16,
+   "findings": [
+    {
+     "level": "review",
+     "code": "touch",
+     "where": "#chat-search",
+     "what": "Check tap area and spacing."
+    },
+    {
+     "level": "fix",
+     "code": "resource",
+     "where": "browser",
+     "what": "Script returned HTTP 404. Check the network panel."
+    },
+    {
+     "level": "review",
+     "code": "resource",
+     "where": "browser",
+     "what": "Fetch returned HTTP 404. Check the network panel."
+    }
+   ],
+   "counts": {
+    "touch": 1
+   },
+   "inspectMs": 222,
+   "image": "320x720.jpg",
+   "reflow": [
+    {
+     "standard": 16,
+     "root": 16,
+     "extra": 0
+    },
+    {
+     "standard": 20,
+     "root": 20,
+     "extra": 0
+    },
+    {
+     "standard": 32,
+     "root": 32,
+     "extra": 0
+    }
+   ],
+   "elapsedMs": 439
+  }
+ ],
+ "readyMs": 255,
+ "sampledMs": 3016,
+ "elapsedMs": 3349,
+ "overview": "overview.jpg"
+}
